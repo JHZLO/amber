@@ -105,6 +105,8 @@ pub(crate) struct RowDrag {
     /// 삽입선의 세로 자리(창 좌표)와 나타난 때. 깊이(들여쓰기)는 바로 바뀐다
     line: Option<(Glide, Instant)>,
     reduce: bool,
+    /// 밀린 일(위 띠)에서 집었다 — 오늘 목록 안에 놓을 때만 자리가 생긴다(띠 안에서는 움직이지 않는다)
+    from_overdue: bool,
 }
 
 impl RowDrag {
@@ -220,6 +222,7 @@ impl Spike {
             shifts: HashMap::new(),
             line: None,
             reduce: false,
+            from_overdue,
         });
         RowGhost {
             label,
@@ -237,6 +240,18 @@ impl Spike {
             return false;
         };
         d.reduce = reduce;
+        // 밀린 줄은 오늘 목록 밖(띠 위)에선 자리가 없다 — 놓아도 아무 일도 없고, 벌어진 틈과 삽입선은 거둔다
+        if d.from_overdue && !list.contains(&pos) {
+            if d.slot.take().is_none() {
+                return false;
+            }
+            let now = Instant::now();
+            for g in d.shifts.values_mut() {
+                g.aim(px(0.), now, reduce);
+            }
+            d.line = None;
+            return true;
+        }
         // 세로: 가운데를 지난 줄 수
         let mut idx: usize = 0;
         for r in &d.others {

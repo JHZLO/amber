@@ -384,6 +384,25 @@ fn dragging_an_overdue_item_into_the_day_moves_it_there(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn an_overdue_item_dropped_inside_the_strip_stays_put(cx: &mut TestAppContext) {
+    let db = seeded("drag-overdue-strip", &[("a", None)]);
+    {
+        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+        todos::create_todo(&d, "late 1", "2026-11-01", None, "day").unwrap();
+        todos::create_todo(&d, "late 2", "2026-11-02", None, "day").unwrap();
+    }
+    let mut ui = open(cx, &db);
+    click(&mut ui, "overdue-head");
+    // 띠 안에서 다른 밀린 줄 위로 끌어 놓는다 — 날짜도 순서도 그대로
+    let grip = bounds(&mut ui, "grip-3").center();
+    let other = bounds(&mut ui, "txt-2-true");
+    drag(&mut ui, "grip-3", point(grip.x, other.top() + px(2.)));
+    assert_eq!(text(&row(&db, 3).unwrap(), "due_date"), "2026-11-02");
+    assert_eq!(text(&row(&db, 2).unwrap(), "due_date"), "2026-11-01");
+    assert_eq!(order(&db, None), vec![1, 2, 3]);
+}
+
+#[gpui_kit::test]
 fn dragging_right_makes_it_a_sub_item(cx: &mut TestAppContext) {
     let db = seeded("drag-indent", &[("a", None), ("b", None)]);
     let mut ui = open(cx, &db);
