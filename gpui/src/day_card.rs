@@ -1329,17 +1329,13 @@ impl Spike {
                     .pr(px(14.))
                     .py(px(9.))
                     .cursor_pointer()
-                    .child(
-                        icon(
-                            if self.overdue_open {
-                                "chevron-down"
-                            } else {
-                                "chevron-right"
-                            },
-                            14.,
-                        )
-                        .text_color(k.text_3),
-                    )
+                    .child(crate::expand::caret(
+                        "overdue",
+                        self.overdue_open,
+                        14.,
+                        k.text_3,
+                        cx.reduce_motion(),
+                    ))
                     .child(
                         div()
                             .text_size(px(13.))
@@ -1374,36 +1370,47 @@ impl Spike {
                         cx.notify();
                     })),
             )
-            .when(self.overdue_open, |d| {
-                d.child(
-                    div()
-                        // 왼쪽은 오늘 목록과 같은 자리(14) — 손잡이(-16)가 판 밖으로 잘리지 않게
-                        .pl(px(14.))
-                        .pr(px(6.))
-                        .pb(px(6.))
-                        .flex()
-                        .flex_col()
-                        .children(rows.iter().take(OVERDUE_LIMIT).filter_map(|r| {
-                            let todo = self.overdue.iter().find(|o| o.id() == r.id)?;
-                            Some(
-                                div()
-                                    .ml(px(r.depth as f32 * INDENT))
-                                    .child(self.row(todo, false, false, true, k, cx)),
-                            )
-                        }))
-                        .when(self.overdue.len() > OVERDUE_LIMIT, |d| {
-                            d.child(
-                                div()
-                                    .px(px(10.))
-                                    .py(px(6.))
-                                    .text_size(px(12.))
-                                    .text_color(k.text_3)
-                                    .child(t_with(
-                                        "todos.overdue.more",
-                                        &[("n", &(self.overdue.len() - OVERDUE_LIMIT).to_string())],
-                                    )),
-                            )
-                        }),
+            .children({
+                let reduce = cx.reduce_motion();
+                crate::expand::body(
+                    "overdue",
+                    ("overdue-body", 0),
+                    self.overdue_open,
+                    reduce,
+                    || {
+                        div()
+                            // 왼쪽은 오늘 목록과 같은 자리(14) — 손잡이(-16)가 판 밖으로 잘리지 않게
+                            .pl(px(14.))
+                            .pr(px(6.))
+                            .pb(px(6.))
+                            .flex()
+                            .flex_col()
+                            .children(rows.iter().take(OVERDUE_LIMIT).filter_map(|r| {
+                                let todo = self.overdue.iter().find(|o| o.id() == r.id)?;
+                                Some(
+                                    div()
+                                        .ml(px(r.depth as f32 * INDENT))
+                                        .child(self.row(todo, false, false, true, k, cx)),
+                                )
+                            }))
+                            .when(self.overdue.len() > OVERDUE_LIMIT, |d| {
+                                d.child(
+                                    div()
+                                        .px(px(10.))
+                                        .py(px(6.))
+                                        .text_size(px(12.))
+                                        .text_color(k.text_3)
+                                        .child(t_with(
+                                            "todos.overdue.more",
+                                            &[(
+                                                "n",
+                                                &(self.overdue.len() - OVERDUE_LIMIT).to_string(),
+                                            )],
+                                        )),
+                                )
+                            })
+                            .into_any_element()
+                    },
                 )
             })
     }

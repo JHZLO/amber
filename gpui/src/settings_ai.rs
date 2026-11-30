@@ -465,17 +465,13 @@ impl Spike {
                     .text_color(k.text_3)
                     .cursor_pointer()
                     .hover(|s| s.text_color(k.text_2))
-                    .child(
-                        icon(
-                            if open {
-                                "chevron-down"
-                            } else {
-                                "chevron-right"
-                            },
-                            13.,
-                        )
-                        .text_color(k.text_3),
-                    )
+                    .child(crate::expand::caret(
+                        "set-ai-more",
+                        open,
+                        13.,
+                        k.text_3,
+                        reduce,
+                    ))
                     .child(t("settings.ai.advanced"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(a) = this.settings.ai.as_mut() {
@@ -484,9 +480,13 @@ impl Spike {
                         cx.notify();
                     })),
             );
-            if open {
-                let testing = a.testing;
-                sec = sec.child(
+            let testing = a.testing;
+            sec = sec.children(crate::expand::body(
+                "set-ai-more",
+                ("set-ai-more-body", 0),
+                open,
+                reduce,
+                || {
                     div()
                         .mt(px(10.))
                         .pl(px(14.))
@@ -538,9 +538,10 @@ impl Spike {
                                     .tag("set-ai-test-result")
                                     .child(msg),
                             )
-                        }),
-                );
-            }
+                        })
+                        .into_any_element()
+                },
+            ));
         }
         let mut out = div().flex().flex_col().child(sec);
         if let Some(p) = a.provider.clone() {

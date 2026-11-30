@@ -341,7 +341,13 @@ impl Spike {
                             .text_ellipsis()
                             .child(self.root_name(w)),
                     )
-                    .child(icon("chevron-down", 10.).text_color(k.text_3))
+                    .child(crate::menu::chevron(
+                        &w.tag("root-picker"),
+                        self.ui(w).root_menu,
+                        10.,
+                        k.text_3,
+                        cx.reduce_motion(),
+                    ))
                     .child(
                         canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                             .absolute()
@@ -644,17 +650,13 @@ impl Spike {
                     .text_color(k.text)
             })
             .child(div().w(px(13.)).flex_shrink_0().when(is_dir, |d| {
-                d.child(
-                    icon(
-                        if open {
-                            "chevron-down"
-                        } else {
-                            "chevron-right"
-                        },
-                        13.,
-                    )
-                    .text_color(k.text_3),
-                )
+                d.child(crate::expand::caret(
+                    &format!("tree/{}/{}", w.tag("t"), n.path),
+                    open,
+                    13.,
+                    k.text_3,
+                    cx.reduce_motion(),
+                ))
             }))
             .child(
                 icon(

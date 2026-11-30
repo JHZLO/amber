@@ -247,8 +247,9 @@ impl Widget {
             .and_then(|r| r.get("confidence")?.as_i64())
             .unwrap_or(1);
         match e.keystroke.key.as_str() {
-            "left" => self.fling(1., 0., 0., cx),
-            "right" => self.fling(-1., 0., 0., cx),
+            // 키보드 넘김은 즉시(DESIGN §9.1 — 하루 100회+ 동작엔 애니메이션을 붙이지 않는다). 날림은 끌기와 단추만
+            "left" => self.go(-1, cx),
+            "right" => self.go(1, cx),
             "enter" | "d" => self.complete(cx),
             "down" | "[" if conf > 1 => self.conf(-1, cx),
             "up" | "]" if conf < 3 => self.conf(1, cx),

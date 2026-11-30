@@ -710,17 +710,13 @@ impl Spike {
                     } else {
                         "report.set.expand"
                     })))
-                    .child(
-                        icon(
-                            if open {
-                                "chevron-down"
-                            } else {
-                                "chevron-right"
-                            },
-                            15.,
-                        )
-                        .text_color(k.text_2),
-                    )
+                    .child(crate::expand::caret(
+                        &format!("rep-src-{id}"),
+                        open,
+                        15.,
+                        k.text_2,
+                        cx.reduce_motion(),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(r) = this.settings.rep.as_mut() {
                             r.expanded = if r.expanded.as_deref() == Some(&key) {
@@ -732,19 +728,26 @@ impl Spike {
                         cx.notify();
                     }))
             });
-        let body = open.then(|| {
-            let b = div()
-                .p(px(12.))
-                .border_t_1()
-                .border_dashed()
-                .border_color(k.border)
-                .bg(k.surface);
-            if id == "github" {
-                b.child(self.rep_github(r, k, cx))
-            } else {
-                b.child(self.rep_sessions(r, k, cx))
-            }
-        });
+        let reduce = cx.reduce_motion();
+        let body = crate::expand::body(
+            &format!("rep-src-{id}"),
+            ("rep-src-body", usize::from(id == "github")),
+            open,
+            reduce,
+            || {
+                let b = div()
+                    .p(px(12.))
+                    .border_t_1()
+                    .border_dashed()
+                    .border_color(k.border)
+                    .bg(k.surface);
+                if id == "github" {
+                    b.child(self.rep_github(r, k, cx)).into_any_element()
+                } else {
+                    b.child(self.rep_sessions(r, k, cx)).into_any_element()
+                }
+            },
+        );
         div()
             .relative()
             .bg(k.surface_2)

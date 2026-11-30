@@ -962,50 +962,37 @@ impl Spike {
                                 ChipStatus::Error => Status::Failed,
                                 ChipStatus::Pending if collecting => Status::Running,
                                 ChipStatus::Pending => Status::Pending,
-                                ChipStatus::Mcp if collecting => Status::Pending,
-                                ChipStatus::Mcp => Status::Running,
+                                // MCP 는 AI 가 도구로 읽는다 — 언제 끝나는지 몰라 도는 줄로 그리지 않는다(움직임은 흐르는 글 하나)
+                                ChipStatus::Mcp => Status::Pending,
                             },
                             tip: c.error.clone(),
                         }
                     })
                     .collect();
-                let title = crate::text_loading::text(
-                    "report-tasks",
-                    &t(if collecting {
+                // 머리 글자는 멈춰 둔다 — 움직이는 건 도는 줄의 밑줄 하나(§9.24). 중단은 멈출 대상과 같은 줄(§3)
+                let title = div()
+                    .text_color(k.text_2)
+                    .child(t(if collecting {
                         "report.collecting"
                     } else {
                         "report.summarizing"
-                    }),
-                    k.text_2,
-                    reduce,
-                )
-                .into_any_element();
+                    }))
+                    .into_any_element();
                 let key = self.report_key();
-                d = d.child(
-                    div()
-                        .mb(px(12.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.))
-                        .child(crate::task_list::list(
-                            "report-tasks",
-                            title,
-                            &tasks,
-                            k,
-                            reduce,
-                        ))
-                        .child(
-                            div().flex().justify_end().child(
-                                stop_button(k, collecting)
-                                    .tooltip(tip(t("report.stopHint")))
-                                    .when(!collecting, |b| {
-                                        b.on_click(cx.listener(move |this, _, _, _| {
-                                            this.cancel_report(&key)
-                                        }))
-                                    }),
-                            ),
-                        ),
-                );
+                let stop = stop_button(k, collecting)
+                    .tooltip(tip(t("report.stopHint")))
+                    .when(!collecting, |b| {
+                        b.on_click(cx.listener(move |this, _, _, _| this.cancel_report(&key)))
+                    })
+                    .into_any_element();
+                d = d.child(div().mb(px(12.)).child(crate::task_list::list(
+                    "report-tasks",
+                    title,
+                    Some(stop),
+                    &tasks,
+                    k,
+                    reduce,
+                )));
                 d = if collecting {
                     d
                 } else if !stream.is_empty() {
@@ -1627,7 +1614,8 @@ fn stop_button(k: &Tokens, disabled: bool) -> Stateful<Div> {
         .when(disabled, |d| d.opacity(0.5).cursor_default())
 }
 
-/// .ai-thinking.ring — 도는 원호 하나와 라벨(한 대기 상태에 모션은 하나)
+/// .ai-thinking — 대기 글자 하나(한 대기 상태에 모션은 하나, §6): 물결이 지나가는 글자(§9.21)가 곧 도는 표시다.
+/// 움직임 줄이기면 물결이 멎으니 숨 쉬는 고리를 곁에 둔다(완전히 멈추면 '멈춘 화면'으로 읽힌다)
 fn thinking(k: &Tokens, label: String, reduce: bool) -> Div {
     div()
         .tag("report-thinking")
@@ -1636,7 +1624,7 @@ fn thinking(k: &Tokens, label: String, reduce: bool) -> Div {
         .gap(px(10.))
         .pt(px(14.))
         .pb(px(24.))
-        .child(crate::spinner::ai_ring(k, reduce))
+        .when(reduce, |d| d.child(crate::spinner::ai_ring(k, reduce)))
         .child(
             div()
                 .text_size(px(13.))

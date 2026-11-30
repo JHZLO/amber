@@ -380,6 +380,7 @@ fn dragging_an_overdue_item_into_the_day_moves_it_there(cx: &mut TestAppContext)
         todos::create_todo(&d, "late", "2026-11-01", None, "day").unwrap();
     }
     let mut ui = open(cx, &db);
+    still(&mut ui);
     click(&mut ui, "overdue-head");
     // 밀린 줄에도 손잡이가 있다 — 오늘 목록 첫 줄 위에 놓으면 이 날의 맨 앞으로
     let grip = bounds(&mut ui, "grip-3").center();
@@ -4600,6 +4601,7 @@ fn report_settings_save_on_every_change(cx: &mut TestAppContext) {
     connect_fake(&db, &fake_claude(&dir, "x"));
     assert_eq!(report_cfg(&db)["onboarded"], false);
     let mut ui = open(cx, &db);
+    still(&mut ui);
     ui.update(|_, cx| {
         spike().update(cx, |s, _| {
             s.settings.probe = std::rc::Rc::new(Fake {
@@ -5277,6 +5279,7 @@ fn ai_fake() -> crate::report_probe::Fake {
 fn the_ai_tab_picks_a_cli_and_saves_on_save(cx: &mut TestAppContext) {
     let db = seeded("settings-ai", &[]);
     let mut ui = open(cx, &db);
+    still(&mut ui);
     ui.update(|_, cx| spike().update(cx, |s, _| s.settings.probe = std::rc::Rc::new(ai_fake())));
     click(&mut ui, "app.rail.settings");
     assert!(

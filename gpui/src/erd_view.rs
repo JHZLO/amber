@@ -2040,17 +2040,13 @@ impl Spike {
                 .when(current, |d| {
                     d.shadow(vec![Tokens::ring(k.border_strong, 1.)])
                 })
-                .child(
-                    icon(
-                        if open {
-                            "chevron-down"
-                        } else {
-                            "chevron-right"
-                        },
-                        13.,
-                    )
-                    .text_color(k.text_3),
-                )
+                .child(crate::expand::caret(
+                    &format!("erd/{path}"),
+                    open,
+                    13.,
+                    k.text_3,
+                    cx.reduce_motion(),
+                ))
                 .child(icon("database", 14.).text_color(k.text_2))
                 .child(
                     div()
@@ -2204,17 +2200,13 @@ impl Spike {
                 .child(
                     div()
                         .id(SharedString::from(format!("erd-caret-{path}")))
-                        .child(
-                            icon(
-                                if open {
-                                    "chevron-down"
-                                } else {
-                                    "chevron-right"
-                                },
-                                13.,
-                            )
-                            .text_color(k.text_3),
-                        )
+                        .child(crate::expand::caret(
+                            &format!("erd/{path}"),
+                            open,
+                            13.,
+                            k.text_3,
+                            cx.reduce_motion(),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !this.erd.expanded.remove(&caret_path) {
                                 this.erd.expanded.insert(caret_path.clone());
@@ -3218,11 +3210,13 @@ impl Spike {
                             .when(!open, |d| d.text_color(k.text_3))
                             .child(summary),
                     )
-                    .child(icon("chevron-down", 14.).text_color(if open {
-                        k.surface
-                    } else {
-                        k.text_2
-                    }))
+                    .child(crate::menu::chevron(
+                        "erd-view",
+                        open,
+                        14.,
+                        if open { k.surface } else { k.text_2 },
+                        cx.reduce_motion(),
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let c = &mut this.erd.canvas;
                         c.view_open = !c.view_open;

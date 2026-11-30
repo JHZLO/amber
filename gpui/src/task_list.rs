@@ -2,7 +2,7 @@
 // 글자 밑을 지나가고(1.4초 왕복), 끝난 줄은 체크가 그어지고(0.3초 ease-out, 에이전트 단계와 같은 곡선) 1px 내려앉으며
 // 흐려진다. 머리의 끝난 수 / 전체는 줄에서 센다(따로 넘기지 않는다 — 어긋나지 않게).
 //
-//   task_list::list("report-tasks", title, &tasks, k, reduce)
+//   task_list::list("report-tasks", title, Some(stop_button), &tasks, k, reduce)
 
 use std::time::Duration;
 
@@ -60,7 +60,15 @@ fn mark(t: &Task, since: f32, k: &Tokens, reduce: bool) -> AnyElement {
     }
 }
 
-pub fn list(key: &'static str, title: AnyElement, tasks: &[Task], k: &Tokens, reduce: bool) -> Div {
+/// right = 머리 줄 오른쪽 끝(이 일을 멈추는 단추 등 — 멈출 대상과 같은 줄)
+pub fn list(
+    key: &'static str,
+    title: AnyElement,
+    right: Option<AnyElement>,
+    tasks: &[Task],
+    k: &Tokens,
+    reduce: bool,
+) -> Div {
     let done = tasks.iter().filter(|t| t.status == Status::Done).count();
     let mut moving = false;
     let rows = tasks.iter().map(|t| {
@@ -163,7 +171,8 @@ pub fn list(key: &'static str, title: AnyElement, tasks: &[Task], k: &Tokens, re
                             reduce,
                         ))
                         .child(format!("/{}", tasks.len())),
-                ),
+                )
+                .children(right),
         )
         .children(rows)
         .children(motion::frames(moving))

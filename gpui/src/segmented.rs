@@ -29,9 +29,9 @@ impl Size {
             Size::Regular => 3.,
         }
     }
-    /// 틀 모서리(7) 안쪽으로 같은 중심의 모서리
+    /// 칸(알약) 모서리 — 틀 7 안에 6(DESIGN §2 의 남겨 둔 예외: 바깥이 안보다 1px 크다)
     fn radius(self) -> f32 {
-        7. - self.pad()
+        6.
     }
 }
 

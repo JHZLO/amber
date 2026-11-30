@@ -386,7 +386,8 @@ pub fn ai_thinking(
             div()
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
-                .child(crate::text_loading::text(id, &label, k.text_3, reduce)),
+                .text_color(k.text_3)
+                .child(label),
         )
         .child(track)
         .when_some(activity, |d, a| {
