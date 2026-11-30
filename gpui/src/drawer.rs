@@ -75,7 +75,7 @@ impl Spike {
 
     /// 줄마다 열릴 때 조금씩 늦게(0.06 + i * 0.04 초) 들어오고, 닫힐 땐 함께 나간다. 오른쪽에서 10px 밀려 온다
     fn drawer_reveal(i: usize, open: bool, since: f32, reduce: bool, el: Div) -> Div {
-        let on = open && since >= 0.06 + i.min(12) as f32 * 0.04;
+        let on = open && (reduce || since >= 0.06 + i.min(12) as f32 * 0.04);
         let o = crate::motion::spring(
             &format!("drawer/o/{}", i.min(12)),
             if on { 1. } else { 0. },

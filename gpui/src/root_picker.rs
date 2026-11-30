@@ -131,6 +131,7 @@ impl Spike {
             self.ui(w).root_anchor.get(),
             items,
             k,
+            cx.reduce_motion(),
             move |i, _, cx| {
                 let choice = match choices.get(i) {
                     Some(Choice::Default) => Some(None),

@@ -146,12 +146,16 @@ impl Spike {
             Some(step_panel::sub(t("settings.cli.connectHint"), k)),
             Some(
                 button("set-cli-copy", k, false, false)
-                    .child(icon(if copied { "check" } else { "copy" }, 13.).text_color(k.text_2))
-                    .child(t(if copied {
-                        "settings.cli.copied"
-                    } else {
-                        "settings.cli.copy"
-                    }))
+                    .child(crate::copy_button::label(
+                        "set-cli-copy",
+                        copied,
+                        t("settings.cli.copy"),
+                        t("settings.cli.copied"),
+                        13.,
+                        k.text_2,
+                        16.,
+                        reduce,
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string("amber connect".into()));
                         this.settings.cli_copied = true;

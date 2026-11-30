@@ -211,6 +211,17 @@ fn note(kind: crate::note_ai_view::Note, text: String, k: &Tokens) -> Div {
 
 /// .icon-sm 버튼 — 머리 띠의 동작(연필, 다시, 복사, 지우기)
 fn icon_button(id: &'static str, name: &'static str, k: &Tokens, danger: bool) -> Stateful<Div> {
+    let color = if danger { k.danger } else { k.text_2 };
+    icon_button_with(id, icon(name, 13.).text_color(color), k, danger)
+}
+
+/// 아이콘 자리에 다른 것(복사 표시 등)을 넣는 같은 단추
+fn icon_button_with(
+    id: &'static str,
+    child: impl IntoElement,
+    k: &Tokens,
+    danger: bool,
+) -> Stateful<Div> {
     let (fill, edge, shadow) = (glass(k), k.glass_edge, k.glass_shadow(false));
     let hover = linear_gradient(
         150.,
@@ -231,7 +242,7 @@ fn icon_button(id: &'static str, name: &'static str, k: &Tokens, danger: bool) -
         .bg(fill)
         .shadow(shadow)
         .cursor_pointer()
-        .child(icon(name, 13.).text_color(if danger { k.danger } else { k.text_2 }))
+        .child(child)
         .when(!danger, |d| d.hover(move |s| s.bg(hover)))
         .when(danger, |d| d.hover(move |s| s.bg(soft).border_color(red)))
 }
@@ -854,9 +865,15 @@ impl Spike {
                             })),
                     )
                     .child(
-                        icon_button(
+                        icon_button_with(
                             "report-copy",
-                            if copied { "check" } else { "copy" },
+                            crate::copy_button::icon(
+                                "report-copy",
+                                copied,
+                                13.,
+                                k.text_2,
+                                cx.reduce_motion(),
+                            ),
                             k,
                             false,
                         )
@@ -1189,9 +1206,15 @@ impl Spike {
                             })),
                     )
                     .child(
-                        icon_button(
+                        icon_button_with(
                             "report-copy",
-                            if copied { "check" } else { "copy" },
+                            crate::copy_button::icon(
+                                "report-copy",
+                                copied,
+                                13.,
+                                k.text_2,
+                                cx.reduce_motion(),
+                            ),
                             k,
                             false,
                         )

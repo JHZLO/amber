@@ -1165,71 +1165,71 @@ impl Spike {
     fn node_card(&self, s: &NodeSel, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let copied = self.diagrams.canvas.copied;
         let text = s.text.clone();
-        let name =
-            div()
-                .id("dgm-node-name")
-                .tag("dgm-node-name")
-                .group("dgm-node-name")
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .mx(px(-6.))
-                .my(px(-4.))
-                .px(px(6.))
-                .py(px(4.))
-                .rounded(px(6.))
-                .cursor_pointer()
-                .hover(|st| st.bg(k.surface_2))
-                .child(
-                    div()
-                        .min_w_0()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(k.text)
-                        .child(s.text.clone()),
-                )
-                // '복사' → '복사됨' 으로 글자가 늘어도 카드가 흔들리지 않게 자리를 미리 잡아 둔다
-                .child(
-                    div()
-                        .flex_none()
-                        .min_w(px(54.))
-                        .flex()
-                        .items_center()
-                        .gap(px(3.))
-                        .text_size(px(11.))
-                        .text_color(if copied { k.text } else { k.text_3 })
-                        .when(!copied, |d| {
-                            d.opacity(0.6)
-                                .group_hover("dgm-node-name", |st| st.opacity(1.))
-                        })
-                        .child(
-                            icon(if copied { "check" } else { "copy" }, 12.)
-                                .text_color(if copied { k.text } else { k.text_3 }),
-                        )
-                        .child(if copied {
-                            t("diagrams.node.copied")
-                        } else {
-                            t("diagrams.copy")
-                        }),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                    let task = cx.spawn(async move |this, cx| {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(1500))
-                            .await;
-                        let _ = this.update(cx, |s, cx| {
-                            s.diagrams.canvas.copied = false;
-                            cx.notify();
-                        });
+        let name = div()
+            .id("dgm-node-name")
+            .tag("dgm-node-name")
+            .group("dgm-node-name")
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .mx(px(-6.))
+            .my(px(-4.))
+            .px(px(6.))
+            .py(px(4.))
+            .rounded(px(6.))
+            .cursor_pointer()
+            .hover(|st| st.bg(k.surface_2))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(k.text)
+                    .child(s.text.clone()),
+            )
+            // '복사' → '복사됨' 으로 글자가 늘어도 카드가 흔들리지 않게 자리를 미리 잡아 둔다
+            .child(
+                div()
+                    .flex_none()
+                    .min_w(px(54.))
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
+                    .text_size(px(11.))
+                    .text_color(if copied { k.text } else { k.text_3 })
+                    .when(!copied, |d| {
+                        d.opacity(0.6)
+                            .group_hover("dgm-node-name", |st| st.opacity(1.))
+                    })
+                    .child(crate::copy_button::label(
+                        "dgm-node-copy",
+                        copied,
+                        t("diagrams.copy"),
+                        t("diagrams.node.copied"),
+                        12.,
+                        if copied { k.text } else { k.text_3 },
+                        14.,
+                        cx.reduce_motion(),
+                    )),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                let task = cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ = this.update(cx, |s, cx| {
+                        s.diagrams.canvas.copied = false;
+                        cx.notify();
                     });
-                    let c = &mut this.diagrams.canvas;
-                    c.copied = true;
-                    c.copy_task = Some(task);
-                    cx.notify();
-                }));
+                });
+                let c = &mut this.diagrams.canvas;
+                c.copied = true;
+                c.copy_task = Some(task);
+                cx.notify();
+            }));
         let n = s.columns.len().to_string();
         let open = self.diagrams.canvas.show_cols;
         let top =

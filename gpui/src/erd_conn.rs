@@ -859,7 +859,13 @@ impl Spike {
                     .whitespace_nowrap()
                     .child(label),
             )
-            .child(icon("chevron-down", 14.).text_color(k.text_3))
+            .child(crate::menu::chevron(
+                id,
+                m.pick == Some(which),
+                14.,
+                k.text_3,
+                cx.reduce_motion(),
+            ))
             .child(
                 canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                     .absolute()
@@ -911,6 +917,7 @@ impl Spike {
             m.anchors[which as usize].get(),
             items,
             k,
+            cx.reduce_motion(),
             move |i, _, cx| {
                 let Some((v, _)) = values.get(i).cloned() else {
                     return;
@@ -1440,8 +1447,14 @@ impl Spike {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        crate::day_card::checkbox("erd-conn-audit", k, m.include_audit, false)
-                            .on_click(cx.listener(audit_click)),
+                        crate::switch::toggle(
+                            "erd-conn-audit",
+                            k,
+                            m.include_audit,
+                            false,
+                            cx.reduce_motion(),
+                        )
+                        .on_click(cx.listener(audit_click)),
                     )
                     .child(
                         div()

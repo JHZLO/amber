@@ -734,42 +734,44 @@ impl Spike {
             "en" => "English".to_string(),
             _ => t("settings.ai.langAuto"),
         };
-        let trigger = |id: &'static str, label: String, anchor: Rc<Cell<Bounds<Pixels>>>| {
-            let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
-            div()
-                .id(id)
-                .tag(id)
-                .relative()
-                .h(px(34.))
-                .w_full()
-                .pl(px(12.))
-                .pr(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(k.glass_edge)
-                .bg(glass(k.glass_fill))
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .cursor_pointer()
-                .hover(move |s| s.bg(hf).border_color(he))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .child(label),
-                )
-                .child(icon("chevron-down", 14.).text_color(k.text_3))
-                .child(
-                    canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
-                        .absolute()
-                        .inset_0(),
-                )
-        };
+        let reduce = cx.reduce_motion();
+        let trigger =
+            |id: &'static str, label: String, anchor: Rc<Cell<Bounds<Pixels>>>, open: bool| {
+                let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
+                div()
+                    .id(id)
+                    .tag(id)
+                    .relative()
+                    .h(px(34.))
+                    .w_full()
+                    .pl(px(12.))
+                    .pr(px(10.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(k.glass_edge)
+                    .bg(glass(k.glass_fill))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hf).border_color(he))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(label),
+                    )
+                    .child(crate::menu::chevron(id, open, 14., k.text_3, reduce))
+                    .child(
+                        canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
+                            .absolute()
+                            .inset_0(),
+                    )
+            };
         let col = |d: Div| d.flex_1().min_w(px(260.)).flex().flex_col();
         div()
             .flex()
@@ -779,14 +781,18 @@ impl Spike {
                 col(div())
                     .child(field_label(t("settings.ai.modelLabel"), k))
                     .child(
-                        trigger("set-ai-model", model_label, a.model_anchor.clone()).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                if let Some(a) = this.settings.ai.as_mut() {
-                                    a.model_open = !a.model_open;
-                                }
-                                cx.notify();
-                            }),
-                        ),
+                        trigger(
+                            "set-ai-model",
+                            model_label,
+                            a.model_anchor.clone(),
+                            a.model_open,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(a) = this.settings.ai.as_mut() {
+                                a.model_open = !a.model_open;
+                            }
+                            cx.notify();
+                        })),
                     )
                     .when(show_custom, |d| {
                         d.child(
@@ -817,14 +823,18 @@ impl Spike {
                 col(div())
                     .child(field_label(t("settings.ai.langLabel"), k))
                     .child(
-                        trigger("set-ai-lang", lang_label, a.lang_anchor.clone()).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                if let Some(a) = this.settings.ai.as_mut() {
-                                    a.lang_open = !a.lang_open;
-                                }
-                                cx.notify();
-                            }),
-                        ),
+                        trigger(
+                            "set-ai-lang",
+                            lang_label,
+                            a.lang_anchor.clone(),
+                            a.lang_open,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(a) = this.settings.ai.as_mut() {
+                                a.lang_open = !a.lang_open;
+                            }
+                            cx.notify();
+                        })),
                     )
                     .child(hint(t("settings.ai.langHint"), k)),
             )
@@ -862,6 +872,7 @@ impl Spike {
                 a.model_anchor.get(),
                 items,
                 k,
+                cx.reduce_motion(),
                 move |i, _, cx| {
                     let Some((v, _)) = values.get(i).cloned() else {
                         return;
@@ -914,6 +925,7 @@ impl Spike {
                 a.lang_anchor.get(),
                 items,
                 k,
+                cx.reduce_motion(),
                 move |i, _, cx| {
                     let Some((v, _)) = values.get(i).cloned() else {
                         return;

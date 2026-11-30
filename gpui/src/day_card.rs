@@ -319,11 +319,13 @@ impl Spike {
                                 .child(t(&format!("todos.vac.kind.{kind}")))
                         })
                         .when(vac.is_none(), |d| d.child(t("todos.vac.set")))
-                        .child(icon("chevron-down", 13.).text_color(if vac.is_some() {
-                            k.vacation
-                        } else {
-                            k.text_3
-                        }))
+                        .child(crate::menu::chevron(
+                            "vac",
+                            self.vac_open,
+                            13.,
+                            if vac.is_some() { k.vacation } else { k.text_3 },
+                            cx.reduce_motion(),
+                        ))
                         .child(
                             canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                                 .absolute()
@@ -540,6 +542,7 @@ impl Spike {
             self.vac_anchor.get(),
             items,
             k,
+            cx.reduce_motion(),
             move |i, _, cx| {
                 let _ = pick.update(cx, |this, cx| {
                     this.vac_open = false;

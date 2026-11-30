@@ -22,6 +22,8 @@ pub fn pill(key: &'static str, active: usize, skin: Skin, reduce: bool) -> impl 
                 key,
                 f32::from(item.top() - base),
                 f32::from(item.bottom() - base),
+                (620., 40.),
+                (170., 19.),
                 reduce,
             );
             skin.paint(

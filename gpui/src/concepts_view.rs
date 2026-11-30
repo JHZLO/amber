@@ -298,7 +298,13 @@ impl Spike {
             .cursor_pointer()
             .hover(move |s| s.bg(hover_fill).border_color(hover_edge))
             .child(sort_label)
-            .child(icon("chevron-down", 14.).text_color(k.text_3))
+            .child(crate::menu::chevron(
+                "concept-sort",
+                c.sort_open,
+                14.,
+                k.text_3,
+                cx.reduce_motion(),
+            ))
             .child(
                 canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                     .absolute()
@@ -617,6 +623,7 @@ impl Spike {
             self.concepts.sort_anchor.get(),
             items,
             k,
+            cx.reduce_motion(),
             move |i, _, cx| {
                 let _ = pick.update(cx, |this, cx| {
                     let c = &mut this.concepts;

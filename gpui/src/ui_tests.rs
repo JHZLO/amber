@@ -108,6 +108,11 @@ fn click(cx: &mut VisualTestContext, name: &'static str) {
     cx.run_until_parked();
 }
 
+/// 움직임 줄이기 — 펴지는 판(드롭다운, 서랍)을 열자마자 안을 누르는 시험은 다 펴진 판을 본다
+fn still(cx: &mut VisualTestContext) {
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+}
+
 fn bounds(cx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
@@ -342,8 +347,7 @@ fn pulling_from_the_drawer_brings_it_to_today(cx: &mut TestAppContext) {
         todos::park_subtree(&d, 1).unwrap();
     }
     let mut ui = open(cx, &db);
-    // 서랍은 폭 0 에서 스프링으로 펴진다 — 꺼내기만 보므로 바로 다 열리게
-    ui.update(|_, cx| cx.set_reduce_motion(true));
+    still(&mut ui);
     click(&mut ui, "drawer");
     click(&mut ui, "tab-parked");
     click(&mut ui, "parked-1");
@@ -555,6 +559,7 @@ fn vacation_of(db: &PathBuf) -> Option<String> {
 fn the_vacation_picker_sets_and_clears_the_day(cx: &mut TestAppContext) {
     let db = seeded("vacation", &[]);
     let mut ui = open(cx, &db);
+    still(&mut ui);
     click(&mut ui, "vac");
     click(&mut ui, "vac-menu-1");
     assert_eq!(vacation_of(&db).as_deref(), Some("half"));
@@ -1217,6 +1222,7 @@ fn a_new_folder_goes_where_the_location_says(cx: &mut TestAppContext) {
     let db = seeded("notes-newfolder", &[]);
     vault_note(&db, "CS/a.md", "# a\n");
     let mut ui = open(cx, &db);
+    still(&mut ui);
     click(&mut ui, "app.rail.notes");
     click(&mut ui, "notes-new-folder");
     click(&mut ui, "name-dir");
@@ -1305,6 +1311,7 @@ fn the_root_picker_switches_workspace_folders(cx: &mut TestAppContext) {
         amber_gpui::prefs::set(&d, "amber.recent-roots.notes", &recents);
     }
     let mut ui = open(cx, &db);
+    still(&mut ui);
     click(&mut ui, "app.rail.notes");
     click(&mut ui, "tree-Inbox.md");
     click(&mut ui, "note-edit");
@@ -4163,6 +4170,7 @@ fn probe(schemas: &[(&str, i64)]) -> amber_core::dbconn::DbTestResult {
 fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
     let db = seeded("erd-conn", &[]);
     let mut ui = open(cx, &db);
+    still(&mut ui);
     let mut fake = FakeDb::new(|_| Err(amber_core::ai::AiError::new("DB_REFUSED", "")));
     fake.test = Box::new(|profile, password, _| {
         // 새 연결은 입력한 비밀번호로, 편집에서 안 바꿨으면 None(키체인에서 읽는다)

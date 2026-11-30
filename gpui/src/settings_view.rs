@@ -373,7 +373,9 @@ pub(crate) fn select_trigger(
     id: &'static str,
     label: String,
     anchor: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
+    open: bool,
     k: &Tokens,
+    reduce: bool,
 ) -> Stateful<Div> {
     let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
     div()
@@ -403,7 +405,7 @@ pub(crate) fn select_trigger(
                 .whitespace_nowrap()
                 .child(label),
         )
-        .child(icon("chevron-down", 14.).text_color(k.text_3))
+        .child(crate::menu::chevron(id, open, 14., k.text_3, reduce))
         .child(
             canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                 .absolute()
@@ -449,7 +451,9 @@ impl Spike {
                         .find(|(id, _)| *id == theme)
                         .map_or("settings.theme.system", |x| x.1)),
                     self.settings.theme_anchor.clone(),
+                    self.settings.theme_open,
                     k,
+                    cx.reduce_motion(),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.settings.theme_open = !this.settings.theme_open;
@@ -467,7 +471,9 @@ impl Spike {
                         .map_or("", |x| x.1)
                         .to_string(),
                     self.settings.lang_anchor.clone(),
+                    self.settings.lang_open,
                     k,
+                    cx.reduce_motion(),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.settings.lang_open = !this.settings.lang_open;
@@ -522,6 +528,7 @@ impl Spike {
                 self.settings.theme_anchor.get(),
                 items,
                 k,
+                cx.reduce_motion(),
                 move |i, window, cx| {
                     let _ = pick.update(cx, |this, cx| {
                         this.settings.theme_open = false;
@@ -556,6 +563,7 @@ impl Spike {
                 self.settings.lang_anchor.get(),
                 items,
                 k,
+                cx.reduce_motion(),
                 move |i, _, cx| {
                     let _ = pick.update(cx, |this, cx| {
                         this.settings.lang_open = false;

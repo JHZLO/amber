@@ -133,24 +133,57 @@ pub fn since(key: &str, on: bool) -> f32 {
     })
 }
 
-/// 두 모서리(앞 a, 뒤 b)가 따로 따라간다 — 움직이는 쪽의 모서리는 단단하게(620/40), 반대쪽은 무르게(170/19). 원본 Tab pill 의 늘어남
-pub fn edges(key: &str, a: f32, b: f32, reduce: bool) -> (Sprung, Sprung) {
+/// (강성, 감쇠)
+pub type Tune = (f32, f32);
+
+/// 두 모서리(앞 a, 뒤 b)가 따로 따라간다 — 가는 쪽 모서리는 lead(단단하게), 반대쪽은 trail(무르게). 늘어났다가 꼬리를 당긴다.
+/// Tab pill 은 620/40 + 170/19, 드롭다운 올림 표시는 620/36 + 200/20, 말풍선은 620/36 + 190/19
+pub fn edges(key: &str, a: f32, b: f32, lead: Tune, trail: Tune, reduce: bool) -> (Sprung, Sprung) {
     let (ka, kb) = (format!("{key}/a"), format!("{key}/b"));
     // 목표가 커지는 쪽으로 가면 b 가 앞장선다. 방향은 목표가 바뀔 때만 정하고, 가는 동안엔 그대로 둔다
     let forward = SPRINGS.with(|s| match s.borrow().get(&ka) {
         Some(e) if a != e.target => a > e.target,
-        Some(e) => e.k < 400.,
+        Some(e) => e.k == trail.0,
         None => true,
     });
-    let ((sa, ca), (sb, cb)) = if forward {
-        ((170., 19.), (620., 40.))
+    let (ta, tb) = if forward {
+        (trail, lead)
     } else {
-        ((620., 40.), (170., 19.))
+        (lead, trail)
     };
     (
-        spring(&ka, a, sa, ca, reduce),
-        spring(&kb, b, sb, cb, reduce),
+        spring(&ka, a, ta.0, ta.1, reduce),
+        spring(&kb, b, tb.0, tb.1, reduce),
     )
+}
+
+/// 키의 스프링에 속도를 준다(없으면 x 에서 만든다) — 켜고 끄기의 손잡이 늘이기처럼 목표는 그대로인데 튕길 때
+pub fn kick(key: &str, x: f32, v: f32) {
+    SPRINGS.with(|s| {
+        let mut s = s.borrow_mut();
+        let e = s.entry(key.to_string()).or_insert(Entry {
+            x,
+            v: 0.,
+            target: x,
+            k: 0.,
+            c: 0.,
+            last: Instant::now(),
+        });
+        e.v = v;
+    });
+}
+
+thread_local! {
+    static SEEN: RefCell<HashMap<String, Instant>> = RefCell::default();
+}
+
+/// 이 키가 방금(0.25초 넘게 안 그려지다가) 다시 나타났나 — 열 때마다 처음부터 움직이는 판(드롭다운)이 reset 할 때
+pub fn fresh(key: &str) -> bool {
+    let now = Instant::now();
+    SEEN.with(|m| {
+        let prev = m.borrow_mut().insert(key.to_string(), now);
+        prev.is_none_or(|at| now.duration_since(at).as_secs_f32() > 0.25)
+    })
 }
 
 /// 이 요소가 그려진 자리를 적는다 — 부모는 relative 여야 한다(덮어 깔린 빈 캔버스)

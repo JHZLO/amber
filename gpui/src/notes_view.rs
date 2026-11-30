@@ -559,23 +559,29 @@ impl Spike {
                             d.on_click(cx.listener(|this, _, _, cx| this.open_ai_modal(cx)))
                         })
                     })
-                    .child(
-                        labeled(
-                            "note-copy",
-                            if copied { "check" } else { "copy" },
-                            t(if copied { "notes.copied" } else { "notes.copy" }),
-                            ok && !self.notes.body.is_empty(),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            // 정본은 마크다운 원문 — 편집 중이면 초안
-                            let text = this
-                                .note_draft(cx)
-                                .unwrap_or_else(|| this.notes.body.clone());
-                            cx.write_to_clipboard(ClipboardItem::new_string(text));
-                            this.notes.copied = true;
-                            cx.notify();
-                        })),
-                    )
+                    .child({
+                        let on = ok && !self.notes.body.is_empty();
+                        button("note-copy", k, false, !on)
+                            .child(crate::copy_button::label(
+                                "note-copy",
+                                copied,
+                                t("notes.copy"),
+                                t("notes.copied"),
+                                14.,
+                                if on { k.text_2 } else { k.text_3 },
+                                18.,
+                                cx.reduce_motion(),
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                // 정본은 마크다운 원문 — 편집 중이면 초안
+                                let text = this
+                                    .note_draft(cx)
+                                    .unwrap_or_else(|| this.notes.body.clone());
+                                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                this.notes.copied = true;
+                                cx.notify();
+                            }))
+                    })
                     .child({
                         // 절 하나만 고쳐 쓰기 — 읽다가 눈에 걸린 절을 그 자리에서 손본다
                         let on = ok && !self.notes.body.is_empty() && self.ai_connected();
@@ -643,11 +649,14 @@ impl Spike {
                             .when(!copied, |d| {
                                 d.opacity(0.).group_hover("note-crumb", |s| s.opacity(1.))
                             })
-                            .child(
-                                icon(if copied { "check" } else { "copy" }, 11.)
-                                    .text_color(k.text_3)
-                                    .group_hover("note-crumb", move |s| s.text_color(hover_fg)),
-                            ),
+                            // 손이 닿았을 때(또는 복사 직후)만 보이니 닿은 색으로
+                            .child(crate::copy_button::icon(
+                                "note-crumb",
+                                copied,
+                                11.,
+                                hover_fg,
+                                cx.reduce_motion(),
+                            )),
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.copy_note_path(cx);

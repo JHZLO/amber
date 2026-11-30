@@ -654,16 +654,15 @@ impl Spike {
                     .child(rank.map_or("\u{2014}".to_string(), |n| n.to_string())),
             )
             .child(
-                checkbox(format!("rep-on-{id}"), k, on, false).on_click(cx.listener(
-                    move |this, _, _, cx| {
+                crate::switch::toggle(format!("rep-on-{id}"), k, on, false, cx.reduce_motion())
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         let eid = eid.clone();
                         this.rep_update(cx, |c| {
                             if let Some(s) = c.sources.iter_mut().find(|(i, _)| *i == eid) {
                                 s.1 = !s.1;
                             }
                         });
-                    },
-                )),
+                    })),
             )
             .child(
                 div()
@@ -836,7 +835,13 @@ impl Spike {
                             .cursor_pointer()
                             .hover(move |s| s.bg(hover_fill).border_color(hover_edge))
                             .child(div().flex_1().min_w_0().overflow_hidden().child(label))
-                            .child(icon("chevron-down", 14.).text_color(k.text_3))
+                            .child(crate::menu::chevron(
+                                "rep-gh-account",
+                                r.acct_open,
+                                14.,
+                                k.text_3,
+                                cx.reduce_motion(),
+                            ))
                             .child(
                                 canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                                     .absolute()
@@ -902,6 +907,7 @@ impl Spike {
             r.acct_anchor.get(),
             items,
             k,
+            cx.reduce_motion(),
             move |i, _, cx| {
                 let Some((v, _)) = values.get(i).cloned() else {
                     return;
@@ -1022,7 +1028,13 @@ impl Spike {
                     } else {
                         "report.copy"
                     })))
-                    .child(icon(if copied { "check" } else { "copy" }, 13.).text_color(k.text_2))
+                    .child(crate::copy_button::icon(
+                        &format!("rep-copy-{cmd}"),
+                        copied,
+                        13.,
+                        k.text_2,
+                        cx.reduce_motion(),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| this.copy_cmd(c.clone(), cx))),
             )
     }
@@ -1039,17 +1051,19 @@ impl Spike {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .child(checkbox(id, k, on, false).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            this.rep_update(cx, |c| {
-                                if id == "rep-sess-claude" {
-                                    c.sessions_claude = !c.sessions_claude;
-                                } else {
-                                    c.sessions_codex = !c.sessions_codex;
-                                }
-                            });
-                        },
-                    )))
+                    .child(
+                        crate::switch::toggle(id, k, on, false, cx.reduce_motion()).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.rep_update(cx, |c| {
+                                    if id == "rep-sess-claude" {
+                                        c.sessions_claude = !c.sessions_claude;
+                                    } else {
+                                        c.sessions_codex = !c.sessions_codex;
+                                    }
+                                });
+                            }),
+                        ),
+                    )
                     .child(
                         div()
                             .flex()

@@ -267,7 +267,13 @@ impl Spike {
                                 .text_color(k.text)
                                 .cursor_pointer()
                                 .child(encode_dir(&m.dir))
-                                .child(icon("chevron-down", 12.).text_color(k.text_3))
+                                .child(crate::menu::chevron(
+                                    "name-dir",
+                                    m.dir_open,
+                                    12.,
+                                    k.text_3,
+                                    cx.reduce_motion(),
+                                ))
                                 .child(
                                     canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
                                         .absolute()
@@ -383,6 +389,7 @@ impl Spike {
                 m.dir_anchor.get(),
                 items,
                 k,
+                cx.reduce_motion(),
                 move |i, _, cx| {
                     let _ = pick.update(cx, |this, cx| {
                         if let (Some(m), Some(d)) = (this.ui_mut(w).names.as_mut(), dirs.get(i)) {
