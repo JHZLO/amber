@@ -14,6 +14,9 @@ use std::time::Instant;
 use gpui_kit::*;
 
 const DT: f32 = 1. / 240.;
+/// 한 번에 풀 시간의 상한 — 무거운 탭으로 바꾸며 한 프레임이 길어져도 실제 시간만큼 간다(0.05 로 자르니 그런 프레임마다
+/// 슬로모션처럼 늦게 흘렀다). 오래 멈췄다 돌아온 것(창 숨김 등)만 끊는다
+const MAX_STEP: f32 = 0.25;
 /// 이만큼 안 불린 스프링, 안 그려진 자리는 지운다(다음에 처음부터)
 const STALE_SECS: f32 = 3.;
 
@@ -39,7 +42,7 @@ thread_local! {
 }
 
 fn advance(e: &mut Entry, now: Instant) {
-    let dt = now.duration_since(e.last).as_secs_f32().min(0.05);
+    let dt = now.duration_since(e.last).as_secs_f32().min(MAX_STEP);
     e.last = now;
     let mut left = dt;
     while left > 0. {
@@ -297,5 +300,29 @@ mod tests {
         }
         assert!(settled(&e) || (e.x - 100.).abs() < 0.5, "{}", e.x);
         assert!(peak > 100. && peak < 115., "살짝 넘쳤다 돌아온다 {peak}");
+    }
+
+    #[test]
+    fn a_long_frame_still_moves_by_the_real_time() {
+        let t0 = Instant::now();
+        let spring = |gap_ms: u64| {
+            let mut e = Entry {
+                x: 0.,
+                v: 0.,
+                target: 100.,
+                k: 300.,
+                c: 20.,
+                last: t0,
+            };
+            advance(&mut e, t0 + Duration::from_millis(gap_ms));
+            e.x
+        };
+        // 무거운 탭 전환으로 한 프레임이 0.2초 걸려도 0.05초만큼만 가면 안 된다
+        assert!(
+            spring(200) > spring(50) * 2.,
+            "{} vs {}",
+            spring(200),
+            spring(50)
+        );
     }
 }

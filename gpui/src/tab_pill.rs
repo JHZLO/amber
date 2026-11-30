@@ -1,5 +1,7 @@
 // 늘어나는 알약(Tab pill) — designbookmark Tab pill(.claude/DESIGN.md §9.10). 고른 칸 표시가 두 모서리 스프링으로
-// 옮겨 간다: 가는 쪽 모서리는 단단하게(620/40), 뒤 모서리는 무르게(170/19) — 새 칸 쪽으로 늘어났다가 꼬리를 당긴다.
+// 옮겨 간다: 가는 쪽 모서리는 단단하게(900/48), 뒤 모서리는 무르게(420/32) — 새 칸 쪽으로 늘어났다가 꼬리를 당긴다.
+// 원본(620/40 + 170/19)은 짧은 가로 탭 값이라 세로 레일을 길게 옮기면 꼬리가 늦어 "탭 이동이 느리다"(2026-12-01)는
+// 말을 들었다 — 같은 감쇠비(약 0.8)로 강성만 올려 늘어나는 모양은 두고 빨리 가라앉게 했다.
 // 세로 목록(왼쪽 레일, 설정 목록)에 쓴다. 칸은 motion::measure(key, i) 로 자리를 적고 바탕을 칠하지 않는다.
 //
 //   div().relative().child(tab_pill::pill("rail", active, skin, reduce))
@@ -22,8 +24,8 @@ pub fn pill(key: &'static str, active: usize, skin: Skin, reduce: bool) -> impl 
                 key,
                 f32::from(item.top() - base),
                 f32::from(item.bottom() - base),
-                (620., 40.),
-                (170., 19.),
+                (900., 48.),
+                (420., 32.),
                 reduce,
             );
             skin.paint(
