@@ -328,8 +328,8 @@ pub(crate) fn peek_chip(
         )
 }
 
-/// .ai-thinking — AI 응답 대기. 큰 자리(compact = false)는 생각하는 구(DESIGN §9.5), 좁은 자리(compact)는 라벨, 쓸고
-/// 지나가는 막대, 진행 한 줄. 한 대기에 모션은 하나다
+/// .ai-thinking — AI 응답 대기. 큰 자리(compact = false)는 에이전트 단계(DESIGN §9.8 — 요청 보냄 → 그 일), 좁은 자리
+/// (compact)는 라벨, 쓸고 지나가는 막대, 진행 한 줄. 한 대기에 모션은 하나다
 pub fn ai_thinking(
     id: &'static str,
     label: String,
@@ -339,33 +339,18 @@ pub fn ai_thinking(
     reduce: bool,
 ) -> Div {
     if !compact {
-        return div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(6.))
-            .py(px(12.))
-            .px(px(24.))
-            .child(crate::thinking_sphere::thinking_sphere(id, k, reduce))
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(k.text_2)
-                    .child(label),
-            )
-            .when_some(activity, |d, a| {
-                d.child(
-                    div()
-                        .max_w_full()
-                        .text_size(px(12.))
-                        .text_color(k.text_3)
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(a),
-                )
-            });
+        use crate::agent_steps::{Status, Step};
+        let mut work = Step::new(label, Status::Running);
+        work.detail = activity.into_iter().collect();
+        return div().flex().justify_center().py(px(12.)).px(px(24.)).child(
+            crate::agent_steps::agent_steps(
+                id,
+                &[Step::new(t("common.ai.step.sent"), Status::Done), work],
+                None,
+                k,
+                reduce,
+            ),
+        );
     }
     let track = div()
         .relative()
@@ -421,6 +406,55 @@ pub fn ai_thinking(
 
 pub(crate) fn now_ms() -> i64 {
     chrono::Local::now().timestamp_millis()
+}
+
+/// 노트 AI 실행의 단계 — 연결, 생각, (참고 폴더를 줬거나 도구를 쓰면) 자료 읽기, 글 쓰기. 지금 단계 앞은 끝, 뒤는 대기
+pub(crate) fn compose_steps(r: &Run, streaming: bool) -> Vec<crate::agent_steps::Step> {
+    use crate::agent_steps::{Status, Step};
+    let act = r.activity.as_ref().map(|(tool, _)| tool.as_str());
+    let tool = act.is_some_and(|a| !amber_gpui::note_ai_text::PHASE_TOOLS.contains(&a));
+    let reading = !r.tools.is_empty() || !r.ref_dirs.is_empty() || tool;
+    let mut stages: Vec<(&str, String)> = vec![
+        ("connect", t("common.ai.step.connect")),
+        ("think", t("common.ai.step.think")),
+    ];
+    if reading {
+        stages.push(("read", t("common.ai.step.read")));
+    }
+    stages.push((
+        "write",
+        t(if r.continuing {
+            "notes.ai.continuing"
+        } else {
+            "common.ai.step.write"
+        }),
+    ));
+    let now = if streaming || act == Some("writing") {
+        "write"
+    } else if tool || (act.is_some() && !r.tools.is_empty()) {
+        "read"
+    } else if act.is_some() {
+        "think"
+    } else {
+        "connect"
+    };
+    let at = stages.iter().position(|(key, _)| *key == now).unwrap_or(0);
+    stages
+        .into_iter()
+        .enumerate()
+        .map(|(i, (key, label))| {
+            let status = match i.cmp(&at) {
+                std::cmp::Ordering::Less => Status::Done,
+                std::cmp::Ordering::Equal => Status::Running,
+                std::cmp::Ordering::Greater => Status::Pending,
+            };
+            let mut step = Step::new(label, status);
+            if key == "read" {
+                step.detail = r.tools.clone();
+            }
+            step
+        })
+        .collect()
 }
 
 pub(crate) fn run_wait_line(run: &Run) -> String {
@@ -835,21 +869,15 @@ impl Spike {
             Step::Prompt => body = body.children(self.ai_prompt_fields(m, n_extra, k, cx)),
             Step::Loading => {
                 let r = run.as_ref()?;
-                let label = t(if r.continuing {
-                    "notes.ai.continuing"
-                } else {
-                    "notes.ai.writing"
-                });
                 body = body.child(
                     div()
                         .flex()
                         .flex_col()
                         .gap(px(10.))
-                        .child(ai_thinking(
-                            "ai-modal-bar",
-                            label,
-                            Some(run_wait_line(r)),
-                            !stream.is_empty(),
+                        .child(crate::agent_steps::agent_steps(
+                            "ai-modal-steps",
+                            &compose_steps(r, !stream.is_empty()),
+                            Some(r.started_at),
                             k,
                             reduce,
                         ))

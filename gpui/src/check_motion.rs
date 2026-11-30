@@ -1,8 +1,8 @@
-// 체크 모션 — 할 일을 끝낼 때(.claude/DESIGN.md §9.6). designbookmark 의 Checkbox list 를 GPUI 로 옮겼다: 칸이 강조
-// 유리로 차오르며 톡 튀고, 조금 뒤 체크가 그어지고, 그 뒤 글자 위로 줄이 왼쪽에서 오른쪽으로 지나가며 글자가 흐려진다.
+// 체크 모션 — 할 일을 끝낼 때(.claude/DESIGN.md §9.6). designbookmark 의 Checkbox list 를 GPUI 로 옮겼다: 칸이 초록으로
+// 차오르며 톡 튀고, 조금 뒤 체크가 그어지고, 그 뒤 글자 위로 줄이 왼쪽에서 오른쪽으로 지나가며 글자가 흐려진다.
 // 스프링은 원본 그대로 — 채움 300/24, 튐 520/13(눌린 0.7 에서 위로 차고 오른다), 체크 160/20(0.08초 뒤), 줄 140/22(0.16초 뒤).
-// 상태를 들지 않는다: 누른 시각과 방향만 받아 그때부터 스프링을 다시 풀어 지금 값을 낸다(at). 색은 칸이 강조 유리,
-// 체크는 글자색, 줄은 흐린 글자색이라 새 색이 없다(DESIGN §3 채움/명암 문법).
+// 상태를 들지 않는다: 누른 시각과 방향만 받아 그때부터 스프링을 다시 풀어 지금 값을 낸다(at). 색은 원본처럼 칸이 초록
+// (success 토큰), 체크는 판 색, 줄은 흐린 글자색이다(끝낸 일만 초록 — 사용자가 고른 원본 모양).
 //
 //   let m = CheckMotion::of(self.check_anim.get(&id).copied(), done, reduce);
 //   check_motion::checkbox(id, k, m, disabled)            // 칸
@@ -143,7 +143,7 @@ fn check_path(origin: Point<Pixels>, scale: f32, t: f32, width: f32) -> Option<P
     b.build().ok()
 }
 
-/// 둥근 체크 칸 — 끝낸 일은 강조 유리 필에 체크. 크기는 그대로 두고 안쪽 원만 튄다(자리가 흔들리지 않게)
+/// 둥근 체크 칸 — 끝낸 일은 초록 칸에 체크. 크기는 그대로 두고 안쪽 원만 튄다(자리가 흔들리지 않게)
 pub fn checkbox(
     id: impl Into<SharedString>,
     k: &Tokens,
@@ -151,12 +151,8 @@ pub fn checkbox(
     disabled: bool,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
-    let accent = linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill_accent.0, 0.),
-        linear_color_stop(k.glass_fill_accent.1, 1.),
-    );
-    let (ring, edge, ink, hover) = (k.border_strong, k.glass_edge_accent, k.text, k.text_2);
+    // 원본처럼 초록으로 차오른다 — 체크는 그 위에서 판 색(어두운 판의 밝은 초록 위엔 어둡게, 밝은 판의 짙은 초록 위엔 밝게)
+    let (green, ring, ink, hover) = (k.success, k.border_strong, k.surface, k.text_2);
     let d = BOX * m.pop;
     div()
         .id(id.clone())
@@ -185,9 +181,9 @@ pub fn checkbox(
                         .left(px(-1.5))
                         .size(px(d))
                         .rounded_full()
-                        .bg(accent)
+                        .bg(green)
                         .border(px(1.5))
-                        .border_color(edge)
+                        .border_color(green)
                         .opacity(m.fill),
                 )
                 .child(

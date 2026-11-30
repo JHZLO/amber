@@ -24,11 +24,12 @@ const PAD: f32 = 28.;
 /// 이보다 크게 흐린 글자는 문턱에 다 걸려 안 보인다 — 굽는 비용만 는다
 const BLUR_MAX: f32 = 24.;
 /// 원본의 흐림 값은 64px 글자에 맞춘 것 — 글자 크기에 비례해 줄인다(안 줄이면 문턱에 다 걸려 녹는 동안 비어 보인다).
-/// 15px 제목은 획이 얇아 같은 비율이면 한가운데서 거의 다 사라진다 — 조금 더 덜 흐려 덩어리가 이어지게(0.7)
+/// 15px 제목은 획이 얇아 같은 비율이면 한가운데서 거의 다 사라진다 — 흐림을 1.5 배로 키우고 문턱을 110 으로 낮춰
+/// 글자가 덩어리로 녹았다가 붙는 모양이 15px 에서도 보이게 한다(원본 64px 은 140)
 const DESIGN_SIZE: f32 = 64.;
-const SMALL_TEXT: f32 = 0.7;
-/// 원본 문턱: A' = 255 * A − 140
-const THRESHOLD: &str = "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 255 -140";
+const SMALL_TEXT: f32 = 1.5;
+/// 문턱: A' = 255 * A − 110 (원본은 140 — 위 SMALL_TEXT 참고)
+const THRESHOLD: &str = "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 255 -110";
 const FONT: &str = "Apple SD Gothic Neo";
 
 #[derive(Default)]
@@ -207,8 +208,8 @@ mod tests {
             "원본 크기에선 원본 값"
         );
         assert!(
-            (look(0.5, 16.).0 - 2. * 0.7).abs() < 1e-4,
-            "작은 글자엔 비례해 작게"
+            (look(0.5, 16.).0 - 2. * 1.5).abs() < 1e-4,
+            "작은 글자엔 비례해 작게(얇은 획이 사라지지 않게 1.5 배)"
         );
         assert!(look(0.01, 64.).0 <= 24., "흐림은 상한까지만");
         assert_eq!(smoothstep(0.), 0.);
@@ -227,7 +228,7 @@ mod tests {
             15.,
             "#ffffff",
         );
-        assert!(svg.contains("0 0 0 255 -140"));
+        assert!(svg.contains("0 0 0 255 -110"));
         assert!(svg.contains("Notes &amp; &lt;ERD&gt;"));
         assert_eq!(svg.matches("<text").count(), 2);
         assert!(svg.contains("filter=\"url(#melt)\""));

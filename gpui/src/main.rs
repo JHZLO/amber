@@ -3,6 +3,7 @@
 //
 //   cargo run --release -- --db <amber.db 사본> [--note <보관함 기준 노트 경로>] [--date YYYY-MM-DD] [--jump 2-3]
 
+mod agent_steps;
 mod ai;
 mod ai_auth;
 mod assets;
@@ -63,7 +64,6 @@ mod shell;
 mod shots;
 mod spinner;
 mod theme;
-mod thinking_sphere;
 mod tip;
 mod tree_drag;
 mod tt_card;

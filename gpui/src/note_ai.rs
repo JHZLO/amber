@@ -16,7 +16,9 @@ use std::time::Duration;
 
 use amber_core::Channel;
 use amber_core::ai::{self as core_ai, Activity, AiError};
-use amber_gpui::note_ai_text::{CONTINUE_INSTRUCTION, TAIL_CHARS, splice_spans, tail_span};
+use amber_gpui::note_ai_text::{
+    CONTINUE_INSTRUCTION, PHASE_TOOLS, TAIL_CHARS, describe_activity, splice_spans, tail_span,
+};
 use gpui_kit::*;
 
 use crate::Spike;
@@ -59,6 +61,8 @@ pub struct Run {
     pub stream: String,
     pub activity: Option<(String, Option<String>)>,
     pub activity_at: i64,
+    /// 도구 호출 기록(설명 한 줄씩) — 에이전트 단계의 '자료 읽기' 기록
+    pub tools: Vec<String>,
     pub started_at: i64,
     pub finished_at: Option<i64>,
     /// 고칠 구간들(부분 수정만), 구간별 새 글, 지금 처리 중인 구간
@@ -161,6 +165,7 @@ impl Runs {
             stream: String::new(),
             activity: None,
             activity_at: 0,
+            tools: Vec::new(),
             started_at: now,
             finished_at: None,
             spans: Vec::new(),
@@ -200,6 +205,7 @@ impl Runs {
             stream: String::new(),
             activity: None,
             activity_at: 0,
+            tools: Vec::new(),
             started_at: now,
             finished_at: None,
             spans: p.spans.clone(),
@@ -244,6 +250,7 @@ impl Runs {
         r.stream.clear();
         r.activity = None;
         r.activity_at = 0;
+        r.tools.clear();
         r.started_at = now;
         r.error = None;
         r.cancel_key = Some(key.to_string());
@@ -260,6 +267,13 @@ impl Runs {
         };
         r.stream = live.draft.clone().unwrap_or_else(|| live.stream.clone());
         if let Some((a, at)) = &live.activity {
+            let fresh = r.activity.as_ref() != Some(a) || r.activity_at != *at;
+            if fresh && !PHASE_TOOLS.contains(&a.0.as_str()) {
+                let line = describe_activity(&a.0, a.1.as_deref());
+                if r.tools.last() != Some(&line) {
+                    r.tools.push(line);
+                }
+            }
             r.activity = Some(a.clone());
             r.activity_at = *at;
         }
