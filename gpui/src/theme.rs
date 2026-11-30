@@ -240,6 +240,34 @@ impl Tokens {
     }
 }
 
+/// c 를 바탕 위에 칠한 불투명 색 — CSS 의 sRGB 섞기와 같다
+fn over(c: Hsla, base: Hsla) -> Hsla {
+    let (c, b) = (Rgba::from(c), Rgba::from(base));
+    let mix = |x: f32, y: f32| x * c.a + y * (1. - c.a);
+    Hsla::from(Rgba {
+        r: mix(c.r, b.r),
+        g: mix(c.g, b.g),
+        b: mix(c.b, b.b),
+        a: 1.,
+    })
+}
+
+/// 유리 채움을 면(surface) 위에 미리 섞어 불투명하게 둔다. GPUI 의 바깥 그림자는 CSS 와 달리 요소 안쪽을 잘라 내지
+/// 않아서(셰이더가 그림자 사각형을 통째로 깐다) 반투명 유리 밑으로 그림자가 비쳤다 — 라이트에선 5% 유리 카드가 그림자
+/// 10% 를 머금어 회색 판이 되고(255 → 222), 다크에선 그림자 50% 검정이 비쳐 카드가 바탕보다 어두워졌다. 우리 유리는
+/// 뒤에 늘 면이 있어(흐림도 없다) 미리 섞은 색이 웹에서 보이는 색과 같다. ERD 무대 위에 뜨는 판은 이미 면 96% 바탕 위에
+/// 결을 까는 구조라 영향이 없다
+fn solid(mut t: Tokens) -> Tokens {
+    let base = t.surface;
+    let pair = |(a, b): (Hsla, Hsla)| (over(a, base), over(b, base));
+    t.glass_fill = pair(t.glass_fill);
+    t.glass_fill_hover = pair(t.glass_fill_hover);
+    t.glass_fill_accent = pair(t.glass_fill_accent);
+    t.glass_fill_accent_hover = pair(t.glass_fill_accent_hover);
+    t.glass_raise = over(t.glass_raise, base);
+    t
+}
+
 /// 토큰을 바꾸고 gpui-component 테마에도 옮긴다. pref 는 지금 앱의 til.theme — "light", "dark", 없으면 macOS 화면 모드
 pub fn apply(pref: Option<&str>, appearance: WindowAppearance, cx: &mut App) {
     let dark = match pref {
@@ -250,7 +278,7 @@ pub fn apply(pref: Option<&str>, appearance: WindowAppearance, cx: &mut App) {
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ),
     };
-    let t = if dark { DARK() } else { LIGHT() };
+    let t = solid(if dark { DARK() } else { LIGHT() });
     cx.set_global(t);
     Theme::change(
         if dark {
