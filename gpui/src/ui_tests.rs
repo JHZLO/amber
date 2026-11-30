@@ -746,6 +746,7 @@ fn a_details_toggle_opens_and_closes(cx: &mut TestAppContext) {
         "# T\n\n<details>\n<summary>More</summary>\n\n<details open>\n<summary>Inner</summary>\n\ndeep\n\n</details>\n\n</details>\n",
     );
     let mut ui = open(cx, &db);
+    still(&mut ui);
     click(&mut ui, "app.rail.notes");
     click(&mut ui, "tree-T.md");
     assert!(ui.debug_bounds("toggle-1").is_some(), "접힌 카드");
@@ -5627,6 +5628,62 @@ fn the_login_window_shows_the_url_and_takes_a_code(cx: &mut TestAppContext) {
     ui.update(|window, _| window.refresh());
     ui.run_until_parked();
     ui.update(|_, cx| assert!(spike().read(cx).auth.is_some()));
+}
+
+// 위젯 카드는 끌어서 넘긴다(Swipe deck) — 멀리 던지면 다음, 조금 끌다 놓으면 제자리
+#[gpui_kit::test]
+fn the_widget_card_swipes_to_the_next_concept(cx: &mut TestAppContext) {
+    let db = seeded("widget-swipe", &[]);
+    {
+        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+        for q in [
+            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JA', 'Write-ahead log', 'log first', 'concepts/01JA/index.md', 'learning', 2)",
+            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JC', 'Idempotency key', 'one effect', 'concepts/01JC/index.md', 'learning', 1)",
+        ] {
+            d.execute(q, &[]).unwrap();
+        }
+    }
+    let mut ui = open(cx, &db);
+    click(&mut ui, "topbar-widget");
+    let h = ui.update(|_, cx| spike().read(cx).widget).expect("위젯 창");
+    let mut w = VisualTestContext::from_window(h.into(), cx);
+    w.run_until_parked();
+    // 위젯 창 안에서는 그 창을 다시 빌릴 수 없다 — 메인 창에서 읽는다
+    let idx =
+        |ui: &mut VisualTestContext| ui.update(|_, cx| h.update(cx, |w, _, _| w.idx).unwrap());
+    let deck = bounds(&mut w, "widget-deck").center();
+    // 천천히(375px/s) 끈다 — 빠르면(700px/s 넘게) 짧아도 던진 것으로 친다
+    let slow = |w: &mut VisualTestContext, dx: f32| {
+        w.simulate_mouse_move(deck, None, Modifiers::none());
+        w.simulate_mouse_down(deck, MouseButton::Left, Modifiers::none());
+        let steps = (dx.abs() / 15.) as i32;
+        for i in 1..=steps {
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            let p = point(deck.x + px(dx.signum() * 15. * i as f32), deck.y);
+            w.simulate_mouse_move(p, MouseButton::Left, Modifiers::none());
+            w.run_until_parked();
+        }
+        w.simulate_mouse_up(
+            point(deck.x + px(dx), deck.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        w.run_until_parked();
+    };
+    // 조금(60px) 끌다 놓으면 그대로
+    slow(&mut w, -60.);
+    assert_eq!(idx(&mut ui), 0);
+    // 멀리(150px) 왼쪽으로 끌어 놓으면 다음 카드
+    slow(&mut w, -150.);
+    assert_eq!(idx(&mut ui), 1);
+    // 짧아도 빠르게 오른쪽으로 던지면 이전(한 바퀴 돈다)
+    drag_points(
+        &mut w,
+        deck,
+        point(deck.x + px(60.), deck.y),
+        Modifiers::none(),
+    );
+    assert_eq!(idx(&mut ui), 0);
 }
 
 // 창 자리 — 지금 앱(tauri-plugin-window-state)이 남긴 파일을 그대로 읽고, 같은 꼴로 고쳐 쓴다

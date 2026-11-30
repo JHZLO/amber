@@ -965,6 +965,26 @@ impl Spike {
         let id_base = key
             .bytes()
             .fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64));
+        // Expand card(DESIGN §9.19) — 펼침 하나(240/21)가 몸통 키와 꺾쇠를, 안 내용은 0.16초 뒤 따로(260/28)
+        let reduce = cx.reduce_motion();
+        let p = crate::motion::spring(
+            &format!("toggle/{key}/p"),
+            if open { 1. } else { 0. },
+            240.,
+            21.,
+            reduce,
+        );
+        let due = open && (reduce || crate::motion::since(&format!("toggle/{key}"), open) >= 0.16);
+        let a = crate::motion::spring(
+            &format!("toggle/{key}/a"),
+            if due { 1. } else { 0. },
+            260.,
+            28.,
+            reduce,
+        );
+        let natural =
+            crate::motion::bounds("md-toggle", id_base as usize).map(|b| f32::from(b.size.height));
+        let moving = p.moving || a.moving || (open && !due);
         div()
             .my(px(4.))
             .border_1()
@@ -995,19 +1015,15 @@ impl Spike {
                     .text_size(px(14.))
                     .line_height(relative(1.7))
                     .child(
-                        icon(
-                            if open {
-                                "chevron-down"
-                            } else {
-                                "chevron-right"
-                            },
-                            14.,
-                        )
-                        .flex_shrink_0()
-                        // 꺾쇠를 제목 첫 줄 가운데에 — (1.7em - 14px) / 2
-                        .mt(px(4.9))
-                        .text_color(k.text_3)
-                        .group_hover(group.clone(), move |s| s.text_color(text)),
+                        icon("chevron-right", 14.)
+                            .with_transformation(Transformation::rotate(radians(
+                                std::f32::consts::FRAC_PI_2 * p.x,
+                            )))
+                            .flex_shrink_0()
+                            // 꺾쇠를 제목 첫 줄 가운데에 — (1.7em - 14px) / 2
+                            .mt(px(4.9))
+                            .text_color(k.text_3)
+                            .group_hover(group.clone(), move |s| s.text_color(text)),
                     )
                     .child(
                         div()
@@ -1037,19 +1053,44 @@ impl Spike {
                         cx.notify();
                     })),
             )
-            .when(open, |d| {
-                d.child(
-                    div()
-                        .pl(px(34.))
-                        .pr(px(16.))
-                        .pb(px(12.))
-                        // 머리와 몸통 사이 한 줄 — 꺾쇠 자리부터(왼쪽 -22px)
-                        .child(div().h(px(1.)).ml(px(-22.)).mb(px(10.)).bg(k.glass_edge))
-                        .children(blocks.iter().enumerate().map(|(i, b)| {
-                            self.note_block(b, id_base.wrapping_add(i as u64 + 1), on_link, k, cx)
-                        })),
-                )
+            .when(open || p.x > 0.01, |d| {
+                let body = div()
+                    .relative()
+                    .flex_none()
+                    .pl(px(34.))
+                    .pr(px(16.))
+                    .pb(px(12.))
+                    .child(crate::motion::measure("md-toggle", id_base as usize))
+                    // 머리와 몸통 사이 한 줄 — 꺾쇠 자리부터(왼쪽 -22px)
+                    .child(div().h(px(1.)).ml(px(-22.)).mb(px(10.)).bg(k.glass_edge))
+                    .child(
+                        div()
+                            .relative()
+                            .top(px((1. - a.x) * 10.))
+                            .opacity(a.x.clamp(0., 1.))
+                            .children(blocks.iter().enumerate().map(|(i, b)| {
+                                self.note_block(
+                                    b,
+                                    id_base.wrapping_add(i as u64 + 1),
+                                    on_link,
+                                    k,
+                                    cx,
+                                )
+                            })),
+                    );
+                // 펴지고 접히는 동안만 잰 키의 p 배로 자른다(다 펴지면 제 키 그대로)
+                if p.moving || p.x < 0.999 {
+                    d.child(
+                        div()
+                            .h(px(natural.unwrap_or(0.) * p.x.max(0.)))
+                            .overflow_hidden()
+                            .child(body),
+                    )
+                } else {
+                    d.child(body)
+                }
             })
+            .children(crate::motion::frames(moving))
             // 머리에 손이 닿으면 카드 테와 빛줄기가 함께 짙어진다
             .group_hover(group, move |s| {
                 s.border_color(edge_hover).shadow(shadow_hover)

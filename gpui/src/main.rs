@@ -22,6 +22,7 @@ mod diagram_canvas;
 mod diagrams_view;
 mod dialog;
 mod drawer;
+mod dust;
 mod erd_conn;
 mod erd_details;
 mod erd_overview;
@@ -46,6 +47,7 @@ mod note_page_find;
 mod note_span_ai;
 mod note_watch;
 mod notes_view;
+mod number_roll;
 mod onboarding;
 mod pane;
 mod raster;
@@ -1285,6 +1287,8 @@ impl Render for Spike {
             .children(confirm)
             .children(self.mmd_zoom_view(&k, cx))
             .children(self.close_dirty_modal(&k, cx))
+            // 지운 줄의 먼지 — 모든 것 위에(누름은 통과한다)
+            .child(dust::overlay())
     }
 }
 

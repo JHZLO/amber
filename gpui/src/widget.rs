@@ -3,7 +3,7 @@
 // 카드가 3초 머물면 노출을 한 번 센다. 메인에서 개념이 바뀌면 다음 이동 때 새로 읽는다(지금 앱의 dirty).
 // 같은 프로세스라 창 사이 이벤트 대신 엔티티를 직접 부른다.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use amber_gpui::concepts;
 use amber_gpui::db::{Clock, Db, Row};
@@ -30,7 +30,18 @@ pub struct Widget {
     focus: FocusHandle,
     seen: Option<Task<()>>,
     seen_id: Option<i64>,
+    /// 카드를 끄는 중 — 누른 x, 지금 x, 그 시각, 가로 속도
+    swipe: Option<(f32, f32, Instant, f32)>,
+    /// 던져서 날아가는 옛 카드 — (제목, 요약, 출발 x, 방향 -1/1, 시작 시각, 번호)
+    leaving: Option<(String, String, f32, f32, Instant, u64)>,
+    leave_seq: u64,
+    /// 다음 카드가 떠오르기 시작하는 깊이(끄는 동안 이미 올라온 만큼 덜)
+    rise_from: f32,
 }
+
+/// Swipe deck(.claude/DESIGN.md §9.18) — 원본 값 그대로
+const THROW: f32 = 110.;
+const THROW_SPEED: f32 = 700.;
 
 fn id_of(r: &Row) -> i64 {
     r.get("id").and_then(Json::as_i64).unwrap_or_default()
@@ -58,6 +69,10 @@ impl Widget {
             focus,
             seen: None,
             seen_id: None,
+            swipe: None,
+            leaving: None,
+            leave_seq: 0,
+            rise_from: 1.,
         };
         w.snapshot(None);
         w
@@ -101,6 +116,52 @@ impl Widget {
             .and_then(|id| self.queue.iter().position(|r| id_of(r) == id))
             .unwrap_or(self.idx) as i64;
         self.idx = (((base + delta) % n + n) % n) as usize;
+        cx.notify();
+    }
+
+    /// 카드를 던진다 — 왼쪽(-1)이면 다음, 오른쪽(1)이면 이전. 옛 카드는 그 쪽으로 날아가고, 다음 카드는 뒤에서
+    /// 떠오른다. 자리는 바로 옮긴다(날아가는 건 그림뿐)
+    fn fling(&mut self, dir: f32, from_x: f32, vx: f32, cx: &mut Context<Self>) {
+        let card = self.current().map(|r| {
+            let text = |k: &str| {
+                r.get(k)
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            (text("title"), text("summary"))
+        });
+        if let Some((title, summary)) = card {
+            self.leave_seq += 1;
+            let key = format!("widget/leave/{}", self.leave_seq);
+            // 날아가는 카드는 감쇠가 커서 되돌아오지 않는다(70/17), 적어도 1500px/s
+            crate::motion::spring_from(&key, from_x, dir * (from_x.abs() + 520.), 70., 17., false);
+            crate::motion::kick(&key, from_x, dir * vx.abs().max(1500.));
+            self.leaving = Some((title, summary, from_x, dir, Instant::now(), self.leave_seq));
+        }
+        self.rise_from = 1. - (from_x.abs() / (THROW * 1.6)).clamp(0., 1.);
+        crate::motion::reset("widget/x");
+        crate::motion::reset("widget/d");
+        self.go(if dir < 0. { 1 } else { -1 }, cx);
+    }
+
+    /// 놓았다 — 멀리(110px) 또는 빠르게(700px/s) 던졌으면 날리고, 아니면 제자리로
+    fn release(&mut self, cx: &mut Context<Self>) {
+        let Some((start, last, _, vx)) = self.swipe.take() else {
+            return;
+        };
+        let dx = last - start;
+        let dir = if dx.abs() > THROW {
+            dx.signum()
+        } else if vx.abs() > THROW_SPEED && (dx == 0. || vx.signum() == dx.signum()) {
+            vx.signum()
+        } else {
+            0.
+        };
+        if dir != 0. && self.queue.len() > 1 {
+            let from = crate::motion::spring("widget/x", dx, 900., 50., cx.reduce_motion()).x;
+            self.fling(dir, from, vx, cx);
+        }
         cx.notify();
     }
 
@@ -186,14 +247,132 @@ impl Widget {
             .and_then(|r| r.get("confidence")?.as_i64())
             .unwrap_or(1);
         match e.keystroke.key.as_str() {
-            "left" => self.go(-1, cx),
-            "right" => self.go(1, cx),
+            "left" => self.fling(1., 0., 0., cx),
+            "right" => self.fling(-1., 0., 0., cx),
             "enter" | "d" => self.complete(cx),
             "down" | "[" if conf > 1 => self.conf(-1, cx),
             "up" | "]" if conf < 3 => self.conf(1, cx),
             "o" | "space" => self.open_detail(cx),
             _ => {}
         }
+    }
+}
+
+impl Widget {
+    /// 카드 내용 — 끌면 따라오고(900/50) 놓으면 돌아온다(280/16). 끄는 쪽 이웃 카드가 아래에서 끈 만큼 올라오고,
+    /// 던진 카드는 위에 덮여 날아간다. GPUI div 엔 회전이 없어 원본의 기울기는 뺐다
+    fn deck(
+        &mut self,
+        k: &Tokens,
+        title: String,
+        summary: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let reduce = cx.reduce_motion();
+        let dx = self.swipe.as_ref().map(|(start, last, ..)| last - start);
+        let x = match dx {
+            Some(dx) => crate::motion::spring("widget/x", dx, 900., 50., reduce),
+            None => crate::motion::spring("widget/x", 0., 280., 16., reduce),
+        };
+        let depth = crate::motion::spring_from("widget/d", self.rise_from, 0., 260., 22., reduce);
+        let lift = (x.x.abs() / (THROW * 1.6)).clamp(0., 1.);
+        let content = |title: String, summary: String| {
+            div()
+                .pt(px(2.))
+                .px(px(4.))
+                .pb(px(8.))
+                .bg(k.surface)
+                .child(
+                    div()
+                        .mb(px(6.))
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .line_clamp(2)
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .line_height(relative(1.5))
+                        .text_color(k.text_2)
+                        .line_clamp(3)
+                        .child(summary),
+                )
+        };
+        // 끄는 쪽 이웃 — 깊이 1 - 끈 비율(한 단 = 16px 아래, 한 단마다 22% 어둡게 → 여기선 흐리게)
+        let n = self.queue.len();
+        let peek = (x.x.abs() > 0.5 && n > 1).then(|| {
+            let step: i64 = if x.x < 0. { 1 } else { -1 };
+            let i = ((self.idx as i64 + step).rem_euclid(n as i64)) as usize;
+            let r = &self.queue[i];
+            let text = |key: &str| {
+                r.get(key)
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let d = 1. - lift;
+            content(text("title"), text("summary"))
+                .absolute()
+                .top(px(d * 16.))
+                .left_0()
+                .right_0()
+                .opacity(1. - d * 0.22)
+        });
+        // 던진 카드는 0.42초 날다가 걷는다(원본이 뒤로 돌려보내는 시각)
+        let leaving = self
+            .leaving
+            .clone()
+            .and_then(|(title, summary, from, dir, at, seq)| {
+                (at.elapsed().as_secs_f32() < 0.42).then(|| {
+                    let target = dir * (from.abs() + 520.);
+                    let lx = crate::motion::spring(
+                        &format!("widget/leave/{seq}"),
+                        target,
+                        70.,
+                        17.,
+                        reduce,
+                    );
+                    content(title, summary)
+                        .absolute()
+                        .top_0()
+                        .left(px(lx.x))
+                        .w_full()
+                })
+            });
+        if self
+            .leaving
+            .as_ref()
+            .is_some_and(|l| l.4.elapsed().as_secs_f32() >= 0.42)
+        {
+            self.leaving = None;
+        }
+        let moving = x.moving || depth.moving || self.leaving.is_some() || self.swipe.is_some();
+        div()
+            .id("widget-deck")
+            .tag("widget-deck")
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|w, e: &MouseDownEvent, _, cx| {
+                    let x = f32::from(e.position.x);
+                    w.swipe = Some((x, x, Instant::now(), 0.));
+                    cx.notify();
+                }),
+            )
+            .children(peek)
+            .child(
+                content(title, summary)
+                    .relative()
+                    .left(px(x.x))
+                    .top(px(depth.x * 16.))
+                    .opacity(1. - depth.x.clamp(0., 1.) * 0.22),
+            )
+            .children(leaving)
+            .children(crate::motion::frames(moving))
     }
 }
 
@@ -355,36 +534,12 @@ impl Render for Widget {
                     .min_h_0()
                     .child(
                         nav("widget-prev", "chevron-left", t("app.widget.prev"))
-                            .on_click(cx.listener(|w, _, _, cx| w.go(-1, cx))),
+                            .on_click(cx.listener(|w, _, _, cx| w.fling(1., 0., 0., cx))),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .pt(px(2.))
-                            .px(px(4.))
-                            .pb(px(8.))
-                            .overflow_hidden()
-                            .child(
-                                div()
-                                    .mb(px(6.))
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .line_clamp(2)
-                                    .child(title),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.5))
-                                    .line_height(relative(1.5))
-                                    .text_color(k.text_2)
-                                    .line_clamp(3)
-                                    .child(summary),
-                            ),
-                    )
+                    .child(self.deck(&k, title, summary, cx))
                     .child(
                         nav("widget-next", "chevron-right", t("app.widget.next"))
-                            .on_click(cx.listener(|w, _, _, cx| w.go(1, cx))),
+                            .on_click(cx.listener(|w, _, _, cx| w.fling(-1., 0., 0., cx))),
                     ),
             )
             .child(
@@ -451,6 +606,21 @@ impl Render for Widget {
             .font_family("Apple SD Gothic Neo")
             .text_size(px(14.))
             .on_key_down(cx.listener(|w, e: &KeyDownEvent, _, cx| w.on_key(e, cx)))
+            .on_mouse_move(cx.listener(|w, e: &MouseMoveEvent, _, cx| {
+                if let Some((_, last, at, vx)) = w.swipe.as_mut() {
+                    if e.pressed_button != Some(MouseButton::Left) {
+                        return;
+                    }
+                    let x = f32::from(e.position.x);
+                    let dt = at.elapsed().as_secs_f32().max(0.001);
+                    *vx = *vx * 0.5 + (x - *last) / dt * 0.5;
+                    *last = x;
+                    *at = Instant::now();
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|w, _, _, cx| w.release(cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|w, _, _, cx| w.release(cx)))
             .child(body)
     }
 }

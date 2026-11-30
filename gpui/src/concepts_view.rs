@@ -256,22 +256,26 @@ impl Spike {
         };
         let on = TABS.iter().position(|(id, _)| c.status == *id).unwrap_or(0);
         let regular = crate::segmented::Size::Regular;
-        let seg = crate::segmented::bar("seg-concepts", on, regular, k, cx.reduce_motion())
-            .children(TABS.iter().enumerate().map(|(i, &(id, label))| {
-                crate::segmented::item("seg-concepts", i, i == on, regular, k)
-                    .id(SharedString::from(format!("concept-tab-{id}")))
-                    .tag(format!("concept-tab-{id}"))
-                    .child(t(label))
-                    .child(
-                        div()
-                            .ml(px(1.))
-                            .text_color(k.text_2)
-                            .child(count(id).to_string()),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.concept_guard(cx, move |s, cx| s.set_concept_status(id, cx))
-                    }))
-            }));
+        let seg =
+            crate::segmented::bar("seg-concepts", on, regular, k, cx.reduce_motion()).children(
+                TABS.iter().enumerate().map(|(i, &(id, label))| {
+                    crate::segmented::item("seg-concepts", i, i == on, regular, k)
+                        .id(SharedString::from(format!("concept-tab-{id}")))
+                        .tag(format!("concept-tab-{id}"))
+                        .child(t(label))
+                        .child(div().ml(px(1.)).text_color(k.text_2).child(
+                            crate::number_roll::roll(
+                                &format!("concept-tab-{id}"),
+                                count(id) as i64,
+                                18.,
+                                cx.reduce_motion(),
+                            ),
+                        ))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.concept_guard(cx, move |s, cx| s.set_concept_status(id, cx))
+                        }))
+                }),
+            );
         let sort_label = SORTS
             .iter()
             .find(|(id, _)| *id == c.sort())

@@ -113,7 +113,7 @@ impl Spike {
                         div()
                             .text_size(px(11.5))
                             .text_color(k.text_3)
-                            .child(count.to_string()),
+                            .child(crate::number_roll::roll(id, count as i64, 15., reduce)),
                     )
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -318,6 +318,7 @@ impl Spike {
             .tag(format!("parked-{id}"))
             .group("parked-card")
             .relative()
+            .child(crate::motion::measure("parked-card", id as usize))
             .flex()
             .items_center()
             .gap(px(8.))

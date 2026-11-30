@@ -571,7 +571,10 @@ impl Spike {
         if on_card {
             inner.push(&st.list);
         } else {
-            inner.push(&st.stream);
+            // 흐르는 글 상자는 도는 동안만 있다 — 사라진 뒤에도 그 스크롤 자리는 남아 있어 '위로 남았다'로 읽힌다
+            if self.reports.runs.any_running() {
+                inner.push(&st.stream);
+            }
             if editing && st.split.get().contains(&pos) {
                 inner.push(&st.preview);
             }

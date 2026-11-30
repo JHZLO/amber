@@ -682,7 +682,15 @@ impl Spike {
                 .ml(px(6.))
                 .text_size(px(12.))
                 .text_color(k.text_3)
-                .child(format!("{kids_done}/{}", kids.len()))
+                .flex()
+                .items_center()
+                .child(crate::number_roll::roll(
+                    &format!("group-{id}"),
+                    kids_done as i64,
+                    16.,
+                    cx.reduce_motion(),
+                ))
+                .child(format!("/{}", kids.len()))
         });
 
         let actions = self.row_actions(todo, overdue, carried, gone, k, cx);
@@ -802,6 +810,7 @@ impl Spike {
                                     })
                                     .on_click(text_click)
                                     .relative()
+                                    .child(crate::motion::measure("todo-text", id as usize))
                                     .text_size(px(if deep { 13. } else { 14. }))
                                     .line_height(relative(1.5))
                                     .text_color(if carried {
@@ -1194,17 +1203,85 @@ impl Spike {
         self.reload_calendar();
     }
 
+    /// 지울 할 일 줄을 먼지로 — 그 줄 자리(바탕, 체크 칸, 첫 줄 글자)를 굽는다(DESIGN §9.20)
+    fn dust_row(&self, id: i64, cx: &mut Context<Self>) {
+        let (Some(row), Some(text)) = (
+            self.row_bounds.borrow().get(&id).copied(),
+            crate::motion::bounds("todo-text", id as usize),
+        ) else {
+            return;
+        };
+        let content = self
+            .rows()
+            .iter()
+            .find(|r| r.id() == id)
+            .and_then(|r| r.field("content")?.as_str().map(str::to_string))
+            .unwrap_or_default();
+        let k = Tokens::get(cx);
+        let (dx, dy) = (
+            f32::from(text.left() - row.left()),
+            f32::from(text.top() - row.top()),
+        );
+        crate::dust::burst(
+            crate::dust::Strip {
+                rect: row,
+                bg: k.surface,
+                radius: 8.,
+                // 체크 칸(20px)은 글자 왼쪽 12px 간격 앞, 위가 맞는다
+                ring: Some((dx - 12. - 10., dy + 10., k.border_strong)),
+                text: content,
+                // 14px, 줄 높이 1.5 의 첫 줄 기준선
+                text_at: (dx, dy + 15.4),
+                size: 14.,
+                color: k.text,
+            },
+            cx.reduce_motion(),
+        );
+    }
+
+    /// 지울 서랍 카드를 먼지로
+    fn dust_parked(&self, id: i64, cx: &mut Context<Self>) {
+        let Some(card) = crate::motion::bounds("parked-card", id as usize) else {
+            return;
+        };
+        let content = self
+            .parked
+            .iter()
+            .find(|r| r.id() == id)
+            .and_then(|r| r.field("content")?.as_str().map(str::to_string))
+            .unwrap_or_default();
+        let k = Tokens::get(cx);
+        crate::dust::burst(
+            crate::dust::Strip {
+                rect: card,
+                bg: k.surface_2,
+                radius: 8.,
+                ring: None,
+                text: content,
+                // 왼쪽 여백 22, 위 9 + 13px 줄 높이 1.45 의 기준선
+                text_at: (22., 9. + 13.9),
+                size: 13.,
+                color: k.text,
+            },
+            cx.reduce_motion(),
+        );
+    }
+
     /// 확인 창에서 '삭제'를 눌렀다
     pub(crate) fn confirmed(&mut self, cx: &mut Context<Self>) {
         let r = match self.confirm.take() {
             Some(Confirm::Delete { id, parent, .. }) => {
+                self.dust_row(id, cx);
                 amber_gpui::todos::delete_todo(&self.db, id)
                     .and_then(|_| amber_gpui::todos::recompute_chain_from(&self.db, parent))
             }
             Some(Confirm::Record { id, .. }) => {
                 amber_gpui::todos::remove_carry(&self.db, id, &self.date)
             }
-            Some(Confirm::Parked { id, .. }) => amber_gpui::todos::delete_todo(&self.db, id),
+            Some(Confirm::Parked { id, .. }) => {
+                self.dust_parked(id, cx);
+                amber_gpui::todos::delete_todo(&self.db, id)
+            }
             Some(Confirm::Note { rel, .. }) => self.delete_note(&rel).map_err(|e| {
                 eprintln!("deleteNote: {e}");
                 rusqlite::Error::InvalidQuery
@@ -1270,12 +1347,14 @@ impl Spike {
                             .text_color(k.text)
                             .child(t("todos.overdue.title")),
                     )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(k.text_3)
-                            .child(self.overdue.len().to_string()),
-                    )
+                    .child(div().text_size(px(12.)).text_color(k.text_3).child(
+                        crate::number_roll::roll(
+                            "overdue",
+                            self.overdue.len() as i64,
+                            16.,
+                            cx.reduce_motion(),
+                        ),
+                    ))
                     .child(div().flex_1())
                     .child(
                         button("bring-all", k, false, false)
