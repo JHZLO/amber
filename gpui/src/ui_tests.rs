@@ -367,6 +367,23 @@ fn dragging_a_row_up_puts_it_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn dragging_an_overdue_item_into_the_day_moves_it_there(cx: &mut TestAppContext) {
+    let db = seeded("drag-overdue", &[("a", None), ("b", None)]);
+    {
+        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+        todos::create_todo(&d, "late", "2026-11-01", None, "day").unwrap();
+    }
+    let mut ui = open(cx, &db);
+    click(&mut ui, "overdue-head");
+    // 밀린 줄에도 손잡이가 있다 — 오늘 목록 첫 줄 위에 놓으면 이 날의 맨 앞으로
+    let grip = bounds(&mut ui, "grip-3").center();
+    let first = bounds(&mut ui, "txt-1-false");
+    drag(&mut ui, "grip-3", point(grip.x, first.top() + px(2.)));
+    assert_eq!(text(&row(&db, 3).unwrap(), "due_date"), DATE);
+    assert_eq!(order(&db, None), vec![3, 1, 2]);
+}
+
+#[gpui_kit::test]
 fn dragging_right_makes_it_a_sub_item(cx: &mut TestAppContext) {
     let db = seeded("drag-indent", &[("a", None), ("b", None)]);
     let mut ui = open(cx, &db);

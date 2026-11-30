@@ -879,12 +879,8 @@ impl Spike {
                         ),
                 )
             });
-        // 밀린 줄은 다른 날의 것이라 이 목록에서 끌지 않는다
-        if overdue {
-            el
-        } else {
-            self.drag_frame(el, id, !read_only, k, cx)
-        }
+        // 밀린 줄도 손잡이로 끈다 — 오늘 목록에 놓으면 이 날로 옮겨져 그 자리에 들어간다(drop_row)
+        self.drag_frame(el, id, overdue || !read_only, k, cx)
     }
 
     /// 끄는 중인 줄(과 그 하위)인가
@@ -1299,7 +1295,9 @@ impl Spike {
             .when(self.overdue_open, |d| {
                 d.child(
                     div()
-                        .px(px(6.))
+                        // 왼쪽은 오늘 목록과 같은 자리(14) — 손잡이(-16)가 판 밖으로 잘리지 않게
+                        .pl(px(14.))
+                        .pr(px(6.))
                         .pb(px(6.))
                         .flex()
                         .flex_col()

@@ -180,10 +180,17 @@ impl Render for RowGhost {
 const INDENT: f32 = 24.;
 
 impl Spike {
-    /// 끌기가 시작될 때(2px 넘게 움직였을 때) 한 번. 집은 줄을 빼고 남은 줄로 슬롯 후보를 만든다
+    /// 끌기가 시작될 때(2px 넘게 움직였을 때) 한 번. 집은 줄을 빼고 남은 줄로 슬롯 후보를 만든다.
+    /// 밀린 줄(위 띠)을 집었으면 그 줄은 오늘 목록에 없다 — 이름과 하위는 밀린 목록에서 읽고, 슬롯은 오늘 목록 전부
     pub(crate) fn begin_row_drag(&mut self, id: i64, offset: Point<Pixels>) -> RowGhost {
         let cur = self.rows().to_vec();
-        let node = cur.iter().find(|r| r.id() == id);
+        let from_overdue = !cur.iter().any(|r| r.id() == id);
+        let pool = if from_overdue {
+            self.overdue.clone()
+        } else {
+            cur.clone()
+        };
+        let node = pool.iter().find(|r| r.id() == id);
         let label: SharedString = node
             .and_then(|r| r.field("content"))
             .and_then(|v| v.as_str())
@@ -192,7 +199,7 @@ impl Spike {
             .into();
         let rows = tree::flatten_subset(&cur);
         let src_depth = rows.iter().find(|r| r.id == id).map_or(0, |r| r.depth);
-        let subtree: HashSet<i64> = tree::subtree_ids(&cur, id).into_iter().collect();
+        let subtree: HashSet<i64> = tree::subtree_ids(&pool, id).into_iter().collect();
         let map = self.row_bounds.borrow();
         let src = map.get(&id).copied().unwrap_or_default();
         let others: Vec<TreeRow> = rows
@@ -216,7 +223,7 @@ impl Spike {
         });
         RowGhost {
             label,
-            kids: subtree.len() - 1,
+            kids: subtree.len().saturating_sub(1),
             width: src.size.width.min(px(420.)),
             shift: offset - grab,
         }
@@ -271,6 +278,14 @@ impl Spike {
         let Some(slot) = d.slot else {
             return;
         };
+        // 밀린 줄을 오늘 목록에 놓았다 — 먼저 이 날로 옮기고(오늘로 버튼과 같은 길), 옮겨진 목록에서 자리를 정한다
+        if !self.rows().iter().any(|r| r.id() == d.id) {
+            if let Err(e) = todos::move_todos(&self.db, &[d.id], &self.date) {
+                eprintln!("drop: {e}");
+                return;
+            }
+            self.reload();
+        }
         let cur = self.rows().to_vec();
         let ids = |key: &str| -> HashSet<i64> {
             cur.iter().filter(|r| r.is(key, 1)).map(Node::id).collect()
