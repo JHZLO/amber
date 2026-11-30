@@ -664,6 +664,11 @@ impl Spike {
                 .collect()
         };
         let kids_done = kids.iter().filter(|c| c.is("done", 1)).count();
+        let (motion, moving) = crate::check_motion::CheckMotion::of(
+            self.check_anim.get(&id).copied(),
+            done,
+            cx.reduce_motion(),
+        );
         let toggle = cx.listener(move |this, _, _, cx| {
             this.toggle(id, parent, !done);
             cx.notify();
@@ -756,14 +761,25 @@ impl Spike {
                     .flex_1()
                     .min_w_0()
                     .child(
-                        checkbox(
+                        crate::check_motion::checkbox(
                             SharedString::from(format!("chk-{id}-{overdue}")),
                             k,
-                            done,
+                            motion,
                             gone,
                         )
                         .when(!gone, |d| d.on_click(toggle)),
                     )
+                    // 체크 모션이 도는 동안만 다음 프레임을 부른다 — 자리를 차지하지 않게(flex 간격 밖)
+                    .when(moving, |d| {
+                        d.child(
+                            canvas(
+                                |_, _, _| {},
+                                |_, _, window, _| window.request_animation_frame(),
+                            )
+                            .absolute()
+                            .size_0(),
+                        )
+                    })
                     .when_some(editing, |d, state| d.child(self.edit_field(state, k, cx)))
                     .when(
                         self.editing
@@ -782,17 +798,27 @@ impl Spike {
                                         CursorStyle::IBeam
                                     })
                                     .on_click(text_click)
+                                    .relative()
                                     .text_size(px(if deep { 13. } else { 14. }))
                                     .line_height(relative(1.5))
-                                    .text_color(if done || carried {
+                                    .text_color(if carried {
                                         k.text_3
-                                    } else if deep {
-                                        k.text_2
                                     } else {
-                                        k.text
+                                        crate::check_motion::mix(
+                                            if deep { k.text_2 } else { k.text },
+                                            k.text_3,
+                                            motion.fill,
+                                        )
                                     })
-                                    .when(done, |d| d.line_through())
-                                    .child(content),
+                                    .when(motion.strike >= 0.999, |d| d.line_through())
+                                    .child(content.clone())
+                                    .children(crate::check_motion::strike(
+                                        content,
+                                        motion.strike,
+                                        k.text_3,
+                                        if deep { 13. } else { 14. },
+                                        1.5,
+                                    )),
                             )
                         },
                     ),

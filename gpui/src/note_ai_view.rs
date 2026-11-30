@@ -328,7 +328,8 @@ pub(crate) fn peek_chip(
         )
 }
 
-/// .ai-thinking(.compact) — 라벨, 쓸고 지나가는 막대 하나, 진행 한 줄. 모션은 막대 하나뿐
+/// .ai-thinking — AI 응답 대기. 큰 자리(compact = false)는 생각하는 구(DESIGN §9.5), 좁은 자리(compact)는 라벨, 쓸고
+/// 지나가는 막대, 진행 한 줄. 한 대기에 모션은 하나다
 pub fn ai_thinking(
     id: &'static str,
     label: String,
@@ -337,10 +338,38 @@ pub fn ai_thinking(
     k: &Tokens,
     reduce: bool,
 ) -> Div {
+    if !compact {
+        return div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(6.))
+            .py(px(12.))
+            .px(px(24.))
+            .child(crate::thinking_sphere::thinking_sphere(id, k, reduce))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(k.text_2)
+                    .child(label),
+            )
+            .when_some(activity, |d, a| {
+                d.child(
+                    div()
+                        .max_w_full()
+                        .text_size(px(12.))
+                        .text_color(k.text_3)
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(a),
+                )
+            });
+    }
     let track = div()
         .relative()
         .w_full()
-        .when(!compact, |d| d.max_w(px(240.)))
         .h(px(3.))
         .rounded_full()
         .bg(k.surface_3)
@@ -364,21 +393,15 @@ pub fn ai_thinking(
     div()
         .flex()
         .flex_col()
-        .when(compact, |d| {
-            d.items_stretch().gap(px(6.)).pt(px(2.)).pb(px(4.))
-        })
-        .when(!compact, |d| {
-            d.items_center().gap(px(12.)).py(px(36.)).px(px(24.))
-        })
+        .items_stretch()
+        .gap(px(6.))
+        .pt(px(2.))
+        .pb(px(4.))
         .child(
             div()
-                .text_size(px(if compact { 12.5 } else { 13. }))
-                .font_weight(if compact {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::SEMIBOLD
-                })
-                .text_color(if compact { k.text_3 } else { k.text_2 })
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(k.text_3)
                 .child(label),
         )
         .child(track)

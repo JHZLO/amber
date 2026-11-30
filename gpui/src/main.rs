@@ -7,6 +7,7 @@ mod ai;
 mod ai_auth;
 mod assets;
 mod calendar;
+mod check_motion;
 mod cli;
 mod close_dirty;
 mod concept_add;
@@ -26,6 +27,7 @@ mod erd_sync;
 mod erd_view;
 mod figure;
 mod glass;
+mod goo_title;
 mod highlight;
 mod markdown;
 mod menu;
@@ -61,6 +63,7 @@ mod shell;
 mod shots;
 mod spinner;
 mod theme;
+mod thinking_sphere;
 mod tip;
 mod tree_drag;
 mod tt_card;
@@ -130,6 +133,10 @@ struct Spike {
     parked_anc: Vec<Row>,
     /// 고치는 중인 줄, 하위를 적는 중인 부모, 지우기 전에 묻는 것
     editing: Option<(i64, Entity<gpui_kit::component::input::TextareaState>)>,
+    /// 방금 체크를 바꾼 줄 — (누른 시각, 끝내는 쪽인가). 체크 모션이 이 시각부터 스프링을 푼다
+    check_anim: HashMap<i64, (Instant, bool)>,
+    /// 왼쪽 위 탭 이름 — 탭을 바꾸면 다음 이름으로 녹아 넘어간다
+    goo: goo_title::Goo,
     adding_child: Option<(i64, Entity<InputState>)>,
     todo_focus: day_card::TodoFocus,
     confirm: Option<day_card::Confirm>,
@@ -324,6 +331,8 @@ impl Spike {
             parked: Vec::new(),
             parked_anc: Vec::new(),
             editing: None,
+            check_anim: HashMap::new(),
+            goo: goo_title::Goo::default(),
             adding_child: None,
             todo_focus: day_card::TodoFocus::None,
             confirm: None,
@@ -481,6 +490,25 @@ impl Spike {
     }
 
     fn toggle(&mut self, id: i64, parent_id: Option<i64>, done: bool) {
+        // 묶음째 끝내면 바뀌는 줄 모두가 같은 순간에 체크 모션을 탄다
+        use amber_gpui::tree::Node as _;
+        let now = Instant::now();
+        let rows: Vec<(i64, Option<i64>, bool)> = self
+            .rows()
+            .iter()
+            .map(|r| (r.id(), r.parent(), r.is("done", 1)))
+            .collect();
+        let mut stack = vec![id];
+        while let Some(cur) = stack.pop() {
+            for &(rid, pid, was) in &rows {
+                if rid == cur && was != done {
+                    self.check_anim.insert(cur, (now, done));
+                }
+                if pid == Some(cur) {
+                    stack.push(rid);
+                }
+            }
+        }
         let r = todos::set_subtree_done(&self.db, id, if done { 1 } else { 0 })
             .and_then(|_| todos::recompute_chain_from(&self.db, parent_id));
         if let Err(e) = r {
@@ -1199,11 +1227,15 @@ impl Render for Spike {
                             .px(px(14.))
                             .pb(px(2.))
                             .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .mr(px(6.))
-                                    .child(t(RAIL.iter().find(|r| r.0 == self.section).unwrap().2)),
+                                self.goo
+                                    .title(
+                                        "app-title",
+                                        section_title(self.section),
+                                        &k,
+                                        15.,
+                                        cx.reduce_motion(),
+                                    )
+                                    .mr(px(6.)),
                             )
                             .when(self.section == Section::Til, |d| {
                                 d.children(self.concepts_topbar(&k, cx))
@@ -1300,6 +1332,10 @@ impl Spike {
     /// 작업공간 탭을 바꾼다 — 레일, ⌘1~5, 빠른 검색, 노트↔개념 이동이 같이 쓴다
     pub(crate) fn switch_section(&mut self, section: Section, cx: &mut Context<Self>) {
         let id = RAIL.iter().find(|r| r.0 == section).map_or("til", |r| r.1);
+        if section != self.section {
+            self.goo
+                .start(section_title(self.section), section_title(section));
+        }
         self.section = section;
         amber_gpui::prefs::set(&self.db, "til.section", id);
         // 탭에 들어올 때마다 트리를 다시 읽는다(Finder, git, 다른 편집기가 바꾼 것)
@@ -1495,6 +1531,14 @@ const CAL_PANE: pane::PaneGrab = pane::PaneGrab {
     min: 260.,
     max: 780.,
 };
+
+/// 왼쪽 위에 뜨는 탭 이름
+fn section_title(section: Section) -> String {
+    RAIL.iter()
+        .find(|r| r.0 == section)
+        .map(|r| t(r.2))
+        .unwrap_or_default()
+}
 
 fn arg(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
