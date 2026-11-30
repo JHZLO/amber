@@ -63,6 +63,7 @@ mod shell;
 #[cfg(feature = "shots")]
 mod shots;
 mod spinner;
+mod step_panel;
 mod theme;
 mod tip;
 mod tree_drag;

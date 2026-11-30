@@ -1,6 +1,7 @@
 // 설정 › CLI — 터미널에서 Amber 를 다룰 기기를 연결하고 끊는다. [기기 추가]를 누르면 같은 판에 단계가 열린다:
 // 1 `amber` 명령 설치(한 번), 2 에이전트나 터미널에서 `amber connect`, 3 요청을 기다리다가 들어오면 그 자리에서 [허용].
 // 허용하면 판이 닫히고 새 기기가 목록에서 잠깐 밝게 보인다. 요청은 이 판이 열려 있을 때만 받는다(cli.rs).
+// 판 부품(번호, 단계 줄, 줄, 테)은 공통 step_panel — 여기는 단계 내용과 프로그램 머리글자만.
 
 use amber_gpui::i18n::{t, t_with};
 use gpui_kit::prelude::FluentBuilder;
@@ -12,6 +13,7 @@ use crate::cli::{Device, devices, install_path, installed, local_time};
 use crate::day_card::{Tag, button, danger_button, primary_button};
 use crate::note_ai_view::{Note, note_box};
 use crate::settings_view::set_section;
+use crate::step_panel::{self, Mark};
 use crate::theme::Tokens;
 
 /// 프로그램 머리글자 — Claude Code, Codex, 그 밖의 터미널
@@ -45,67 +47,6 @@ fn program_label(program: &str) -> String {
     } else {
         program.to_string()
     }
-}
-
-/// 단계 번호 — 끝난 단계는 체크, 지금 단계는 밝게
-fn step_num(n: &'static str, done: bool, now: bool, k: &Tokens) -> Div {
-    div()
-        .size(px(24.))
-        .flex_none()
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .border_1()
-        .text_size(px(12.))
-        .font_weight(FontWeight::BOLD)
-        .map(|d| {
-            if done {
-                d.bg(k.success_soft)
-                    .border_color(k.success)
-                    .text_color(k.success)
-                    .child(icon("check", 12.).text_color(k.success))
-            } else if now {
-                d.border_color(k.text).text_color(k.text).child(n)
-            } else {
-                d.border_color(k.border_strong)
-                    .text_color(k.text_2)
-                    .child(n)
-            }
-        })
-}
-
-fn step_row(num: Div, title: String, sub: Option<AnyElement>, right: Option<AnyElement>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .py(px(9.))
-        .child(num)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
-                .children(sub),
-        )
-        .children(right)
-}
-
-fn sub_text(s: String, k: &Tokens) -> AnyElement {
-    div()
-        .mt(px(2.))
-        .text_size(px(12.))
-        .text_color(k.text_3)
-        .child(s)
-        .into_any_element()
 }
 
 impl Spike {
@@ -179,10 +120,19 @@ impl Spike {
                 }))
                 .into_any_element()
         };
-        let step1 = step_row(
-            step_num("1", has_cmd, !has_cmd, k),
+        let mark = |done: bool, now: bool| {
+            if done {
+                Mark::Done
+            } else if now {
+                Mark::Current
+            } else {
+                Mark::Pending
+            }
+        };
+        let step1 = step_panel::row(
+            step_panel::num("1", mark(has_cmd, true), k),
             t("settings.cli.step.install"),
-            Some(sub_text(
+            Some(step_panel::sub(
                 t_with("settings.cli.installHint", &[("path", &path)]),
                 k,
             )),
@@ -190,10 +140,10 @@ impl Spike {
         );
         // 2 — 연결 명령
         let copied = self.settings.cli_copied;
-        let step2 = step_row(
-            step_num("2", request.is_some(), has_cmd && request.is_none(), k),
+        let step2 = step_panel::row(
+            step_panel::num("2", mark(request.is_some(), has_cmd), k),
             t("settings.cli.step.connect"),
-            Some(sub_text(t("settings.cli.connectHint"), k)),
+            Some(step_panel::sub(t("settings.cli.connectHint"), k)),
             Some(
                 button("set-cli-copy", k, false, false)
                     .child(icon(if copied { "check" } else { "copy" }, 13.).text_color(k.text_2))
@@ -244,7 +194,7 @@ impl Spike {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(program_label(&r.program)),
                         )
-                        .child(sub_text(
+                        .child(step_panel::sub(
                             t_with("settings.cli.requestFrom", &[("machine", &r.machine)]),
                             k,
                         )),
@@ -260,30 +210,20 @@ impl Spike {
                         .on_click(cx.listener(|this, _, _, cx| this.cli_decide(true, cx))),
                 ),
         };
-        let step3 = div()
-            .flex()
-            .items_start()
-            .gap(px(12.))
-            .py(px(9.))
-            .child(step_num("3", false, request.is_some(), k))
-            .child(div().flex_1().min_w_0().pt(px(2.)).child(step3_body));
-        div()
+        let step3 = step_panel::body_row(
+            step_panel::num("3", mark(false, request.is_some()), k),
+            step3_body,
+        );
+        step_panel::panel(k)
             .tag("set-cli-steps")
             .mb(px(16.))
-            .p(px(16.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(k.glass_edge_accent)
-            .bg(crate::settings_view::glass(k.glass_fill))
-            .flex()
-            .flex_col()
             .when_some(self.settings.cli_error.clone(), |d, e| {
                 d.child(note_box(Note::Error, k).mb(px(8.)).child(e))
             })
             .child(step1)
-            .child(div().h(px(1.)).bg(k.border))
+            .child(step_panel::divider(k))
             .child(step2)
-            .child(div().h(px(1.)).bg(k.border))
+            .child(step_panel::divider(k))
             .child(step3)
             .child(
                 div().flex().justify_end().mt(px(6.)).child(
