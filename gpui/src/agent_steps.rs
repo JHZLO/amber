@@ -55,7 +55,7 @@ const LINE_H: f32 = 24.;
 const VISIBLE_LINES: usize = 3;
 
 /// cubic-bezier(0.23, 1, 0.32, 1) — 원본 EASE_OUT. x 로 t 를 찾고(뉴턴) y 를 돌려준다
-fn ease_out(x: f32) -> f32 {
+pub fn ease_out(x: f32) -> f32 {
     let x = x.clamp(0., 1.);
     let (x1, y1, x2, y2) = (0.23f32, 1f32, 0.32f32, 1f32);
     let bez = |t: f32, a: f32, b: f32| {
@@ -279,7 +279,7 @@ fn icon(status: Status, since: f32, k: &Tokens, reduce: bool) -> impl IntoElemen
 }
 
 /// 도는 단계의 글자 — 밝기 물결이 글자를 따라 지나간다(ease-in-out 왕복, 가운데서 0.3)
-fn wave(label: &str, t: f32, color: Hsla, reduce: bool) -> Div {
+pub fn wave(label: &str, t: f32, color: Hsla, reduce: bool) -> Div {
     div()
         .flex()
         .flex_nowrap()

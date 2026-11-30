@@ -2530,9 +2530,38 @@ impl Spike {
                     t("erd.db.sync")
                 };
                 let (c, p) = (conn.clone(), pref.name.clone());
-                crate::day_card::button("erd-sync", k, false, syncing)
-                    .child(icon("refresh", 14.).text_color(k.text_2))
-                    .child(label)
+                // Loading success(DESIGN §9.23) — 도는 동안 도는 표시만, 막 끝났으면(새 스냅샷) 2초 동안 초록 '동기화됨'
+                let since = crate::motion::since(&format!("erd-sync/{folder}"), syncing);
+                let fresh = snap
+                    .as_ref()
+                    .is_some_and(|s| self.db.now() - s.synced_at < 10_000);
+                let phase = if syncing {
+                    crate::loading_success::Phase::Busy
+                } else if since < crate::loading_success::DONE_SECS && fresh {
+                    crate::loading_success::Phase::Done
+                } else {
+                    crate::loading_success::Phase::Idle
+                };
+                let (inner, green) = crate::loading_success::content(
+                    "erd-sync",
+                    phase,
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(icon("refresh", 14.).text_color(k.text_2))
+                        .child(label)
+                        .into_any_element(),
+                    t("erd.db.synced"),
+                    k,
+                    cx.reduce_motion(),
+                );
+                crate::day_card::button("erd-sync", k, false, false)
+                    .when(green > 0.01, |b| {
+                        b.bg(crate::check_motion::mix(k.surface_2, k.success, green))
+                            .border_color(crate::check_motion::mix(k.glass_edge, k.success, green))
+                    })
+                    .child(inner)
                     .when(!syncing, |d| {
                         d.on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(task) = this.erd_sync_one(&c, &p, cx) {

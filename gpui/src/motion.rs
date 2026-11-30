@@ -219,6 +219,22 @@ pub fn bounds(key: &str, i: usize) -> Option<Bounds<Pixels>> {
     })
 }
 
+/// 0 에서 1 로 놓아준 스프링의 t 초 뒤 값(닫힌 식) — 상태 없이 시각만으로 그리는 것(흐르는 단어마다, 늦게 시작하는 글자)
+pub fn spring_at(t: f32, k: f32, c: f32) -> f32 {
+    if t <= 0. {
+        return 0.;
+    }
+    let w = k.sqrt();
+    let z = c / (2. * w);
+    if z < 1. {
+        let wd = w * (1. - z * z).sqrt();
+        1. - (-z * w * t).exp() * ((wd * t).cos() + z * w / wd * (wd * t).sin())
+    } else {
+        // 임계 감쇠 근처 — 넘치지 않고 다가간다
+        1. - (-w * t).exp() * (1. + w * t)
+    }
+}
+
 /// 움직이는 표시(알약 등)의 겉 — 칠하기 단계에서 paint 로 그린다(그림자 → 바탕 → 테 → 안쪽 그림자, CSS 와 같은 순서)
 #[derive(Clone)]
 pub struct Skin {

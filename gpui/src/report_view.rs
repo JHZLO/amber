@@ -944,27 +944,70 @@ impl Spike {
             }
             Some(Phase::Collecting | Phase::Streaming) => {
                 let collecting = phase == Some(Phase::Collecting);
-                let mut row_el = div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(6.))
-                    .mb(px(12.));
-                for c in chips {
-                    row_el = row_el.child(run_chip(c, k));
-                }
+                // 소스마다 한 줄 — AI task list(DESIGN §9.24). 모으는 동안 대기 칸은 도는 줄이다
+                let tasks: Vec<crate::task_list::Task> = chips
+                    .iter()
+                    .map(|c| {
+                        use crate::task_list::Status;
+                        crate::task_list::Task {
+                            id: format!("report-chip-{}", c.id),
+                            label: src_label(&c.id),
+                            note: match c.status {
+                                ChipStatus::Ok => Some(c.items.to_string()),
+                                ChipStatus::Mcp => Some("MCP".into()),
+                                _ => None,
+                            },
+                            status: match c.status {
+                                ChipStatus::Ok => Status::Done,
+                                ChipStatus::Error => Status::Failed,
+                                ChipStatus::Pending if collecting => Status::Running,
+                                ChipStatus::Pending => Status::Pending,
+                                ChipStatus::Mcp if collecting => Status::Pending,
+                                ChipStatus::Mcp => Status::Running,
+                            },
+                            tip: c.error.clone(),
+                        }
+                    })
+                    .collect();
+                let title = crate::text_loading::text(
+                    "report-tasks",
+                    &t(if collecting {
+                        "report.collecting"
+                    } else {
+                        "report.summarizing"
+                    }),
+                    k.text_2,
+                    reduce,
+                )
+                .into_any_element();
                 let key = self.report_key();
-                row_el = row_el.child(
-                    stop_button(k, collecting)
-                        .ml_auto()
-                        .tooltip(tip(t("report.stopHint")))
-                        .when(!collecting, |b| {
-                            b.on_click(cx.listener(move |this, _, _, _| this.cancel_report(&key)))
-                        }),
+                d = d.child(
+                    div()
+                        .mb(px(12.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(crate::task_list::list(
+                            "report-tasks",
+                            title,
+                            &tasks,
+                            k,
+                            reduce,
+                        ))
+                        .child(
+                            div().flex().justify_end().child(
+                                stop_button(k, collecting)
+                                    .tooltip(tip(t("report.stopHint")))
+                                    .when(!collecting, |b| {
+                                        b.on_click(cx.listener(move |this, _, _, _| {
+                                            this.cancel_report(&key)
+                                        }))
+                                    }),
+                            ),
+                        ),
                 );
-                d = d.child(row_el);
                 d = if collecting {
-                    d.child(thinking(k, t("report.collecting"), reduce))
+                    d
                 } else if !stream.is_empty() {
                     d.child(self.stream_box(k, stream, reduce))
                 } else {
@@ -1150,7 +1193,15 @@ impl Spike {
                             .flex_wrap()
                             .items_center()
                             .gap(px(1.))
-                            .when(!last.is_empty(), |d| d.child(last))
+                            // 새 단어는 늘 마지막 줄에 온다 — 거기서만 하나씩 드러난다
+                            .when(!last.is_empty(), |d| {
+                                d.child(crate::stream_text::text(
+                                    "report-stream",
+                                    &last,
+                                    k.text,
+                                    reduce,
+                                ))
+                            })
                             .child(caret),
                     )
             })
@@ -1568,47 +1619,6 @@ fn stamp(k: &Tokens, r: &Row) -> Div {
         .child(s)
 }
 
-/// 수집 칩 — 완료는 채움 + 체크, 대기는 아웃라인, 실패는 점선(사유는 말풍선), MCP 는 도구 표시
-fn run_chip(c: &crate::report_run::Chip, k: &Tokens) -> AnyElement {
-    let mut label = src_label(&c.id);
-    if c.status == ChipStatus::Ok {
-        label.push_str(&format!(" {}", c.items));
-    }
-    let base = div()
-        .id(ElementId::Name(format!("report-chip-{}", c.id).into()))
-        .tag(format!("report-chip-{}", c.id))
-        .flex()
-        .items_center()
-        .gap(px(5.))
-        .text_size(px(12.))
-        .px(px(10.))
-        .py(px(3.))
-        .rounded_full()
-        .border_1();
-    let el = match c.status {
-        ChipStatus::Ok => base
-            .bg(k.primary_bg)
-            .text_color(k.primary_fg)
-            .border_color(k.primary_bg)
-            .child(icon("check", 12.).text_color(k.primary_fg)),
-        ChipStatus::Pending => base.text_color(k.text_3).border_color(k.border_strong),
-        ChipStatus::Error => base
-            .text_color(k.text_3)
-            .border_color(k.border_strong)
-            .border_dashed()
-            .child(icon("x", 12.).text_color(k.text_3)),
-        ChipStatus::Mcp => base
-            .text_color(k.text)
-            .border_color(transparent_black())
-            .child(icon("workflow", 12.).text_color(k.text)),
-    }
-    .child(label);
-    match &c.error {
-        Some(e) => el.tooltip(tip(e.clone())).into_any_element(),
-        None => el.into_any_element(),
-    }
-}
-
 /// .btn-danger.btn-sm '중단' — 수집 중엔 꺼진다(생성 단계에서만 멈출 수 있다)
 fn stop_button(k: &Tokens, disabled: bool) -> Stateful<Div> {
     danger_button("report-stop", k)
@@ -1631,8 +1641,12 @@ fn thinking(k: &Tokens, label: String, reduce: bool) -> Div {
             div()
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(k.text_2)
-                .child(label),
+                .child(crate::text_loading::text(
+                    "report-thinking",
+                    &label,
+                    k.text_2,
+                    reduce,
+                )),
         )
 }
 

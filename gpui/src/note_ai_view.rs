@@ -386,8 +386,7 @@ pub fn ai_thinking(
             div()
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(k.text_3)
-                .child(label),
+                .child(crate::text_loading::text(id, &label, k.text_3, reduce)),
         )
         .child(track)
         .when_some(activity, |d, a| {
@@ -899,7 +898,12 @@ impl Spike {
                                     .text_size(px(12.5))
                                     .line_height(relative(1.65))
                                     .text_color(k.text)
-                                    .child(stream.clone()),
+                                    .child(crate::stream_text::text(
+                                        "ai-stream",
+                                        &stream,
+                                        k.text,
+                                        cx.reduce_motion(),
+                                    )),
                             )
                         })
                         .child(

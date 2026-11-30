@@ -143,6 +143,21 @@ fn check_path(origin: Point<Pixels>, scale: f32, t: f32, width: f32) -> Option<P
     b.build().ok()
 }
 
+/// 그려지는 체크 하나(24px 아이콘 비율을 size 에 맞춘다) — 앞 t 만큼만 긋는다. 다른 곳(작업 목록, 끝난 단추)도 이걸 쓴다
+pub fn drawn_check(size: f32, t: f32, color: Hsla, width: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let s = f32::from(b.size.width) / 24.;
+            if let Some(p) = check_path(b.origin, s, t, width) {
+                window.paint_path(p, color);
+            }
+        },
+    )
+    .size(px(size))
+    .flex_none()
+}
+
 /// 둥근 체크 칸 — 끝낸 일은 초록 칸에 체크. 크기는 그대로 두고 안쪽 원만 튄다(자리가 흔들리지 않게)
 pub fn checkbox(
     id: impl Into<SharedString>,
