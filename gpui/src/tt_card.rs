@@ -228,29 +228,13 @@ impl Spike {
             .collect();
             t_with("todos.tt.planned", &[("time", &parts.join(" "))])
         });
-        let seg = div()
-            .flex()
-            .gap(px(2.))
-            .p(px(2.))
-            .bg(k.surface_2)
-            .border_1()
-            .border_color(k.border)
-            .rounded(px(7.))
-            .children([View::Day, View::Week, View::Month].map(|v| {
-                let active = self.tt_view == v;
-                div()
+        let views = [View::Day, View::Week, View::Month];
+        let on = views.iter().position(|v| *v == self.tt_view).unwrap_or(0);
+        let small = crate::segmented::Size::Small;
+        let seg = crate::segmented::bar("seg-tt", on, small, k, cx.reduce_motion()).children(
+            views.into_iter().enumerate().map(|(i, v)| {
+                crate::segmented::item("seg-tt", i, i == on, small, k)
                     .id(SharedString::from(format!("tt-{}", v.id())))
-                    .px(px(8.))
-                    .py(px(2.))
-                    .rounded(px(6.))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if active { k.text } else { k.text_2 })
-                    .cursor_pointer()
-                    .when(active, |d| {
-                        d.bg(k.glass_raise)
-                            .shadow(k.glass_shadow(false)[..1].to_vec())
-                    })
                     .child(t(&format!("todos.tt.view.{}", v.id())))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.tt_view = v;
@@ -259,7 +243,8 @@ impl Spike {
                         this.reload_blocks();
                         cx.notify();
                     }))
-            }));
+            }),
+        );
         let head = div()
             .flex_shrink_0()
             .flex()

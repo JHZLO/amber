@@ -583,28 +583,35 @@ impl Spike {
         k: &Tokens,
         cx: &mut Context<Self>,
     ) -> Div {
-        let tab = |id: &'static str, label: String, v: View| {
-            seg_tab(id, label, a.view == v, k).on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(a) = this.diagrams.ai.as_mut() {
-                    a.view = v;
-                }
-                cx.notify();
-            }))
-        };
-        let tabs = segmented(k)
-            .child(tab(
+        let views: Vec<(&'static str, String, View)> = [
+            Some((
                 "dgm-ai-tab-diagram",
                 t("diagrams.ai.tabDiagram"),
                 View::Diagram,
-            ))
-            .child(tab(
+            )),
+            Some((
                 "dgm-ai-tab-source",
                 t("diagrams.ai.tabSource"),
                 View::Source,
-            ))
-            .when(has_existing, |d| {
-                d.child(tab("dgm-ai-tab-diff", t("diagrams.ai.tabDiff"), View::Diff))
-            });
+            )),
+            has_existing.then(|| ("dgm-ai-tab-diff", t("diagrams.ai.tabDiff"), View::Diff)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let on = views.iter().position(|v| v.2 == a.view).unwrap_or(0);
+        let tabs = segmented("seg-dgm-ai", on, k, cx.reduce_motion()).children(
+            views.into_iter().enumerate().map(|(i, (id, label, v))| {
+                seg_tab("seg-dgm-ai", i, id, label, i == on, k).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        if let Some(a) = this.diagrams.ai.as_mut() {
+                            a.view = v;
+                        }
+                        cx.notify();
+                    },
+                ))
+            }),
+        );
         let content = match a.view {
             View::Source => a
                 .source

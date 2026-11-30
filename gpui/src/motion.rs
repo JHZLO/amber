@@ -1,0 +1,252 @@
+// 모션 바탕 — 프레임을 넘어 이어지는 스프링과 지난 프레임에 잰 자리(.claude/DESIGN.md §9.9). designbookmark 모션을 GPUI 로
+// 옮길 때마다 같은 일을 다시 짜지 않게: 키마다 스프링 하나가 실제 시간으로 목표를 따라가고(spring, edges), 요소가 그려진
+// 자리를 적어 두면(measure) 다음 프레임이 읽는다(bounds). 움직이는 동안 frames(true) 가 다음 프레임을 부른다.
+// 원본(motion.js)과 같은 반암시적 오일러를 1/240초로 쪼개 푼다. 상태는 UI 스레드 하나에만 있다.
+//
+//   let x = motion::spring("seg-cal/x", target, 300., 20., reduce);   // x.x, x.v, x.moving
+//   item.relative().child(motion::measure("seg-cal", i))              // 이 프레임의 자리 재기
+//   motion::bounds("seg-cal", i)                                      // 지난 프레임의 자리
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use gpui_kit::*;
+
+const DT: f32 = 1. / 240.;
+/// 이만큼 안 불린 스프링, 안 그려진 자리는 지운다(다음에 처음부터)
+const STALE_SECS: f32 = 3.;
+
+struct Entry {
+    x: f32,
+    v: f32,
+    target: f32,
+    k: f32,
+    c: f32,
+    last: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sprung {
+    pub x: f32,
+    pub v: f32,
+    pub moving: bool,
+}
+
+thread_local! {
+    static SPRINGS: RefCell<HashMap<String, Entry>> = RefCell::default();
+    static BOUNDS: RefCell<HashMap<(String, usize), (Bounds<Pixels>, Instant)>> = RefCell::default();
+}
+
+fn advance(e: &mut Entry, now: Instant) {
+    let dt = now.duration_since(e.last).as_secs_f32().min(0.05);
+    e.last = now;
+    let mut left = dt;
+    while left > 0. {
+        let h = left.min(DT);
+        e.v += (-e.k * (e.x - e.target) - e.c * e.v) * h;
+        e.x += e.v * h;
+        left -= h;
+    }
+}
+
+fn settled(e: &Entry) -> bool {
+    (e.x - e.target).abs() < 0.05 && e.v.abs() < 0.5
+}
+
+/// 키의 스프링이 target 을 따라간다(강성 k, 감쇠 c). 처음 보는 키는 target 에서 시작한다. 움직임 줄이기면 바로 target
+pub fn spring(key: &str, target: f32, k: f32, c: f32, reduce: bool) -> Sprung {
+    let now = Instant::now();
+    SPRINGS.with(|s| {
+        let mut s = s.borrow_mut();
+        s.retain(|_, e| now.duration_since(e.last).as_secs_f32() < STALE_SECS);
+        let e = s.entry(key.to_string()).or_insert(Entry {
+            x: target,
+            v: 0.,
+            target,
+            k,
+            c,
+            last: now,
+        });
+        e.target = target;
+        e.k = k;
+        e.c = c;
+        if reduce {
+            e.x = target;
+            e.v = 0.;
+            e.last = now;
+        } else {
+            advance(e, now);
+        }
+        if settled(e) {
+            e.x = target;
+            e.v = 0.;
+        }
+        Sprung {
+            x: e.x,
+            v: e.v,
+            moving: !settled(e),
+        }
+    })
+}
+
+/// spring 과 같지만 처음 보는 키는 from 에서 출발한다(열리며 펴지는 판, 새로 들어오는 줄)
+pub fn spring_from(key: &str, from: f32, target: f32, k: f32, c: f32, reduce: bool) -> Sprung {
+    let now = Instant::now();
+    SPRINGS.with(|s| {
+        s.borrow_mut().entry(key.to_string()).or_insert(Entry {
+            x: from,
+            v: 0.,
+            target,
+            k,
+            c,
+            last: now,
+        });
+    });
+    spring(key, target, k, c, reduce)
+}
+
+thread_local! {
+    static FLIPS: RefCell<HashMap<String, (bool, Instant)>> = RefCell::default();
+}
+
+/// on 이 마지막으로 바뀐 뒤 흐른 초 — 차례로 시작하는 스프링(0.06 + i * 0.04 초 뒤)의 시계. 처음 보면 오래전으로 친다
+pub fn since(key: &str, on: bool) -> f32 {
+    let now = Instant::now();
+    FLIPS.with(|f| {
+        let mut f = f.borrow_mut();
+        match f.get_mut(key) {
+            Some((was, at)) if *was != on => {
+                *was = on;
+                *at = now;
+                0.
+            }
+            Some((_, at)) => now.duration_since(*at).as_secs_f32(),
+            None => {
+                let long_ago = now
+                    .checked_sub(std::time::Duration::from_secs(60))
+                    .unwrap_or(now);
+                f.insert(key.to_string(), (on, long_ago));
+                60.
+            }
+        }
+    })
+}
+
+/// 두 모서리(앞 a, 뒤 b)가 따로 따라간다 — 움직이는 쪽의 모서리는 단단하게(620/40), 반대쪽은 무르게(170/19). 원본 Tab pill 의 늘어남
+pub fn edges(key: &str, a: f32, b: f32, reduce: bool) -> (Sprung, Sprung) {
+    let (ka, kb) = (format!("{key}/a"), format!("{key}/b"));
+    // 목표가 커지는 쪽으로 가면 b 가 앞장선다. 방향은 목표가 바뀔 때만 정하고, 가는 동안엔 그대로 둔다
+    let forward = SPRINGS.with(|s| match s.borrow().get(&ka) {
+        Some(e) if a != e.target => a > e.target,
+        Some(e) => e.k < 400.,
+        None => true,
+    });
+    let ((sa, ca), (sb, cb)) = if forward {
+        ((170., 19.), (620., 40.))
+    } else {
+        ((620., 40.), (170., 19.))
+    };
+    (
+        spring(&ka, a, sa, ca, reduce),
+        spring(&kb, b, sb, cb, reduce),
+    )
+}
+
+/// 이 요소가 그려진 자리를 적는다 — 부모는 relative 여야 한다(덮어 깔린 빈 캔버스)
+pub fn measure(key: &'static str, i: usize) -> impl IntoElement {
+    canvas(
+        move |b, _, _| {
+            BOUNDS.with(|m| {
+                m.borrow_mut()
+                    .insert((key.to_string(), i), (b, Instant::now()));
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// 키가 prefix 로 시작하는 스프링과 잰 자리를 지운다 — 다시 열면 처음부터 움직이게(닫았다 3초 안에 다시 연 판)
+pub fn reset(prefix: &str) {
+    SPRINGS.with(|s| s.borrow_mut().retain(|k, _| !k.starts_with(prefix)));
+    BOUNDS.with(|m| m.borrow_mut().retain(|(k, _), _| !k.starts_with(prefix)));
+}
+
+/// 지난 프레임에 잰 자리(창 좌표)
+pub fn bounds(key: &str, i: usize) -> Option<Bounds<Pixels>> {
+    let now = Instant::now();
+    BOUNDS.with(|m| {
+        let mut m = m.borrow_mut();
+        m.retain(|_, (_, at)| now.duration_since(*at).as_secs_f32() < STALE_SECS);
+        m.get(&(key.to_string(), i)).map(|(b, _)| *b)
+    })
+}
+
+/// 움직이는 표시(알약 등)의 겉 — 칠하기 단계에서 paint 로 그린다(그림자 → 바탕 → 테 → 안쪽 그림자, CSS 와 같은 순서)
+#[derive(Clone)]
+pub struct Skin {
+    pub bg: Background,
+    pub edge: Option<Hsla>,
+    pub shadows: Vec<BoxShadow>,
+    pub radius: f32,
+}
+
+impl Skin {
+    pub fn paint(&self, rect: Bounds<Pixels>, window: &mut Window) {
+        let r = Corners::all(px(self.radius));
+        window.paint_drop_shadows(rect, r, &self.shadows);
+        window.paint_quad(quad(
+            rect,
+            r,
+            self.bg,
+            px(if self.edge.is_some() { 1. } else { 0. }),
+            self.edge.unwrap_or(transparent_black()),
+            BorderStyle::default(),
+        ));
+        window.paint_inset_shadows(rect, r, &self.shadows);
+    }
+}
+
+/// 움직이는 동안 다음 프레임을 부른다 — 자리를 차지하지 않는다
+pub fn frames(moving: bool) -> Option<AnyElement> {
+    moving.then(|| {
+        canvas(
+            |_, _, _| {},
+            |_, _, window, _| window.request_animation_frame(),
+        )
+        .absolute()
+        .size_0()
+        .into_any_element()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    // super::* 는 gpui_kit 의 test 매크로까지 끌어와 #[test] 를 가린다
+    use super::{Entry, advance, settled};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_spring_reaches_its_target_with_a_small_overshoot() {
+        let t0 = Instant::now();
+        let mut e = Entry {
+            x: 0.,
+            v: 0.,
+            target: 100.,
+            k: 300.,
+            c: 20.,
+            last: t0,
+        };
+        let mut peak: f32 = 0.;
+        for i in 1..=120 {
+            advance(&mut e, t0 + Duration::from_millis(i * 16));
+            peak = peak.max(e.x);
+        }
+        assert!(settled(&e) || (e.x - 100.).abs() < 0.5, "{}", e.x);
+        assert!(peak > 100. && peak < 115., "살짝 넘쳤다 돌아온다 {peak}");
+    }
+}

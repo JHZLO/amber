@@ -174,7 +174,20 @@ impl Spike {
         let (hover_fill, hover_edge, hover_shadow) =
             (glass(k.glass_fill), k.glass_edge, k.glass_shadow(false));
         let text = k.text;
+        let on = TABS.iter().position(|r| r.0 == cur).unwrap_or(0);
         let nav = div()
+            .relative()
+            .child(crate::tab_pill::pill(
+                "set-nav",
+                on,
+                crate::motion::Skin {
+                    bg: glass(k.glass_fill_accent),
+                    edge: Some(k.glass_edge_accent),
+                    shadows: k.glass_shadow(true),
+                    radius: 8.,
+                },
+                cx.reduce_motion(),
+            ))
             .flex_none()
             .w(px(196.))
             .flex()
@@ -184,12 +197,14 @@ impl Spike {
             .px(px(10.))
             .border_r_1()
             .border_color(k.border)
-            .children(TABS.iter().map(|&(tab, id, label, name)| {
+            .children(TABS.iter().enumerate().map(|(i, &(tab, id, label, name))| {
                 let active = tab == cur;
                 let (hf, he, hs) = (hover_fill.clone(), hover_edge, hover_shadow.clone());
                 div()
                     .id(id)
                     .tag(id)
+                    .relative()
+                    .child(crate::motion::measure("set-nav", i))
                     .flex()
                     .items_center()
                     .gap(px(9.))
@@ -201,9 +216,7 @@ impl Spike {
                     .font_weight(FontWeight::SEMIBOLD)
                     .cursor_pointer()
                     .when(active, |d| {
-                        d.bg(glass(k.glass_fill_accent))
-                            .border_color(k.glass_edge_accent)
-                            .shadow(k.glass_shadow(true))
+                        d.border_color(transparent_black())
                             .text_color(k.text)
                             .child(icon(name, 15.).text_color(k.text_2))
                     })

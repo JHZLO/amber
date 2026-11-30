@@ -342,6 +342,8 @@ fn pulling_from_the_drawer_brings_it_to_today(cx: &mut TestAppContext) {
         todos::park_subtree(&d, 1).unwrap();
     }
     let mut ui = open(cx, &db);
+    // 서랍은 폭 0 에서 스프링으로 펴진다 — 꺼내기만 보므로 바로 다 열리게
+    ui.update(|_, cx| cx.set_reduce_motion(true));
     click(&mut ui, "drawer");
     click(&mut ui, "tab-parked");
     click(&mut ui, "parked-1");

@@ -254,51 +254,17 @@ impl Spike {
             "learned" => c.counts.1,
             _ => c.counts.2,
         };
-        let seg = div()
-            .flex()
-            .gap(px(2.))
-            .p(px(3.))
-            .bg(k.surface_2)
-            .border_1()
-            .border_color(k.border)
-            .rounded(px(7.))
-            .children(TABS.iter().map(|&(id, label)| {
-                let active = c.status == id;
-                div()
+        let on = TABS.iter().position(|(id, _)| c.status == *id).unwrap_or(0);
+        let regular = crate::segmented::Size::Regular;
+        let seg = crate::segmented::bar("seg-concepts", on, regular, k, cx.reduce_motion())
+            .children(TABS.iter().enumerate().map(|(i, &(id, label))| {
+                crate::segmented::item("seg-concepts", i, i == on, regular, k)
                     .id(SharedString::from(format!("concept-tab-{id}")))
                     .tag(format!("concept-tab-{id}"))
-                    .flex()
-                    .items_center()
-                    .py(px(5.))
-                    .px(px(12.))
-                    .rounded(px(6.))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .when(active, |d| {
-                        d.bg(k.glass_raise)
-                            .shadow({
-                                let mut s = k.glass_shadow(false);
-                                s.truncate(1);
-                                s.push(BoxShadow {
-                                    color: k.shadow_sm,
-                                    offset: point(px(0.), px(1.)),
-                                    blur_radius: px(2.),
-                                    spread_radius: px(0.),
-                                    inset: false,
-                                });
-                                s
-                            })
-                            .text_color(k.text)
-                    })
-                    .when(!active, |d| {
-                        let text = k.text;
-                        d.text_color(k.text_2).hover(move |s| s.text_color(text))
-                    })
                     .child(t(label))
                     .child(
                         div()
-                            .ml(px(5.))
+                            .ml(px(1.))
                             .text_color(k.text_2)
                             .child(count(id).to_string()),
                     )

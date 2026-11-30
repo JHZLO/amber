@@ -49,44 +49,78 @@ pub fn group_parked(roots: Vec<Row>, ancestors: &[Row]) -> Vec<(String, Vec<Row>
 }
 
 impl Spike {
-    pub(crate) fn drawer(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
+    /// 서랍 자리 — 폭이 스프링(260/24)으로 펴지고 접힌다(Sidebar collapse, DESIGN §9.12). 접히는 동안에도 그린다.
+    /// 안은 오른쪽에 붙어 있어 판이 오른쪽에서 밀려 들어온다
+    pub(crate) fn drawer_slot(
+        &self,
+        open: bool,
+        k: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let reduce = cx.reduce_motion();
+        let w = crate::motion::spring("drawer/w", if open { WIDTH } else { 0. }, 260., 24., reduce);
+        (open || w.x > 0.5).then(|| {
+            div()
+                .w(px(w.x.max(0.)))
+                .flex_shrink_0()
+                .h_full()
+                .flex()
+                .justify_end()
+                .overflow_hidden()
+                .children(crate::motion::frames(w.moving))
+                .child(self.drawer(open, k, cx).flex_none())
+                .into_any_element()
+        })
+    }
+
+    /// 줄마다 열릴 때 조금씩 늦게(0.06 + i * 0.04 초) 들어오고, 닫힐 땐 함께 나간다. 오른쪽에서 10px 밀려 온다
+    fn drawer_reveal(i: usize, open: bool, since: f32, reduce: bool, el: Div) -> Div {
+        let on = open && since >= 0.06 + i.min(12) as f32 * 0.04;
+        let o = crate::motion::spring(
+            &format!("drawer/o/{}", i.min(12)),
+            if on { 1. } else { 0. },
+            300.,
+            26.,
+            reduce,
+        );
+        let v = o.x.clamp(0., 1.);
+        el.relative()
+            .left(px((1. - v) * 10.))
+            .opacity(v)
+            .children(crate::motion::frames(o.moving || (open && !on)))
+    }
+
+    pub(crate) fn drawer(&self, open: bool, k: &Tokens, cx: &mut Context<Self>) -> Div {
+        let reduce = cx.reduce_motion();
+        let since = crate::motion::since("drawer", open);
         let roots = parked_roots(&self.parked);
-        let tab =
-            |id: &'static str, label: String, count: usize, which: Tab, cx: &mut Context<Self>| {
-                let active = self.drawer_tab == which;
-                div()
-                    .id(id)
-                    .tag(id)
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .px(px(8.))
-                    .pt(px(3.))
-                    .pb(px(4.))
-                    .rounded(px(6.))
-                    .text_size(px(12.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .whitespace_nowrap()
-                    .cursor_pointer()
-                    .text_color(if active { k.text } else { k.text_2 })
-                    .when(active, |d| {
-                        d.bg(k.glass_raise)
-                            .shadow(k.glass_shadow(false)[..1].to_vec())
-                    })
-                    .child(label)
-                    .when(count > 0, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(11.5))
-                                .text_color(k.text_3)
-                                .child(count.to_string()),
-                        )
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.drawer_tab = which;
-                        cx.notify();
-                    }))
-            };
+        let on = usize::from(self.drawer_tab == Tab::Parked);
+        let tab = |i: usize,
+                   id: &'static str,
+                   label: String,
+                   count: usize,
+                   which: Tab,
+                   cx: &mut Context<Self>| {
+            crate::segmented::item("seg-drawer", i, i == on, crate::segmented::Size::Small, k)
+                .id(id)
+                .tag(id)
+                .pt(px(3.))
+                .pb(px(4.))
+                .text_size(px(12.5))
+                .child(label)
+                .when(count > 0, |d| {
+                    d.child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(k.text_3)
+                            .child(count.to_string()),
+                    )
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.drawer_tab = which;
+                    cx.notify();
+                }))
+        };
         let head = div()
             .flex()
             .items_center()
@@ -98,23 +132,29 @@ impl Spike {
             .border_b_1()
             .border_color(k.glass_edge)
             .child(
-                div()
-                    .flex()
-                    .gap(px(2.))
-                    .child(tab(
-                        "tab-suggest",
-                        t("todos.suggest.title"),
-                        0,
-                        Tab::Suggest,
-                        cx,
-                    ))
-                    .child(tab(
-                        "tab-parked",
-                        t("todos.parked.title"),
-                        roots.len(),
-                        Tab::Parked,
-                        cx,
-                    )),
+                crate::segmented::track(
+                    "seg-drawer",
+                    on,
+                    crate::segmented::Size::Small,
+                    k,
+                    cx.reduce_motion(),
+                )
+                .child(tab(
+                    0,
+                    "tab-suggest",
+                    t("todos.suggest.title"),
+                    0,
+                    Tab::Suggest,
+                    cx,
+                ))
+                .child(tab(
+                    1,
+                    "tab-parked",
+                    t("todos.parked.title"),
+                    roots.len(),
+                    Tab::Parked,
+                    cx,
+                )),
             )
             .child(div().flex_1())
             .child(
@@ -155,8 +195,19 @@ impl Spike {
             Tab::Parked => {
                 let now = chrono::Local::now().timestamp_millis();
                 let groups = group_parked(roots, &self.parked_anc);
+                // 차례: 머리줄 0, 그다음 카드가 위에서부터
+                let mut next = 1;
+                let bases: Vec<usize> = groups
+                    .iter()
+                    .map(|(_, items)| {
+                        let b = next;
+                        next += items.len();
+                        b
+                    })
+                    .collect();
                 let body =
                     body.children(groups.into_iter().enumerate().map(|(gi, (key, items))| {
+                        let base = bases[gi];
                         div()
                             .flex()
                             .flex_col()
@@ -185,7 +236,15 @@ impl Spike {
                                         ),
                                 )
                             })
-                            .children(items.iter().map(|r| self.parked_card(r, now, k, cx)))
+                            .children(items.iter().enumerate().map(|(j, r)| {
+                                Self::drawer_reveal(
+                                    base + j,
+                                    open,
+                                    since,
+                                    reduce,
+                                    div().child(self.parked_card(r, now, k, cx)),
+                                )
+                            }))
                     }));
                 (
                     body,
@@ -222,7 +281,7 @@ impl Spike {
                         linear_color_stop(k.glass_fill.1, 1.),
                     ))
                     .shadow(k.glass_shadow(false))
-                    .child(head)
+                    .child(Self::drawer_reveal(0, open, since, reduce, head))
                     .child(body)
                     .children(foot),
             )

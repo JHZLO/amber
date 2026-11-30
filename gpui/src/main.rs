@@ -33,6 +33,7 @@ mod highlight;
 mod markdown;
 mod menu;
 mod mermaid_zoom;
+mod motion;
 mod note;
 mod note_ai;
 mod note_ai_view;
@@ -54,6 +55,7 @@ mod report_view;
 mod root_picker;
 mod row_drag;
 mod search_view;
+mod segmented;
 mod settings_ai;
 mod settings_cli;
 mod settings_db;
@@ -64,6 +66,7 @@ mod shell;
 mod shots;
 mod spinner;
 mod step_panel;
+mod tab_pill;
 mod theme;
 mod tip;
 mod tree_drag;
@@ -743,7 +746,7 @@ impl Render for Spike {
                         .flex_col()
                         .child(self.todo_stack(&k, cx)),
                 )
-                .when(parked, |d| d.child(self.drawer(&k, cx)))
+                .children(self.drawer_slot(parked, &k, cx))
                 .into_any_element(),
             Section::Til => self.concepts_body(body_w, &k, cx).into_any_element(),
             Section::Notes => self.notes_body(body_w, &k, cx).into_any_element(),
@@ -1440,50 +1443,60 @@ impl Spike {
                 None
             }
         };
-        let item = |id: &'static str, label: String, icon_name: &str, active: bool| {
-            let (fill, edge) = if active {
-                (k.glass_fill_accent, k.glass_edge_accent)
-            } else {
-                (k.glass_fill, k.glass_edge)
-            };
-            let glass = linear_gradient(
+        let gradient = |fill: (Hsla, Hsla)| {
+            linear_gradient(
                 150.,
                 linear_color_stop(fill.0, 0.),
                 linear_color_stop(fill.1, 1.),
-            );
-            div()
-                .id(id)
-                .tag(id)
-                .relative()
-                .w(px(54.))
-                .pt(px(9.))
-                .pb(px(7.))
-                .border_1()
-                .border_color(transparent_black())
-                .rounded(px(12.))
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(5.))
-                .text_color(k.text_3)
-                .text_size(px(10.5))
-                // 버튼 글자는 줄 높이가 'normal' — 지금 앱 실측 11px(칸 높이 53px)
-                .line_height(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .cursor_pointer()
-                .when(active, |d| {
-                    d.bg(glass)
-                        .border_color(edge)
-                        .shadow(k.glass_shadow(true))
-                        .text_color(k.text)
-                })
-                .when(!active, |d| {
-                    let (k2, shadow) = (k.text_2, k.glass_shadow(false));
-                    d.hover(move |s| s.bg(glass).border_color(edge).shadow(shadow).text_color(k2))
-                })
-                .child(icon(icon_name, 20.).text_color(if active { k.text } else { k.text_3 }))
-                .child(label)
+            )
         };
+        // 고른 칸의 유리는 칸마다 칠하지 않고 늘어나는 알약 하나가 옮겨 다닌다(tab_pill)
+        let on = RAIL.iter().position(|r| r.0 == self.section).unwrap_or(0);
+        let pill = tab_pill::pill(
+            "rail",
+            on,
+            motion::Skin {
+                bg: gradient(k.glass_fill_accent),
+                edge: Some(k.glass_edge_accent),
+                shadows: k.glass_shadow(true),
+                radius: 12.,
+            },
+            reduce,
+        );
+        let item =
+            |i: Option<usize>, id: &'static str, label: String, icon_name: &str, active: bool| {
+                let (glass, edge) = (gradient(k.glass_fill), k.glass_edge);
+                div()
+                    .id(id)
+                    .tag(id)
+                    .relative()
+                    .w(px(54.))
+                    .pt(px(9.))
+                    .pb(px(7.))
+                    .border_1()
+                    .border_color(transparent_black())
+                    .rounded(px(12.))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(5.))
+                    .text_color(k.text_3)
+                    .text_size(px(10.5))
+                    // 버튼 글자는 줄 높이가 'normal' — 지금 앱 실측 11px(칸 높이 53px)
+                    .line_height(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .when_some(i, |d, i| d.child(motion::measure("rail", i)))
+                    .when(active, |d| d.text_color(k.text))
+                    .when(!active, |d| {
+                        let (k2, shadow) = (k.text_2, k.glass_shadow(false));
+                        d.hover(move |s| {
+                            s.bg(glass).border_color(edge).shadow(shadow).text_color(k2)
+                        })
+                    })
+                    .child(icon(icon_name, 20.).text_color(if active { k.text } else { k.text_3 }))
+                    .child(label)
+            };
         div()
             .w(px(68.))
             .flex_shrink_0()
@@ -1495,20 +1508,27 @@ impl Spike {
             .pt(px(14.))
             .pb(px(12.))
             .bg(k.surface)
+            .relative()
+            .child(pill)
             .when_some(self.mark.as_ref(), |d, (_, m)| {
                 d.child(div().mb(px(16.)).child(img(m.image.clone()).size(px(40.))))
             })
-            .children(RAIL.iter().map(|&(section, id, key, icon_name)| {
-                item(key, t(key), icon_name, self.section == section)
-                    .children(rail_dot(section, k))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let _ = id;
-                        this.switch_section(section, cx);
-                    }))
-            }))
+            .children(
+                RAIL.iter()
+                    .enumerate()
+                    .map(|(i, &(section, id, key, icon_name))| {
+                        item(Some(i), key, t(key), icon_name, self.section == section)
+                            .children(rail_dot(section, k))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = id;
+                                this.switch_section(section, cx);
+                            }))
+                    }),
+            )
             .child(div().flex_1())
             .child(
                 item(
+                    None,
                     "app.rail.settings",
                     t("app.rail.settings"),
                     "settings",

@@ -2477,32 +2477,41 @@ impl Spike {
             )
             .child(div().flex_1())
             .child(
-                crate::note_ai_view::segmented(k)
-                    .mr(px(4.))
-                    .child(
-                        crate::note_ai_view::seg_tab(
-                            "erd-mode-erd",
-                            t("erd.mode.erd"),
-                            !self.erd.overview,
-                            k,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.erd.overview = false;
-                            cx.notify();
-                        })),
+                crate::note_ai_view::segmented(
+                    "seg-erd-mode",
+                    usize::from(self.erd.overview),
+                    k,
+                    cx.reduce_motion(),
+                )
+                .mr(px(4.))
+                .child(
+                    crate::note_ai_view::seg_tab(
+                        "seg-erd-mode",
+                        0,
+                        "erd-mode-erd",
+                        t("erd.mode.erd"),
+                        !self.erd.overview,
+                        k,
                     )
-                    .child(
-                        crate::note_ai_view::seg_tab(
-                            "erd-mode-overview",
-                            t("erd.mode.overview"),
-                            self.erd.overview,
-                            k,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.erd_show_overview(window, cx);
-                            cx.notify();
-                        })),
-                    ),
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.erd.overview = false;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    crate::note_ai_view::seg_tab(
+                        "seg-erd-mode",
+                        1,
+                        "erd-mode-overview",
+                        t("erd.mode.overview"),
+                        self.erd.overview,
+                        k,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.erd_show_overview(window, cx);
+                        cx.notify();
+                    })),
+                ),
             )
             .child({
                 // 동기화 — 도는 중, 마지막 동기화 시각, 처음

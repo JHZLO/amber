@@ -859,42 +859,21 @@ impl Spike {
                         .child(t("notes.ai.truncated")),
                 );
             }
-            let tab = |id: &'static str, label: String, src: bool| {
-                let active = source_view == src;
-                let hover = crate::note_ai_view::glass(k.glass_fill);
-                let t2 = k.text;
-                div()
-                    .id(id)
-                    .tag(id)
-                    .px(px(12.))
-                    .py(px(5.))
-                    .rounded(px(4.))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(k.glass_raise).text_color(k.text))
-                    .when(!active, |d| {
-                        d.text_color(k.text_2)
-                            .hover(move |s| s.bg(hover).text_color(t2))
-                    })
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
+            let on = usize::from(source_view);
+            let tab = |i: usize, id: &'static str, label: String, src: bool| {
+                crate::note_ai_view::seg_tab("seg-span-ai", i, id, label, i == on, k).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         if let Some(m) = this.notes.span_modal.as_mut() {
                             m.source_view = src;
                         }
                         cx.notify();
-                    }))
+                    }),
+                )
             };
-            let segmented = div()
-                .flex()
-                .gap(px(2.))
-                .p(px(3.))
-                .rounded(px(7.))
-                .border_1()
-                .border_color(k.border)
-                .bg(k.surface_2)
-                .child(tab("span-tab-diff", t("notes.ai.tabDiff"), false))
-                .child(tab("span-tab-source", t("notes.ai.tabSource"), true));
+            let segmented =
+                crate::note_ai_view::segmented("seg-span-ai", on, k, cx.reduce_motion())
+                    .child(tab(0, "span-tab-diff", t("notes.ai.tabDiff"), false))
+                    .child(tab(1, "span-tab-source", t("notes.ai.tabSource"), true));
             let mut field = div().child(label_row(
                 t("notes.spanAi.resultLabel"),
                 Some(segmented.into_any_element()),

@@ -78,47 +78,24 @@ impl Spike {
         let generating = self.reports.runs.running_dates();
         let reduce = cx.reduce_motion();
 
-        let segmented = div()
-            .flex()
-            .gap(px(2.))
-            .p(px(2.))
-            .bg(k.surface_2)
-            .border_1()
-            .border_color(k.border)
-            .rounded(px(7.))
-            .children([Unit::Day, Unit::Week].map(|u| {
-                let active = cal.unit == u;
-                let label = t(if u == Unit::Day {
-                    "todos.unit.day"
-                } else {
-                    "todos.unit.week"
-                });
-                div()
-                    .id(u.id())
-                    .tag(format!("unit-{}", u.id()))
-                    .px(px(8.))
-                    .py(px(2.))
-                    .rounded(px(6.))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if active { k.text } else { k.text_2 })
-                    .cursor_pointer()
-                    .when(active, |d| {
-                        let mut shadow = k.glass_shadow(false);
-                        shadow.truncate(1);
-                        shadow.push(BoxShadow {
-                            color: k.shadow_sm,
-                            offset: point(px(0.), px(1.)),
-                            blur_radius: px(2.),
-                            spread_radius: px(0.),
-                            inset: false,
-                        });
-                        d.bg(k.glass_raise).shadow(shadow)
-                    })
-                    .when(!active, |d| d.hover(|s| s.text_color(k.text)))
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, window, cx| this.set_unit(u, window, cx)))
-            }));
+        let units = [Unit::Day, Unit::Week];
+        let on = units.iter().position(|u| *u == cal.unit).unwrap_or(0);
+        let segmented =
+            crate::segmented::bar("seg-cal", on, crate::segmented::Size::Small, k, reduce)
+                .children(units.into_iter().enumerate().map(|(i, u)| {
+                    let label = t(if u == Unit::Day {
+                        "todos.unit.day"
+                    } else {
+                        "todos.unit.week"
+                    });
+                    crate::segmented::item("seg-cal", i, i == on, crate::segmented::Size::Small, k)
+                        .id(u.id())
+                        .tag(format!("unit-{}", u.id()))
+                        .child(label)
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.set_unit(u, window, cx)),
+                        )
+                }));
 
         let nav = |id: &'static str, name: &str, delta: i32, cx: &mut Context<Self>| {
             div()

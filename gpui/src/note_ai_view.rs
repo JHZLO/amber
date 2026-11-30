@@ -1210,28 +1210,27 @@ impl Spike {
         k: &Tokens,
         cx: &mut Context<Self>,
     ) -> Div {
-        let tab = |id: &'static str, label: String, v: AiView| {
-            seg_tab(id, label, view == v, k).on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(m) = this.notes.ai_modal.as_mut() {
-                    m.view = v;
-                }
-                cx.notify();
-            }))
-        };
-        let segmented = segmented(k)
-            .when(has_existing, |d| {
-                d.child(tab("ai-tab-diff", t("notes.ai.tabDiff"), AiView::Diff))
-            })
-            .child(tab(
-                "ai-tab-preview",
-                t("notes.ai.tabPreview"),
-                AiView::Preview,
-            ))
-            .child(tab(
-                "ai-tab-source",
-                t("notes.ai.tabSource"),
-                AiView::Source,
-            ));
+        let views: Vec<(&'static str, String, AiView)> = [
+            has_existing.then(|| ("ai-tab-diff", t("notes.ai.tabDiff"), AiView::Diff)),
+            Some(("ai-tab-preview", t("notes.ai.tabPreview"), AiView::Preview)),
+            Some(("ai-tab-source", t("notes.ai.tabSource"), AiView::Source)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let on = views.iter().position(|v| v.2 == view).unwrap_or(0);
+        let segmented = segmented("seg-ai-result", on, k, cx.reduce_motion()).children(
+            views.into_iter().enumerate().map(|(i, (id, label, v))| {
+                seg_tab("seg-ai-result", i, id, label, i == on, k).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        if let Some(m) = this.notes.ai_modal.as_mut() {
+                            m.view = v;
+                        }
+                        cx.notify();
+                    },
+                ))
+            }),
+        );
         let content = match view {
             AiView::Source => m
                 .source
@@ -1535,46 +1534,23 @@ impl Spike {
 }
 
 /// DiffView — 요약(+n −m 줄)과 줄 단위 변경점. 긴 무변경 구간은 접혀 있다
-/// .segmented — 결과 보기 탭 묶음
-pub(crate) fn segmented(k: &Tokens) -> Div {
-    div()
-        .flex()
-        .gap(px(2.))
-        .p(px(3.))
-        .rounded(px(7.))
-        .border_1()
-        .border_color(k.border)
-        .bg(k.surface_2)
+/// .segmented — 결과 보기 탭 묶음. 고른 표시는 미끄러지는 알약(crate::segmented)
+pub(crate) fn segmented(key: &'static str, active: usize, k: &Tokens, reduce: bool) -> Div {
+    crate::segmented::bar(key, active, crate::segmented::Size::Regular, k, reduce)
 }
 
-/// .segmented .tab — 고른 탭은 떠 있는 유리
-pub(crate) fn seg_tab(id: &'static str, label: String, active: bool, k: &Tokens) -> Stateful<Div> {
-    let hover = glass(k.glass_fill);
-    div()
+/// .segmented .tab — i 번째 칸
+pub(crate) fn seg_tab(
+    key: &'static str,
+    i: usize,
+    id: &'static str,
+    label: String,
+    active: bool,
+    k: &Tokens,
+) -> Stateful<Div> {
+    crate::segmented::item(key, i, active, crate::segmented::Size::Regular, k)
         .id(id)
         .tag(id)
-        .px(px(12.))
-        .py(px(5.))
-        .rounded(px(4.))
-        .text_size(px(13.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .cursor_pointer()
-        .when(active, |d| {
-            d.bg(k.glass_raise)
-                .text_color(k.text)
-                .shadow(vec![BoxShadow {
-                    color: k.shadow_sm,
-                    offset: point(px(0.), px(1.)),
-                    blur_radius: px(2.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
-        })
-        .when(!active, |d| {
-            let t2 = k.text;
-            d.text_color(k.text_2)
-                .hover(move |s| s.bg(hover).text_color(t2))
-        })
         .child(label)
 }
 

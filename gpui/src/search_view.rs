@@ -152,6 +152,8 @@ impl Spike {
         )
         .detach();
         input.update(cx, |st, cx| st.focus(window, cx));
+        // 열 때마다 알약에서 다시 펴지게(닫았다 바로 다시 연 판도)
+        crate::motion::reset("search");
         self.search = Some(QuickSearch {
             input,
             hits: Vec::new(),
@@ -201,18 +203,67 @@ impl Spike {
     pub(crate) fn search_modal(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
         let qs = self.search.as_ref()?;
         let query = qs.input.read(cx).value().to_string();
+        let reduce = cx.reduce_motion();
+        // 고른 줄 표시는 줄마다 칠하지 않고 하나가 미끄러진다(420/30). 첫 줄 기준이라 굴려도 따라간다
+        let glide = {
+            let (bg, line, sel) = (glass(k.glass_fill_accent), k.text, qs.idx);
+            let has = !qs.hits.is_empty();
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let (Some(first), Some(item)) = (
+                        crate::motion::bounds("search-hit", 0),
+                        crate::motion::bounds("search-hit", sel),
+                    ) else {
+                        return;
+                    };
+                    if !has {
+                        return;
+                    }
+                    let y = crate::motion::spring(
+                        "search-hl/y",
+                        f32::from(item.top() - first.top()),
+                        420.,
+                        30.,
+                        reduce,
+                    );
+                    crate::motion::Skin {
+                        bg,
+                        edge: None,
+                        shadows: vec![BoxShadow {
+                            color: line,
+                            offset: point(px(2.), px(0.)),
+                            blur_radius: px(0.),
+                            spread_radius: px(0.),
+                            inset: true,
+                        }],
+                        radius: 0.,
+                    }
+                    .paint(
+                        Bounds::new(point(item.left(), first.top() + px(y.x)), item.size),
+                        window,
+                    );
+                    if y.moving {
+                        window.request_animation_frame();
+                    }
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+        };
+        // scroll_to_item 은 칸 차례로 찾는다 — 미끄러지는 표시는 목록 밖(감싼 칸)에 둔다
         let mut list = div()
             .id("search-list")
             .tag("search-list")
-            .h(px(320.))
-            .mt(px(14.))
-            .mx(px(-20.))
-            .mb(px(-20.))
+            .size_full()
             .overflow_y_scroll()
             .track_scroll(&qs.scroll)
             .flex()
             .flex_col();
         let hover = glass(k.glass_fill);
+        let mut entering = false;
         for (i, h) in qs.hits.iter().enumerate() {
             let selected = i == qs.idx;
             let kind = match h.kind {
@@ -222,10 +273,25 @@ impl Spike {
             };
             let hit = h.clone();
             let hover = hover.clone();
+            // 새로 들어온 줄은 10px 아래에서 떠오르며 드러난다(300/28). 남아 있던 줄은 그대로
+            let v = crate::motion::spring_from(
+                &format!("search-row/{:?}", h.kind),
+                0.,
+                1.,
+                300.,
+                28.,
+                reduce,
+            );
+            entering |= v.moving;
+            let v_x = v.x.clamp(0., 1.);
             list = list.child(
                 div()
                     .id(SharedString::from(format!("search-hit-{i}")))
                     .tag(format!("search-hit-{i}"))
+                    .relative()
+                    .top(px((1. - v_x) * 10.))
+                    .opacity(v_x)
+                    .child(crate::motion::measure("search-hit", i))
                     .flex()
                     .flex_col()
                     .gap(px(5.))
@@ -234,15 +300,6 @@ impl Spike {
                     .border_b_1()
                     .border_color(k.glass_edge)
                     .cursor_pointer()
-                    .when(selected, |d| {
-                        d.bg(glass(k.glass_fill_accent)).shadow(vec![BoxShadow {
-                            color: k.text,
-                            offset: point(px(2.), px(0.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(0.),
-                            inset: true,
-                        }])
-                    })
                     .when(!selected, |d| d.hover(move |s| s.bg(hover)))
                     .child(
                         div()
@@ -279,6 +336,7 @@ impl Spike {
                     })),
             );
         }
+        list = list.children(crate::motion::frames(entering));
         if qs.hits.is_empty() {
             list = list.child(
                 div()
@@ -336,10 +394,22 @@ impl Spike {
                 cx.notify();
             }))
             .child(field)
-            .child(list);
-        Some(crate::dialog::shell_split(
+            .child(
+                div()
+                    .relative()
+                    .h(px(320.))
+                    .mt(px(14.))
+                    .mx(px(-20.))
+                    .mb(px(-20.))
+                    .overflow_hidden()
+                    .child(glide)
+                    .child(list),
+            );
+        Some(crate::dialog::shell_grow(
             k,
             640.,
+            "search-panel",
+            reduce,
             t("app.quicksearch.title"),
             body.into_any_element(),
             vec![
