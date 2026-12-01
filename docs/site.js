@@ -265,8 +265,8 @@ function makeDesk(host, opt = {}) {
   const ymin = (y) => clamp(Math.round(((y - 8) / PX + T0) / 15) * 15, T0, T1);
   const bEls = new Map();
   let h = ""; for (let m = T0; m <= T1; m += 60) h += `<div class="hr" style="top:${ypx(m)}px"><span>${hm(m)}</span></div>`;
-  gin.innerHTML = h + `<div class="now"></div>`; gin.style.height = `${ypx(T1) + 10}px`;
-  const nowEl = $(".now", gin);
+  gin.innerHTML = h + `<div class="d-now"></div>`; gin.style.height = `${ypx(T1) + 10}px`;
+  const nowEl = $(".d-now", gin);
   desk.setNow = (m, follow) => { nowEl.style.top = `${ypx(m)}px`; if (follow) grid.scrollTop = clamp(ypx(m) - grid.clientHeight * .45, 0, gin.offsetHeight); };
   desk.setNow(680); requestAnimationFrame(() => (grid.scrollTop = ypx(530)));
   function renderGrid() {

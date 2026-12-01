@@ -6,7 +6,7 @@
 //   node scripts/site-sync.mjs                 기존 태그만으로 다시 쓴다
 //   node scripts/site-sync.mjs --next v0.21.0  아직 없는 다음 태그를 맨 위에 넣는다(release.mjs 가 bump 직후 호출 — 태그는 커밋 뒤에 생기므로)
 //
-// 변경 기록 한 줄 = 그 태그에 들어간 커밋 제목(conventional 접두어 제거, build/ci 제외) 최대 두 개.
+// 변경 기록 한 줄 = 그 태그에 들어간 커밋 제목(conventional 접두어 제거, build/ci/test 제외) 최대 두 개.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,9 +23,9 @@ export function displaySubject(subject) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** 한 태그의 커밋 제목들(최신 순) → 변경 기록 한 줄. 버전 bump·CI 커밋은 내용이 아니라 뺀다 */
+/** 한 태그의 커밋 제목들(최신 순) → 변경 기록 한 줄. 버전 bump, CI, 시험만 고친 커밋은 쓰는 사람이 볼 내용이 아니라 뺀다 */
 export function summarize(subjects) {
-  const kept = subjects.filter((s) => s.trim() && !/^(build|ci)(\(|:|!)/.test(s)).map(displaySubject);
+  const kept = subjects.filter((s) => s.trim() && !/^(build|ci|test)(\(|:|!)/.test(s)).map(displaySubject);
   if (!kept.length) return "Maintenance release";
   return kept.slice(0, 2).join(" · ");
 }

@@ -23,6 +23,7 @@ describe("site-sync", () => {
   it("summarizes a tag from its commit subjects, skipping bumps", () => {
     expect(summarize(["build: Bump version to v0.20.18", "feat(notes): Run it", "fix(ai): Keep it", "docs: Old"])).toBe("Run it · Keep it");
     expect(summarize(["build: Bump version to v0.20.19"])).toBe("Maintenance release");
+    expect(summarize(["test(todos): Import the events", "fix(notes): Show it", "feat(todos): Drag it"])).toBe("Show it · Drag it");
   });
 
   it("rewrites only the marked spots and is idempotent", () => {
