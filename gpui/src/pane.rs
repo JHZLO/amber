@@ -1,7 +1,7 @@
 // 두 판 사이 폭 조절 — 지금 앱 lib/usePaneResize.ts 와 styles.css 의 .pane-resizer.
-// 왼쪽 판 오른쪽 끝에 10px 손잡이(경계에 반씩 걸친다). 쉴 때는 틈이 곧 손잡이고(커서가 알린다),
+// 폭을 갖는 판의 안쪽 끝(왼쪽 판이면 오른쪽 끝, 오른쪽 판이면 왼쪽 끝)에 10px 손잡이(경계에 반씩 걸친다). 쉴 때는 틈이 곧 손잡이고(커서가 알린다),
 // 끄는 동안만 1px 선이 보인다. 잡은 지점을 존중한다: 커서가 움직인 만큼만 폭이 바뀐다.
-// 폭은 '희망 폭'이고 그릴 땐 창에 맞춰 줄인다 — 오른쪽 판은 늘 340px 를 갖는다.
+// 폭은 '희망 폭'이고 그릴 땐 창에 맞춰 줄인다 — 나머지 판은 늘 340px 를 갖는다.
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -10,7 +10,7 @@ use crate::Spike;
 use crate::day_card::Tag;
 use crate::theme::Tokens;
 
-/// 오른쪽(상세) 판이 늘 확보하는 폭
+/// 폭을 갖지 않는 쪽(상세) 판이 늘 확보하는 폭
 pub const DETAIL_MIN: f32 = 340.;
 
 /// 들고 있는 것 — 어느 판의 폭인가(설정 키)
@@ -19,6 +19,8 @@ pub struct PaneGrab {
     pub key: &'static str,
     pub min: f32,
     pub max: f32,
+    /// 폭을 갖는 판이 오른쪽에 있다(할 일 탭의 기둥) — 손잡이가 왼쪽 끝에 붙고, 왼쪽으로 끌면 넓어진다
+    pub on_right: bool,
 }
 
 pub struct PaneDrag {
@@ -43,7 +45,7 @@ impl Render for Nothing {
 }
 
 impl Spike {
-    /// 왼쪽 판 안 오른쪽 끝에 얹는 손잡이. width = 지금 그린 폭, body_w = 두 판을 합친 폭
+    /// 판 안쪽 끝에 얹는 손잡이. width = 지금 그린 폭, body_w = 두 판을 합친 폭
     pub(crate) fn pane_resizer(
         &self,
         grab: PaneGrab,
@@ -64,7 +66,8 @@ impl Spike {
             .absolute()
             .top_0()
             .bottom_0()
-            .right(px(-5.))
+            .when(grab.on_right, |d| d.left(px(-5.)))
+            .when(!grab.on_right, |d| d.right(px(-5.)))
             .w(px(10.))
             .flex()
             .justify_center()
@@ -99,7 +102,8 @@ impl Spike {
             return false;
         };
         let hi = d.grab.max.min(d.body_w - DETAIL_MIN);
-        let w = (d.start_w + f32::from(x - d.start_x))
+        let moved = f32::from(x - d.start_x);
+        let w = (d.start_w + if d.grab.on_right { -moved } else { moved })
             .min(hi)
             .max(d.grab.min);
         let slot = self.pane_width(d.grab.key);

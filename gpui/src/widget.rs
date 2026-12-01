@@ -461,7 +461,7 @@ impl Render for Widget {
             .bg(k.surface)
             .border_1()
             .border_color(k.border_strong)
-            .rounded(px(12.))
+            .rounded(px(16.))
             .shadow(k.shadow())
             .overflow_hidden()
             .child(head);

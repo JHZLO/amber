@@ -407,7 +407,7 @@ impl Spike {
             .pb(px(12.))
             .border_1()
             .border_color(k.glass_edge)
-            .rounded(px(12.))
+            .rounded(px(16.))
             .bg(glass_fill(k, false))
             .shadow(k.glass_shadow(false))
             .child(head);

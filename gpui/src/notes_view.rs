@@ -23,6 +23,7 @@ pub const LIST_PANE: PaneGrab = PaneGrab {
     key: "amber.notes.list-width",
     min: 240.,
     max: 640.,
+    on_right: false,
 };
 pub const LIST_DEFAULT: f32 = 340.;
 /// 본문 그림의 최대 폭 — .md-svg 처럼 본문 폭(720 - 안쪽 여백)을 넘지 않는다
@@ -467,7 +468,7 @@ impl Spike {
         let card = |d: Div| {
             d.border_1()
                 .border_color(k.glass_edge)
-                .rounded(px(12.))
+                .rounded(px(16.))
                 .bg(linear_gradient(
                     150.,
                     linear_color_stop(k.glass_fill.0, 0.),
@@ -972,7 +973,7 @@ impl Spike {
             .my(px(4.))
             .border_1()
             .border_color(k.glass_edge)
-            .rounded(px(12.))
+            .rounded(px(16.))
             .when(!nested, |d| {
                 d.bg(linear_gradient(
                     150.,
@@ -993,7 +994,7 @@ impl Spike {
                     .pb(px(9.))
                     .pl(px(12.))
                     .pr(px(14.))
-                    .rounded(px(12.))
+                    .rounded(px(16.))
                     .cursor_pointer()
                     .text_size(px(14.))
                     .line_height(relative(1.7))

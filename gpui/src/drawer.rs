@@ -274,7 +274,7 @@ impl Spike {
                     .overflow_hidden()
                     .border_1()
                     .border_color(k.glass_edge)
-                    .rounded(px(12.))
+                    .rounded(px(16.))
                     .bg(linear_gradient(
                         150.,
                         linear_color_stop(k.glass_fill.0, 0.),

@@ -101,7 +101,7 @@ pub fn divider(k: &Tokens) -> Div {
 pub fn panel(k: &Tokens) -> Div {
     div()
         .p(px(16.))
-        .rounded(px(12.))
+        .rounded(px(16.))
         .border_1()
         .border_color(k.glass_edge_accent)
         .bg(crate::settings_view::glass(k.glass_fill))

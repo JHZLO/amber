@@ -27,6 +27,7 @@ pub const LIST_PANE: crate::pane::PaneGrab = crate::pane::PaneGrab {
     key: "amber.concepts.list-width",
     min: 240.,
     max: 640.,
+    on_right: false,
 };
 pub const LIST_DEFAULT: f32 = 340.;
 
@@ -365,14 +366,16 @@ impl Spike {
         let card = |d: Div| {
             d.border_1()
                 .border_color(k.glass_edge)
-                .rounded(px(12.))
+                .rounded(px(16.))
                 .bg(glass(k.glass_fill))
                 .shadow(k.glass_shadow(false))
         };
+        // 상자 안의 둥근 행 — GPUI 는 둥근 모서리로 잘라 내지 않아서 행을 상자 끝에 붙이지 않는다
         let mut list = div()
             .id("concept-list")
             .tag("concept-list")
             .size_full()
+            .p(px(6.))
             .overflow_y_scroll()
             .track_scroll(&c.list_scroll)
             .flex()
@@ -477,9 +480,8 @@ impl Spike {
             .flex_col()
             .gap(px(5.))
             .py(px(13.))
-            .px(px(18.))
-            .border_b_1()
-            .border_color(k.glass_edge)
+            .px(px(14.))
+            .rounded(px(12.))
             .cursor_pointer()
             .when(selected, |d| {
                 d.bg(glass(k.glass_fill_accent)).shadow(vec![BoxShadow {

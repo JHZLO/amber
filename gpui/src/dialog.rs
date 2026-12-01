@@ -166,11 +166,11 @@ fn shell_with(
         .max_h(relative(if bare { 0.88 } else { 0.86 }))
         .flex()
         .flex_col()
-        .rounded(px(12.))
+        .rounded(px(16.))
         .border_1()
         .border_color(k.glass_edge)
         .bg(k.surface)
-        .child(div().absolute().inset_0().rounded(px(12.)).bg(glass_bg))
+        .child(div().absolute().inset_0().rounded(px(16.)).bg(glass_bg))
         .shadow(vec![
             k.glass_shadow(false)[0].clone(),
             BoxShadow {
@@ -327,11 +327,11 @@ pub fn confirm_delete(
                 .max_w(px(440.))
                 .flex()
                 .flex_col()
-                .rounded(px(12.))
+                .rounded(px(16.))
                 .border_1()
                 .border_color(k.glass_edge)
                 .bg(k.surface)
-                .child(div().absolute().inset_0().rounded(px(12.)).bg(panel))
+                .child(div().absolute().inset_0().rounded(px(16.)).bg(panel))
                 .shadow(vec![
                     k.glass_shadow(false)[0].clone(),
                     BoxShadow {

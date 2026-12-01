@@ -1,5 +1,5 @@
 // 분절 선택(Segmented control) — designbookmark Segmented control(.claude/DESIGN.md §9.9). 고른 칸 표시는 칸마다 따로
-// 칠하지 않고 떠 있는 유리 알약 하나가 스프링(300/20)으로 미끄러진다. 빠를수록 넓고 조금 납작해진다
+// 칠하지 않고 떠 있는 솟은 알약 하나가 스프링(300/20)으로 미끄러진다. 빠를수록 넓고 조금 납작해진다
 // (sp = |v|/1400, 최대 .22: 가로 1+sp, 세로 1-sp/2). 알약은 칠하기 단계에서 같은 프레임에 잰 칸 자리를 따라 그린다.
 //
 //   segmented::bar("seg-cal", active, Size::Small, k, reduce).children(units.map(|(i, u)| {
@@ -29,9 +29,9 @@ impl Size {
             Size::Regular => 3.,
         }
     }
-    /// 칸(알약) 모서리 — 틀 7 안에 6(DESIGN §2 의 남겨 둔 예외: 바깥이 안보다 1px 크다)
+    /// 칸 모서리 — 틀도 칸도 알약(Bookmark 분절 선택). Skin 이 짧은 변의 반으로 줄인다
     fn radius(self) -> f32 {
-        6.
+        999.
     }
 }
 
@@ -93,14 +93,12 @@ pub fn track(key: &'static str, active: usize, size: Size, k: &Tokens, reduce: b
     )
 }
 
-/// 틀(옅은 바탕 + 테) 안의 묶음
+/// 틀(옅은 칩 바탕, 테 없는 알약) 안의 묶음 — 바탕이 반투명이라 상자 위에서도 한 단 진하다
 pub fn bar(key: &'static str, active: usize, size: Size, k: &Tokens, reduce: bool) -> Div {
     track(key, active, size, k, reduce)
         .p(px(size.pad()))
-        .bg(k.surface_2)
-        .border_1()
-        .border_color(k.border)
-        .rounded(px(7.))
+        .bg(k.glass_fill_accent.0)
+        .rounded_full()
 }
 
 /// 칸 하나 — 고른 표시는 알약이 하니 바탕이 없고 글자색만 바뀐다. id, 글자, 동작은 부르는 쪽이 붙인다
@@ -115,7 +113,7 @@ pub fn item(key: &'static str, i: usize, active: bool, size: Size, k: &Tokens) -
             Size::Small => d.px(px(8.)).py(px(2.)).text_size(px(11.)),
             Size::Regular => d.px(px(12.)).py(px(5.)).text_size(px(13.)),
         })
-        .rounded(px(size.radius()))
+        .rounded_full()
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
         .cursor_pointer()

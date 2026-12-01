@@ -201,6 +201,18 @@ impl Spike {
         }
     }
 
+    /// 고른 날 시간표에 잡은 시간(분) — 이 날 요약이 쓴다(주, 달 보기여도 그날 몫만)
+    pub(crate) fn day_planned(&self) -> i64 {
+        self.tt_blocks
+            .iter()
+            .filter(|b| b.field("date").and_then(|v| v.as_str()) == Some(self.date.as_str()))
+            .map(|b| {
+                b.field("end_min").and_then(|v| v.as_i64()).unwrap_or(0)
+                    - b.field("start_min").and_then(|v| v.as_i64()).unwrap_or(0)
+            })
+            .sum()
+    }
+
     fn block_done(&self, b: &Row) -> bool {
         b.field("todo_id")
             .and_then(|v| v.as_i64())
@@ -217,17 +229,8 @@ impl Spike {
                     - b.field("start_min").and_then(|v| v.as_i64()).unwrap_or(0)
             })
             .sum();
-        let planned_label = (planned > 0).then(|| {
-            let (h, m) = (planned / 60, planned % 60);
-            let parts: Vec<String> = [
-                (h > 0).then(|| t_with("todos.tt.hours", &[("h", &h.to_string())])),
-                (m > 0).then(|| t_with("todos.tt.minutes", &[("m", &m.to_string())])),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            t_with("todos.tt.planned", &[("time", &parts.join(" "))])
-        });
+        let planned_label =
+            duration(planned).map(|time| t_with("todos.tt.planned", &[("time", &time)]));
         let views = [View::Day, View::Week, View::Month];
         let on = views.iter().position(|v| *v == self.tt_view).unwrap_or(0);
         let small = crate::segmented::Size::Small;
@@ -273,11 +276,10 @@ impl Spike {
             .min_h_0()
             .flex()
             .flex_col()
-            .mt(px(8.))
             .overflow_hidden()
             .border_1()
             .border_color(k.glass_edge)
-            .rounded(px(12.))
+            .rounded(px(16.))
             .bg(linear_gradient(
                 150.,
                 linear_color_stop(k.glass_fill.0, 0.),
@@ -828,4 +830,19 @@ impl Spike {
         self.tt_scroll
             .set_offset(point(px(0.), px(-min_to_y(target as f64))));
     }
+}
+
+/// 분 → "3시간 30분" / "3h 30m". 0 이면 없다
+pub(crate) fn duration(minutes: i64) -> Option<String> {
+    (minutes > 0).then(|| {
+        let (h, m) = (minutes / 60, minutes % 60);
+        [
+            (h > 0).then(|| t_with("todos.tt.hours", &[("h", &h.to_string())])),
+            (m > 0).then(|| t_with("todos.tt.minutes", &[("m", &m.to_string())])),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
+    })
 }

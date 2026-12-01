@@ -604,22 +604,23 @@ fn dragging_the_pane_edge_resizes_the_calendar_and_remembers_it(cx: &mut TestApp
     let db = seeded("pane", &[]);
     let mut ui = open(cx, &db);
     let edge = bounds(&mut ui, "resizer-amber.todo.cal-width").center();
+    // 기둥은 오른쪽에 있다 — 손잡이를 왼쪽으로 끌면 넓어진다
     drag(
         &mut ui,
         "resizer-amber.todo.cal-width",
-        point(edge.x + px(100.), edge.y),
+        point(edge.x - px(100.), edge.y),
     );
     let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    // 기본 460 + 100. 잡은 지점을 존중하므로 손잡이 어디를 잡았든 움직인 만큼만
+    // 기본 360 + 100. 잡은 지점을 존중하므로 손잡이 어디를 잡았든 움직인 만큼만
     assert_eq!(
         amber_gpui::prefs::get(&d, "amber.todo.cal-width").as_deref(),
-        Some("560")
+        Some("460")
     );
     let edge = bounds(&mut ui, "resizer-amber.todo.cal-width").center();
     drag(
         &mut ui,
         "resizer-amber.todo.cal-width",
-        point(edge.x - px(900.), edge.y),
+        point(edge.x + px(900.), edge.y),
     );
     assert_eq!(
         amber_gpui::prefs::get(&d, "amber.todo.cal-width").as_deref(),

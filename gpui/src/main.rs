@@ -294,10 +294,10 @@ impl Spike {
             week_counts: HashMap::new(),
             vacations: HashMap::new(),
         };
-        // 지금 앱의 CAL_W_MIN/MAX/DEFAULT
+        // 기둥 폭(최소/최대는 예전 달력 판 그대로, 기본은 할 일 카드가 주인공이 되게 좁게)
         let cal_w = amber_gpui::prefs::get(&db, "amber.todo.cal-width")
             .and_then(|w| w.parse::<f32>().ok())
-            .map_or(460., |w| w.clamp(260., 780.));
+            .map_or(360., |w| w.clamp(260., 780.));
         let parked_open =
             amber_gpui::prefs::get(&db, "amber.todo.parked-open").as_deref() == Some("1");
         let tt_view = tt_card::View::from_id(
@@ -713,47 +713,48 @@ impl Render for Spike {
                 self.tree_drop(w);
             }
         }
-        // 판 폭은 희망 폭 — 창이 좁으면 오른쪽 몫(340px)을 남기고 줄인다. 몸통은 레일을 뺀 전부다
+        // 판 폭은 희망 폭 — 창이 좁으면 나머지 몫(340px)을 남기고 줄인다. 몸통은 레일과 본문 판 바깥 여백을 뺀 전부다
         // (지금 앱의 .todo-body 처럼 서랍 칸도 몸통 안이다)
         let parked = self.parked_open && self.cal.unit == calendar::Unit::Day;
-        let body_w = f32::from(window.viewport_size().width) - 68.;
+        let body_w = f32::from(window.viewport_size().width) - 68. - 10. - 20.;
         self.view_h = f32::from(window.viewport_size().height);
         self.view_w = f32::from(window.viewport_size().width);
         let cal_w = pane::effective(self.cal_w, CAL_PANE.min, body_w);
         let body = match self.section {
-            // .todo-body: 달력 판(폭 cal_w, 안쪽 여백 0 4 8 8, 카드 위 8) | 하루 판
+            // Focus: 할 일 카드가 주인공(왼쪽, 남는 폭 전부) | 기둥(폭 cal_w: 달력, 이 날 요약, 시간표). 사이 12
             Section::Todo => div()
                 .size_full()
                 .flex()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .pt(px(8.))
+                        .pr(px(6.))
+                        .pb(px(8.))
+                        .pl(px(8.))
+                        .flex()
+                        .flex_col()
+                        .child(self.todo_stack(&k, cx)),
+                )
                 .child(
                     div()
                         .relative()
                         .w(px(cal_w))
                         .flex_shrink_0()
                         .h_full()
-                        .pl(px(8.))
-                        .pr(px(4.))
-                        .pb(px(8.))
-                        .pt(px(8.))
-                        .flex()
-                        .flex_col()
-                        .child(self.calendar(&k, cal_w - 8. - 4. - 2. - 24., cx))
-                        .child(self.tt_card(&k, cal_w - 8. - 4. - 2., cx))
-                        .child(self.pane_resizer(CAL_PANE, cal_w, body_w, &k, cx)),
-                )
-                .child(
-                    // .detail: 바깥 여백 8 8 8 4(판의 반 칸)
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
                         .pt(px(8.))
                         .pr(px(8.))
                         .pb(px(8.))
-                        .pl(px(4.))
+                        .pl(px(6.))
                         .flex()
                         .flex_col()
-                        .child(self.todo_stack(&k, cx)),
+                        .gap(px(12.))
+                        .child(self.calendar(&k, cal_w - 6. - 8. - 2. - 24., cx))
+                        .children(self.day_about(&k))
+                        .child(self.tt_card(&k, cal_w - 6. - 8. - 2., cx))
+                        .child(self.pane_resizer(CAL_PANE, cal_w, body_w, &k, cx)),
                 )
                 .children(self.drawer_slot(parked, &k, cx))
                 .into_any_element(),
@@ -899,7 +900,7 @@ impl Render for Spike {
             .relative()
             .size_full()
             .flex()
-            .bg(k.surface)
+            .bg(k.bg)
             .text_color(fg)
             .track_focus(&self.focus)
             // 포커스가 이 화면 밖으로 빠져 있으면(입력칸이 닫혀 사라진 뒤 등) 누를 때 되찾는다
@@ -1223,21 +1224,25 @@ impl Render for Spike {
             }))
             .child(self.rail(&k, cx))
             .child(
+                // 본문 판 — 바닥 위의 둥근 판 하나(레일은 판 밖 바닥에 앉는다)
                 div()
                     .flex_1()
                     .min_w_0()
-                    .h_full()
+                    .my(px(10.))
+                    .mr(px(10.))
+                    .rounded(px(20.))
+                    .overflow_hidden()
                     .flex()
                     .flex_col()
-                    .bg(k.surface)
+                    .bg(k.panel)
                     .child(
-                        // .topbar: 위 10px, 옆 8+6px, 아래 2px. 제목 .brand 15px 700
+                        // .topbar: 위 14px, 옆 18px, 아래 2px. 제목 .brand 15px 700
                         div()
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .pt(px(10.))
-                            .px(px(14.))
+                            .pt(px(14.))
+                            .px(px(18.))
                             .pb(px(2.))
                             .child(
                                 self.goo
@@ -1256,7 +1261,8 @@ impl Render for Spike {
                             .when(self.section != Section::Til, |d| d.child(div().flex_1()))
                             .children(self.topbar_right(&k, cx)),
                     )
-                    .child(div().flex_1().min_h_0().child(body)),
+                    // 판 안쪽 여백 10 — 탭마다의 8 과 합쳐 머리 줄(18)과 끝을 맞춘다
+                    .child(div().flex_1().min_h_0().px(px(10.)).pb(px(10.)).child(body)),
             )
             .children(self.drop_line(&k))
             .children(self.tree_drag_ghost(&k))
@@ -1518,7 +1524,7 @@ impl Spike {
             .gap(px(4.))
             .pt(px(14.))
             .pb(px(12.))
-            .bg(k.surface)
+            .bg(k.bg)
             .relative()
             .child(pill)
             .when_some(self.mark.as_ref(), |d, (_, m)| {
@@ -1557,11 +1563,12 @@ pub(crate) fn hex(c: Hsla) -> String {
     format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b))
 }
 
-/// 할 일 탭 달력 판(지금 앱의 CAL_W_MIN/MAX, 키 amber.todo.cal-width)
+/// 할 일 탭 오른쪽 기둥(달력, 이 날 요약, 시간표) — 키는 예전 달력 판 그대로(amber.todo.cal-width)
 const CAL_PANE: pane::PaneGrab = pane::PaneGrab {
     key: "amber.todo.cal-width",
     min: 260.,
     max: 780.,
+    on_right: true,
 };
 
 /// 왼쪽 위에 뜨는 탭 이름

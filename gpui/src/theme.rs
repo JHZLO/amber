@@ -1,5 +1,5 @@
-// 색 토큰 — 지금 앱 styles.css 의 :root(라이트), :root[data-theme="dark"](다크) 값 그대로(DESIGN.md §2).
-// 화면은 토큰 이름으로만 색을 쓴다. gpui-component(입력칸, 체크박스, 마크다운)도 같은 토큰을 보게 맞춘다.
+// 색 토큰 — Bookmark 면(DESIGN.md §2): 바닥(bg) 위에 둥근 본문 판(panel), 판 위에 테두리 없는 상자.
+// 색은 Apple 시스템 색. 화면은 토큰 이름으로만 색을 쓴다. gpui-component(입력칸, 체크박스, 마크다운)도 같은 토큰을 보게 맞춘다.
 // 테마는 지금 앱의 기본값(system)처럼 macOS 화면 모드를 따른다.
 
 use gpui_kit::component::theme::{Theme, ThemeMode};
@@ -8,6 +8,11 @@ use gpui_kit::{App, BoxShadow, Global, Hsla, Rgba, WindowAppearance, point, px, 
 #[derive(Clone, Copy)]
 pub struct Tokens {
     pub dark: bool,
+    /// 창 바닥 — 레일이 앉는 곳
+    pub bg: Hsla,
+    /// 본문 판(둥근 20) — 탭 내용이 놓이는 바닥
+    pub panel: Hsla,
+    /// 떠 있거나 솟은 면: 입력칸, 메뉴, 대화창
     pub surface: Hsla,
     pub surface_2: Hsla,
     pub surface_3: Hsla,
@@ -34,11 +39,12 @@ pub struct Tokens {
     pub cal_sun: Hsla,
     pub cal_sat: Hsla,
     pub vacation: Hsla,
-    /// --glass-raise(면 78%): 눌린 탭처럼 판에서 한 단 솟은 유리의 바탕
+    /// 분절 선택의 고른 칸처럼 한 단 솟은 면(불투명)
     pub glass_raise: Hsla,
     /// --shadow-sm
     pub shadow_sm: Hsla,
-    /// 유리(§2 유리): 손이 닿은 면 / 강조(활성). CSS 는 사선 그라디언트 세 칸인데 여기선 양 끝 두 칸으로 근사한다
+    /// 상자(§2): 테두리도 그림자도 없는 반투명 채움 — 겹칠수록 진해져 상자 안의 단추도 보인다.
+    /// 이름은 유리 시절 그대로 둔다(쓰는 곳 수백 군데). 양 끝 두 칸은 같은 값이다
     pub glass_fill: (Hsla, Hsla),
     pub glass_edge: Hsla,
     /// 손이 닿은 유리(--glass-fill-hover, --glass-edge-hover)
@@ -47,13 +53,11 @@ pub struct Tokens {
     pub glass_fill_accent: (Hsla, Hsla),
     pub glass_fill_accent_hover: (Hsla, Hsla),
     pub glass_edge_accent: Hsla,
-    /// --glass-sheen(위쪽 한 줄기 빛, 늘 흰색) / 손이 닿았을 때
+    /// 유리의 빛줄기와 두께 — 상자에는 없다(투명). glass_shadow 의 자리만 남긴다
     pub sheen: Hsla,
     pub sheen_hover: Hsla,
-    /// --glass-seat: 안쪽 아래 한 줄(유리 두께) + 바깥 그림자 0 1px 2px
     pub seat_in: Hsla,
     pub seat: Hsla,
-    /// --glass-seat-hover 의 바깥 그림자(0 2px 6px) — 손이 닿으면 한 단 들린다
     pub seat_hover: Hsla,
 }
 
@@ -73,86 +77,97 @@ fn a(r: u8, g: u8, b: u8, alpha: f32) -> Hsla {
     .into()
 }
 
+const NONE: Hsla = Hsla {
+    h: 0.,
+    s: 0.,
+    l: 0.,
+    a: 0.,
+};
+
 const LIGHT: fn() -> Tokens = || Tokens {
     dark: false,
+    bg: c(0xffffff),
+    panel: c(0xf5f5f5),
     surface: c(0xffffff),
-    surface_2: c(0xf4f4f5),
-    surface_3: c(0xe9e9ec),
-    text: c(0x18181b),
-    text_2: c(0x52525b),
-    text_3: c(0x71717a),
-    border: c(0xececee),
-    border_strong: c(0xdcdce0),
-    primary_bg: c(0x18181b),
+    surface_2: c(0xe8e8ea),
+    surface_3: c(0xdcdcdf),
+    text: c(0x1d1d1f),
+    text_2: c(0x6e6e73),
+    text_3: c(0x8e8e93),
+    border: c(0xe5e5ea),
+    border_strong: c(0xd1d1d6),
+    primary_bg: c(0x1d1d1f),
     primary_fg: c(0xffffff),
-    primary_bg_hover: c(0x333333),
-    danger: c(0xdc2626),
-    danger_soft: c(0xfef2f2),
-    success: c(0x1a7f37),
-    warning: c(0xa16207),
-    success_soft: c(0xf0fdf4),
-    success_text: c(0x166534),
-    danger_text: c(0xb91c1c),
-    diff_add: (c(0xe6f7ec), c(0xd3f0dd), c(0x1a7f37)),
-    diff_del: (c(0xfdecec), c(0xfadcdc), c(0xcf222e)),
-    cal_sun: c(0xb91c1c),
-    cal_sat: c(0x1d4ed8),
-    vacation: c(0xa16207),
-    glass_raise: a(255, 255, 255, 0.78),
-    shadow_sm: a(24, 24, 27, 0.06),
-    glass_fill: (a(24, 24, 27, 0.05), a(24, 24, 27, 0.04)),
-    glass_edge: a(24, 24, 27, 0.12),
-    glass_fill_hover: (a(24, 24, 27, 0.1), a(24, 24, 27, 0.075)),
-    glass_edge_hover: a(24, 24, 27, 0.2),
-    glass_fill_accent: (a(24, 24, 27, 0.16), a(24, 24, 27, 0.125)),
-    glass_fill_accent_hover: (a(24, 24, 27, 0.24), a(24, 24, 27, 0.185)),
-    glass_edge_accent: a(24, 24, 27, 0.34),
-    sheen: a(255, 255, 255, 0.6),
-    sheen_hover: a(255, 255, 255, 0.8),
-    seat_in: a(24, 24, 27, 0.08),
-    seat: a(24, 24, 27, 0.1),
-    seat_hover: a(24, 24, 27, 0.14),
+    primary_bg_hover: c(0x3a3a3c),
+    danger: c(0xff3b30),
+    danger_soft: c(0xfff0ef),
+    success: c(0x34c759),
+    warning: c(0xff9500),
+    success_soft: c(0xe8f8ed),
+    success_text: c(0x248a3d),
+    danger_text: c(0xd70015),
+    diff_add: (c(0xe6f7ec), c(0xd3f0dd), c(0x248a3d)),
+    diff_del: (c(0xfdecec), c(0xfadcdc), c(0xd70015)),
+    cal_sun: c(0xff3b30),
+    cal_sat: c(0x007aff),
+    vacation: c(0xc93400),
+    glass_raise: c(0xffffff),
+    shadow_sm: a(0, 0, 0, 0.12),
+    glass_fill: (a(0, 0, 0, 0.04), a(0, 0, 0, 0.04)),
+    glass_edge: NONE,
+    glass_fill_hover: (a(0, 0, 0, 0.07), a(0, 0, 0, 0.07)),
+    glass_edge_hover: NONE,
+    glass_fill_accent: (a(0, 0, 0, 0.1), a(0, 0, 0, 0.1)),
+    glass_fill_accent_hover: (a(0, 0, 0, 0.14), a(0, 0, 0, 0.14)),
+    glass_edge_accent: NONE,
+    sheen: NONE,
+    sheen_hover: NONE,
+    seat_in: NONE,
+    seat: NONE,
+    seat_hover: NONE,
 };
 
 const DARK: fn() -> Tokens = || Tokens {
     dark: true,
-    surface: c(0x161618),
-    surface_2: c(0x1f1f23),
-    surface_3: c(0x2a2a2f),
-    text: c(0xf4f4f5),
-    text_2: c(0xa1a1aa),
-    text_3: c(0x8b8b95),
-    border: c(0x26262a),
-    border_strong: c(0x3a3a40),
-    primary_bg: c(0xf4f4f5),
-    primary_fg: c(0x18181b),
-    primary_bg_hover: c(0xe4e4e7),
-    danger: c(0xf87171),
-    danger_soft: c(0x2b1a1c),
-    success: c(0x4ade80),
-    warning: c(0xfcd34d),
-    success_soft: c(0x13291d),
-    success_text: c(0x86efac),
-    danger_text: c(0xfca5a5),
-    diff_add: (c(0x13291d), c(0x17331f), c(0x4ade80)),
-    diff_del: (c(0x2c1618), c(0x3a1a1d), c(0xf87171)),
-    cal_sun: c(0xfca5a5),
-    cal_sat: c(0x93b4ff),
-    vacation: c(0xfcd34d),
-    glass_raise: a(22, 22, 24, 0.78),
-    shadow_sm: a(0, 0, 0, 0.4),
-    glass_fill: (a(255, 255, 255, 0.05), a(255, 255, 255, 0.04)),
-    glass_edge: a(255, 255, 255, 0.09),
-    glass_fill_hover: (a(255, 255, 255, 0.1), a(255, 255, 255, 0.075)),
-    glass_edge_hover: a(255, 255, 255, 0.18),
-    glass_fill_accent: (a(255, 255, 255, 0.18), a(255, 255, 255, 0.14)),
-    glass_fill_accent_hover: (a(255, 255, 255, 0.26), a(255, 255, 255, 0.2)),
-    glass_edge_accent: a(255, 255, 255, 0.3),
-    sheen: a(255, 255, 255, 0.1),
-    sheen_hover: a(255, 255, 255, 0.24),
-    seat_in: a(0, 0, 0, 0.35),
-    seat: a(0, 0, 0, 0.5),
-    seat_hover: a(0, 0, 0, 0.55),
+    bg: c(0x000000),
+    panel: c(0x0d0d0d),
+    surface: c(0x1c1c1e),
+    surface_2: c(0x2c2c2e),
+    surface_3: c(0x3a3a3c),
+    text: c(0xf5f5f7),
+    text_2: c(0xaeaeb2),
+    text_3: c(0x8e8e93),
+    border: c(0x262628),
+    border_strong: c(0x38383a),
+    primary_bg: c(0xf5f5f7),
+    primary_fg: c(0x000000),
+    primary_bg_hover: c(0xe5e5ea),
+    danger: c(0xff453a),
+    danger_soft: c(0x2c1514),
+    success: c(0x30d158),
+    warning: c(0xff9f0a),
+    success_soft: c(0x112a19),
+    success_text: c(0x5de38a),
+    danger_text: c(0xff6961),
+    diff_add: (c(0x13291d), c(0x17331f), c(0x30d158)),
+    diff_del: (c(0x2c1618), c(0x3a1a1d), c(0xff453a)),
+    cal_sun: c(0xff6961),
+    cal_sat: c(0x409cff),
+    vacation: c(0xffb340),
+    glass_raise: c(0x3a3a3c),
+    shadow_sm: a(0, 0, 0, 0.5),
+    glass_fill: (a(255, 255, 255, 0.05), a(255, 255, 255, 0.05)),
+    glass_edge: NONE,
+    glass_fill_hover: (a(255, 255, 255, 0.09), a(255, 255, 255, 0.09)),
+    glass_edge_hover: NONE,
+    glass_fill_accent: (a(255, 255, 255, 0.12), a(255, 255, 255, 0.12)),
+    glass_fill_accent_hover: (a(255, 255, 255, 0.18), a(255, 255, 255, 0.18)),
+    glass_edge_accent: NONE,
+    sheen: NONE,
+    sheen_hover: NONE,
+    seat_in: NONE,
+    seat: NONE,
+    seat_hover: NONE,
 };
 
 impl Tokens {
@@ -240,34 +255,6 @@ impl Tokens {
     }
 }
 
-/// c 를 바탕 위에 칠한 불투명 색 — CSS 의 sRGB 섞기와 같다
-fn over(c: Hsla, base: Hsla) -> Hsla {
-    let (c, b) = (Rgba::from(c), Rgba::from(base));
-    let mix = |x: f32, y: f32| x * c.a + y * (1. - c.a);
-    Hsla::from(Rgba {
-        r: mix(c.r, b.r),
-        g: mix(c.g, b.g),
-        b: mix(c.b, b.b),
-        a: 1.,
-    })
-}
-
-/// 유리 채움을 면(surface) 위에 미리 섞어 불투명하게 둔다. GPUI 의 바깥 그림자는 CSS 와 달리 요소 안쪽을 잘라 내지
-/// 않아서(셰이더가 그림자 사각형을 통째로 깐다) 반투명 유리 밑으로 그림자가 비쳤다 — 라이트에선 5% 유리 카드가 그림자
-/// 10% 를 머금어 회색 판이 되고(255 → 222), 다크에선 그림자 50% 검정이 비쳐 카드가 바탕보다 어두워졌다. 우리 유리는
-/// 뒤에 늘 면이 있어(흐림도 없다) 미리 섞은 색이 웹에서 보이는 색과 같다. ERD 무대 위에 뜨는 판은 이미 면 96% 바탕 위에
-/// 결을 까는 구조라 영향이 없다
-fn solid(mut t: Tokens) -> Tokens {
-    let base = t.surface;
-    let pair = |(a, b): (Hsla, Hsla)| (over(a, base), over(b, base));
-    t.glass_fill = pair(t.glass_fill);
-    t.glass_fill_hover = pair(t.glass_fill_hover);
-    t.glass_fill_accent = pair(t.glass_fill_accent);
-    t.glass_fill_accent_hover = pair(t.glass_fill_accent_hover);
-    t.glass_raise = over(t.glass_raise, base);
-    t
-}
-
 /// 토큰을 바꾸고 gpui-component 테마에도 옮긴다. pref 는 지금 앱의 til.theme — "light", "dark", 없으면 macOS 화면 모드
 pub fn apply(pref: Option<&str>, appearance: WindowAppearance, cx: &mut App) {
     let dark = match pref {
@@ -278,7 +265,7 @@ pub fn apply(pref: Option<&str>, appearance: WindowAppearance, cx: &mut App) {
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ),
     };
-    let t = solid(if dark { DARK() } else { LIGHT() });
+    let t = if dark { DARK() } else { LIGHT() };
     cx.set_global(t);
     Theme::change(
         if dark {

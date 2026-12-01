@@ -98,6 +98,7 @@ impl Which {
             },
             min: 240.,
             max: 640.,
+            on_right: false,
         }
     }
 
@@ -246,7 +247,7 @@ impl Spike {
                     .overflow_hidden()
                     .border_1()
                     .border_color(k.glass_edge)
-                    .rounded(px(12.))
+                    .rounded(px(16.))
                     .bg(crate::note_ai_view::glass(k.glass_fill))
                     .shadow(k.glass_shadow(false))
                     .on_mouse_down(

@@ -248,8 +248,10 @@ pub struct Skin {
 }
 
 impl Skin {
+    /// radius 가 짧은 변의 반보다 크면 반으로 — 알약(999)을 그대로 줄 수 있다
     pub fn paint(&self, rect: Bounds<Pixels>, window: &mut Window) {
-        let r = Corners::all(px(self.radius));
+        let half = f32::from(rect.size.width.min(rect.size.height)) / 2.;
+        let r = Corners::all(px(self.radius.min(half)));
         window.paint_drop_shadows(rect, r, &self.shadows);
         window.paint_quad(quad(
             rect,

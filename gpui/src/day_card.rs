@@ -118,7 +118,7 @@ fn glass(k: &Tokens) -> Background {
     )
 }
 
-/// .btn.btn-sm — 유리 버튼. ghost 면 평소엔 테두리, 바탕이 없다(카드 머리 띠의 버튼)
+/// .btn.btn-sm — 알약 단추(칩 바탕, 테 없음). ghost 면 평소엔 바탕이 없다(카드 머리 띠의 단추)
 pub fn button(
     id: impl Into<SharedString>,
     k: &Tokens,
@@ -131,11 +131,11 @@ pub fn button(
         .id(id.clone())
         .tag(id)
         .h(px(28.))
-        .px(px(10.))
+        .px(px(12.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .rounded(px(6.))
+        .rounded_full()
         .border_1()
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -163,30 +163,23 @@ pub fn button(
         })
 }
 
-/// .btn-primary — 주 동작(저장 등). 채움 대신 유리를 두껍게 한다(강조 유리 + 강조 테), 글자는 굵게
+/// .btn-primary — 주 동작(저장 등). 진한 칩 바탕 알약, 글자는 굵게. 반전 채움은 쓰지 않는다 — 부르는 쪽이
+/// 아이콘을 글자색으로 칠해 두어 반전하면 아이콘이 바탕에 묻힌다
 pub fn primary_button(id: impl Into<SharedString>, k: &Tokens, disabled: bool) -> Stateful<Div> {
     let id: SharedString = id.into();
-    let fill = |pair: (Hsla, Hsla)| {
-        linear_gradient(
-            150.,
-            linear_color_stop(pair.0, 0.),
-            linear_color_stop(pair.1, 1.),
-        )
-    };
-    let hover = fill(k.glass_fill_accent_hover);
+    let hover = k.glass_fill_accent_hover.0;
     div()
         .id(id.clone())
         .tag(id)
         .h(px(28.))
-        .px(px(10.))
+        .px(px(12.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .rounded(px(6.))
+        .rounded_full()
         .border_1()
-        .border_color(k.glass_edge_accent)
-        .bg(fill(k.glass_fill_accent))
-        .shadow(k.glass_shadow_hover())
+        .border_color(transparent_black())
+        .bg(k.glass_fill_accent.0)
         .text_size(px(12.))
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap()
@@ -205,11 +198,11 @@ pub fn danger_button(id: impl Into<SharedString>, k: &Tokens) -> Stateful<Div> {
         .id(id.clone())
         .tag(id)
         .h(px(28.))
-        .px(px(10.))
+        .px(px(12.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .rounded(px(6.))
+        .rounded_full()
         .border_1()
         .border_color(k.glass_edge)
         .text_size(px(12.))
@@ -290,9 +283,10 @@ impl Spike {
             .pb(px(4.))
             .pl(px(18.))
             .child(
+                // Focus 주인공 판의 제목(.stage h2 26px 700)
                 div()
-                    .mr(px(6.))
-                    .text_size(px(15.))
+                    .mr(px(8.))
+                    .text_size(px(26.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(k.text)
                     .child(if week {
@@ -376,20 +370,22 @@ impl Spike {
             });
 
         let quick_focus = self.todo_focus == TodoFocus::Quick;
+        // 빠른 추가 — 상자 안의 솟은 면(.add: 높이 36, 둥근 10). 적는 중이면 테가 선다
         let quick = div()
             .flex()
             .items_center()
-            .gap(px(12.))
-            .mx(px(-14.))
-            .pl(px(16.))
-            .pr(px(18.))
-            .py(px(12.))
-            .border_b_1()
+            .gap(px(10.))
+            .mt(px(6.))
+            .h(px(38.))
+            .px(px(12.))
+            .rounded(px(10.))
+            .border_1()
             .border_color(if quick_focus {
-                k.glass_edge_hover
+                k.border_strong
             } else {
-                k.glass_edge
+                transparent_black()
             })
+            .bg(k.surface)
             .child(icon("plus", 15.).text_color(if quick_focus { k.text } else { k.text_3 }))
             .child(
                 div()
@@ -399,18 +395,63 @@ impl Spike {
             );
 
         let progress = tree::day_progress(self.rows());
+        let planned = self.day_planned();
+        // 제목 밑 한 줄(.stage .sub): 진행 막대, 끝낸 수, 계획한 시간. 일 단위에서만(주는 아래 안내 줄)
+        let sub = (!week && (progress.1 > 0 || planned > 0)).then(|| {
+            let ratio = if progress.1 > 0 {
+                progress.0 as f32 / progress.1 as f32
+            } else {
+                0.
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .pl(px(4.))
+                .pb(px(4.))
+                .text_size(px(13.))
+                .text_color(k.text_2)
+                .when(progress.1 > 0, |d| {
+                    d.child(
+                        div()
+                            .tag("todo-progress")
+                            .w(px(160.))
+                            .h(px(6.))
+                            .rounded(px(3.))
+                            .overflow_hidden()
+                            .bg(k.glass_fill_accent.0)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(px(160. * ratio))
+                                    .rounded(px(3.))
+                                    .bg(k.success),
+                            ),
+                    )
+                    .child(t_with(
+                        "todos.meta.done",
+                        &[
+                            ("total", &progress.1.to_string()),
+                            ("done", &progress.0.to_string()),
+                        ],
+                    ))
+                })
+                .children(
+                    crate::tt_card::duration(planned)
+                        .map(|time| div().child(t_with("todos.tt.planned", &[("time", &time)]))),
+                )
+        });
+        // 주인공 판(.stage): 테두리, 그림자 없는 상자, 둥근 20
         let mut card = div()
             .flex()
             .flex_col()
             .pt(px(4.))
             .px(px(14.))
             .pb(px(14.))
-            .border_1()
-            .border_color(k.glass_edge)
-            .rounded(px(12.))
+            .rounded(px(20.))
             .bg(glass(k))
-            .shadow(k.glass_shadow(false))
-            .child(head.flex_shrink_0());
+            .child(head.flex_shrink_0())
+            .children(sub);
         if !week && self.date <= today && !self.overdue.is_empty() {
             card = card.child(self.overdue_strip(k, is_today, cx).flex_shrink_0());
         }
@@ -504,19 +545,74 @@ impl Spike {
                     .text_color(k.text_3)
                     .child(meta)
             } else {
-                div().when(progress.1 > 0, |d| {
-                    d.mt(px(14.))
-                        .text_size(px(12.))
-                        .text_color(k.text_3)
-                        .child(t_with(
-                            "todos.meta.done",
-                            &[
-                                ("total", &progress.1.to_string()),
-                                ("done", &progress.0.to_string()),
-                            ],
-                        ))
-                })
+                // 일 단위의 끝낸 수는 제목 밑 줄이 말한다
+                div()
             })
+    }
+
+    /// 이 날 요약(Focus 기둥의 상자) — 끝낸 일, 계획, 지난 일, 서랍, 다가오는 이틀. 주 단위에선 없다
+    pub(crate) fn day_about(&self, k: &Tokens) -> Option<Div> {
+        if self.cal.unit == Unit::Week {
+            return None;
+        }
+        let today = dates::today_str(chrono::Local::now().timestamp_millis());
+        let (done, total) = tree::day_progress(self.rows());
+        let mut rows = vec![
+            (t("todos.about.done"), format!("{done} / {total}")),
+            (
+                t("todos.about.planned"),
+                crate::tt_card::duration(self.day_planned()).unwrap_or_else(|| "–".into()),
+            ),
+        ];
+        if self.date <= today && !self.overdue.is_empty() {
+            rows.push((t("todos.overdue.title"), self.overdue.len().to_string()));
+        }
+        rows.push((t("todos.drawer.title"), self.parked_n.to_string()));
+        // 다가오는 이틀 — 달력이 읽어 둔 칸 안에 있을 때만(밖이면 모르는 수를 0 으로 말하지 않는다)
+        let grid = dates::month_grid_dates(self.cal.cursor.year, self.cal.cursor.month, 0);
+        for n in 1..=2 {
+            let d = dates::shift_day(&self.date, n);
+            if grid.contains(&d) {
+                let count = self.cal.counts.get(&d).map_or(0, |c| c.1);
+                rows.push((
+                    dates::format_day_short(&d),
+                    t_with("todos.about.count", &[("n", &count.to_string())]),
+                ));
+            }
+        }
+        let last = rows.len() - 1;
+        Some(
+            div()
+                .tag("day-about")
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .px(px(14.))
+                .pt(px(12.))
+                .pb(px(8.))
+                .rounded(px(16.))
+                .bg(glass(k))
+                .child(
+                    div()
+                        .pb(px(4.))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(k.text)
+                        .child(t("todos.about.title")),
+                )
+                .children(rows.into_iter().enumerate().map(|(i, (label, value))| {
+                    // .kv: 26px 줄, 사이마다 선 하나
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .h(px(30.))
+                        .text_size(px(13.))
+                        .when(i < last, |d| d.border_b_1().border_color(k.border))
+                        .child(div().text_color(k.text_2).child(label))
+                        .child(div().text_color(k.text).child(value))
+                })),
+        )
     }
 
     /// 휴가 종류 목록 — 해제는 이미 잡혀 있을 때만(빈 상태에서 '해제'는 고를 게 없다)
