@@ -14,7 +14,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://jhzlo.github.io/amber/">
 <meta name="author" content="JHZLO">
-<meta name="theme-color" content="#0e0e10">
+<meta name="theme-color" content="#ebebef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <!-- 검색엔진이 "무엇이고 누가 만들었나"를 문장이 아니라 구조로 읽게 한다.
      버전은 릴리스 때 scripts/site-sync.mjs 가 다른 표기들과 함께 다시 쓴다. -->
 <script type="application/ld+json">
@@ -40,142 +41,83 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="site.css?v=0.24.28-docs">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="site.css?v=0.24.28">
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
 
 <header class="nav" id="nav">
-  <a class="brand" href="#top" aria-label="Amber">
-    <img src="logo.svg" width="26" height="26" alt="" aria-hidden="true">
-    <span>Amber</span>
-  </a>
-  <nav aria-label="Sections">
-    <a href="#features">Workspaces</a>
-    <a href="#strata">Changelog</a>
-    <a href="#install">Install</a>
-    <a href="https://github.com/JHZLO/amber" target="_blank" rel="noopener">GitHub</a>
-  </nav>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Amber"><img src="logo.svg" width="26" height="26" alt="" aria-hidden="true"><span>Amber</span></a>
+    <nav aria-label="Sections">
+      <a href="#day">The day</a>
+      <a href="#try">Try it</a>
+      <a href="#strata">Changelog</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/JHZLO/amber" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <button class="iconbtn" type="button" id="theme" aria-label="Switch light and dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg></button>
+  </div>
 </header>
 
 <main id="top">
-  <!-- 01 · hero: the drop -->
-  <section class="hero" id="hero">
-    <div class="glow" aria-hidden="true"></div>
-    <div class="hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow mono rise" style="--i:0"><span class="os-badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>macOS app</span>Local-first · MIT · <span data-latest>v0.24.29</span></p>
-        <h1 class="display headline" data-split>The desk for your engineering day.</h1>
-        <p class="lede rise" style="--i:5">A desktop app for macOS. Plan the day in to-dos and time blocks, think it through in markdown notes, read every schema as an ERD synced from your database, and let AI write the day up. Local-first, on the Claude Code and Codex CLIs you already pay for.</p>
-        <div class="cta rise" style="--i:6">
-          <a class="btn btn-primary magnetic" data-tarball href="https://github.com/JHZLO/amber/archive/refs/tags/v0.24.29.tar.gz">Get the source <span class="mono ver" data-latest>v0.24.29</span></a>
-          <a class="btn btn-ghost" href="#install">How to build</a>
-        </div>
-        <p class="fine mono rise" style="--i:7">No server. No accounts. No stored API keys.</p>
-      </div>
-      <div class="hero-gem" id="gem" aria-hidden="true">
-        <div class="gem-fallback">
-          <svg viewBox="0 0 32 32" fill="none"><path d="M 16 6 C 12.6 10.4 9.2 15.7 9.2 21.6 C 9.2 25.3 12.2 28.3 16 28.3 C 19.8 28.3 22.8 25.3 22.8 21.6 C 22.8 15.7 19.4 10.4 16 6 Z" fill="url(#g)"/><circle cx="16" cy="21" r="1.4" fill="#f4f4f5" opacity=".9"/><defs><radialGradient id="g" cx="38%" cy="36%" r="70%"><stop offset="0" stop-color="#E8B45A"/><stop offset=".55" stop-color="#D08A2A"/><stop offset="1" stop-color="#8F5314"/></radialGradient></defs></svg>
-        </div>
-      </div>
+  <!-- hero -->
+  <section class="hero wrap">
+    <p class="meta mono"><span class="os">macOS app</span><span>Local-first</span><span>MIT</span><span data-latest>v0.24.28</span></p>
+    <h1>The desk for your engineering day.</h1>
+    <p class="lede">Plan the day in to-dos and time blocks, think it through in markdown notes, read every schema as an ERD synced from your database, and let AI write the day up. Local-first, on the Claude Code and Codex CLIs you already pay for.</p>
+    <div class="cta">
+      <a class="pill ink mag" data-tarball href="https://github.com/JHZLO/amber/archive/refs/tags/v0.24.28.tar.gz">Get the source <span class="v" data-latest>v0.24.28</span></a>
+      <a class="pill chip mag" href="#install">How to build</a>
     </div>
-    <div class="scroll-cue mono" aria-hidden="true"><span>Scroll</span><i></i></div>
+    <a class="cue mono" href="#day">Scroll through one day <span aria-hidden="true">↓</span></a>
   </section>
 
-  <!-- 02: workspaces, horizontal on scroll -->
-  <section class="hscroll" id="features" style="--panels: 8">
-    <div class="hscroll-sticky">
-      <div class="hbar">
-        <span class="mono">01 — Workspaces</span>
-        <nav class="chapters" aria-label="Workspaces">
-          <button type="button" data-ch="todos">To-dos</button>
-          <button type="button" data-ch="notes">Notes</button>
-          <button type="button" data-ch="erd">ERD</button>
-          <button type="button" data-ch="diagrams">Diagrams</button>
-        </nav>
-        <div class="rail" aria-hidden="true"><i id="hprog"></i></div>
-        <span class="mono"><b id="hidx">1</b> / 8</span>
-      </div>
-      <div class="track" id="track">
-        <article class="panel" data-ch="todos">
-          <div class="panel-copy">
-            <p class="eyebrow mono">To-dos / Carry-over</p>
-            <h2 class="display">Yesterday's leftovers, brought to today.</h2>
-            <p>Unfinished work from earlier days waits in an Overdue strip at the top of today. Bring it all over in one click, or one item at a time. The original day keeps a faded record of what moved, and checking it there still completes it.</p>
+  <!-- the day: scrolling is the clock -->
+  <section class="scene" id="day" aria-label="One working day in Amber, driven by scrolling">
+    <div class="stick" id="stick">
+      <div class="sky" id="sky" aria-hidden="true"></div>
+      <div class="sun" id="sun" aria-hidden="true"></div>
+      <div class="flash" id="flash" aria-hidden="true"></div>
+      <div class="wrap stage">
+        <div class="stage-grid">
+          <div class="stage-left">
+            <div class="clock mono" id="clock"></div>
+            <div class="say" id="say"></div>
           </div>
-          <figure class="panel-shot"><video src="assets/films/carry.mp4" poster="assets/films/carry.jpg" muted loop playsinline preload="none" aria-label="The Overdue strip opens, Bring all to today moves three unfinished items into today, and the day before keeps faded records of where they went"></video></figure>
-        </article>
-        <article class="panel" data-ch="todos">
-          <div class="panel-copy">
-            <p class="eyebrow mono">To-dos / Timetable</p>
-            <h2 class="display">Plan the day in blocks, not lists.</h2>
-            <p>Nested checklists grouped under headings, next to a calendar-style time-blocking grid. Drag to create a block with a 15-minute snap, park what isn't for today in the drawer, and mark holidays and time off.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/todos.mp4" poster="assets/films/todos.jpg" muted loop playsinline preload="none" aria-label="A to-do is added and checked off, then a 14:00 time block is dragged onto the timetable and named"></video></figure>
-        </article>
-        <article class="panel" data-ch="todos">
-          <div class="panel-copy">
-            <p class="eyebrow mono">To-dos / Daily report</p>
-            <h2 class="display">Your day, written as problem → fix.</h2>
-            <p>At the end of the day the AI reads your to-dos, GitHub activity and local Claude Code or Codex sessions and writes the report. Weekly rolls the dailies up into Notion-ready text.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/reports.mp4" poster="assets/films/reports.jpg" muted loop playsinline preload="none" aria-label="Generate reads the day's to-dos, commits and AI sessions and writes the daily report, then the weekly view rolls the days up for Notion"></video></figure>
-        </article>
-        <article class="panel" data-ch="notes">
-          <div class="panel-copy">
-            <p class="eyebrow mono">Notes / Ask</p>
-            <h2 class="display">Drag a sentence, ask about it.</h2>
-            <p>Select any passage and ask. The answer arrives in a thread beside the text, where you can follow up, and the passage keeps a highlight so the question is one click away later.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/ask.mp4" poster="assets/films/ask.jpg" muted loop playsinline preload="none" aria-label="A sentence is dragged, Ask opens a panel, and the AI's answer appears in a thread beside the highlighted passage"></video></figure>
-        </article>
-        <article class="panel" data-ch="notes">
-          <div class="panel-copy">
-            <p class="eyebrow mono">Notes / Write with AI</p>
-            <h2 class="display">Write the note together.</h2>
-            <p>Tell Claude what to cover, add a preset or a reference folder, and let it draft in the background while you keep working. When the draft is ready you review the changes and apply them to the editor; nothing is saved until you press ⌘S.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/write.mp4" poster="assets/films/write.jpg" muted loop playsinline preload="none" aria-label="Write with AI drafts a note in the background, the draft's changes are reviewed as a diff, applied to the editor and saved"></video></figure>
-        </article>
-        <article class="panel" data-ch="notes">
-          <div class="panel-copy">
-            <p class="eyebrow mono">Notes / Edit a part</p>
-            <h2 class="display">Real markdown files. Edits you review first.</h2>
-            <p>Select a sentence or a section and say how it should change. Only that part is rewritten, shown against the original before it goes back into the draft.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/edit.mp4" poster="assets/films/edit.jpg" muted loop playsinline preload="none" aria-label="A selected sentence is rewritten by AI, shown against the original, applied in place and saved"></video></figure>
-        </article>
-        <article class="panel" data-ch="erd">
-          <div class="panel-copy">
-            <p class="eyebrow mono">ERD / Database</p>
-            <h2 class="display">Connect MySQL, read every schema.</h2>
-            <p>Test the connection and pick the schemas. Amber reads information_schema into a snapshot and draws it top to bottom without AI, with no ERD file to keep in step. One View button picks what each card shows. The password stays in the macOS Keychain, and the next sync tells you what changed.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/erd.mp4" poster="assets/films/erd.jpg" muted loop playsinline preload="none" aria-label="A MySQL connection is tested and three schemas sync into the ERD tab; shop is drawn top to bottom, the View panel leaves descriptions and types out of the cards, and the next sync shows what changed, with a new shipments table"></video></figure>
-        </article>
-        <article class="panel" data-ch="diagrams">
-          <div class="panel-copy">
-            <p class="eyebrow mono">Diagrams / Mermaid</p>
-            <h2 class="display">Paste DDL, get an ERD you can actually read.</h2>
-            <p>Mermaid .mmd files on a pan/zoom canvas. Click a table to light up its neighbours, open its columns in a side panel with keys and nullability, and switch between angular and curved lines.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/diagrams.mp4" poster="assets/films/diagrams.jpg" muted loop playsinline preload="none" aria-label="Pasted DDL becomes an ERD; clicking payments and then orders opens their columns in a side panel, then the layout switches to curved"></video></figure>
-        </article>
+          <div class="desk locked" id="desk-day"></div>
+        </div>
+        <div class="scrub"><div class="track" id="track" role="slider" aria-label="Time of day" aria-valuemin="510" aria-valuemax="1170" aria-valuenow="510" tabindex="0"><div class="handle" id="handle" data-t="08:30"></div></div></div>
       </div>
     </div>
   </section>
 
-  <!-- 04 · strata -->
-  <section class="strata" id="strata">
+  <!-- your turn: the same desk, unlocked -->
+  <section class="try wrap" id="try">
+    <div class="try-head">
+      <p class="eyebrow mono">Your turn</p>
+      <h2>This is the app, running in your browser.</h2>
+      <p>Check a to-do, drag a block onto the timetable, select a sentence and ask about it, pull a table around the ERD, then let the report write itself.</p>
+    </div>
+    <div class="try-stage">
+      <div class="desk" id="desk-try"></div>
+      <aside class="todo-try" aria-label="Things to try">
+        <h3>Try it <span class="mono" id="try-n">0 / 7</span></h3>
+        <div class="bar"><i id="try-bar"></i></div>
+        <ul id="try-list"></ul>
+        <div class="all" id="try-all">That was Amber. The real one is one build away, and it keeps everything on your Mac.</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- changelog -->
+  <section class="strata wrap" id="strata">
     <div class="strata-head">
-      <p class="eyebrow mono reveal">02 — Changelog</p>
-      <h2 class="display reveal">Every tag is a release.</h2>
-      <p class="reveal" id="tagline">320 tags since 2026-07-16 · <a href="https://github.com/JHZLO/amber/tags" target="_blank" rel="noopener">all tags</a></p>
+      <p class="eyebrow mono">Changelog</p>
+      <h2>Every tag is a release.</h2>
+      <p class="reveal" id="tagline">319 tags since 2026-07-16 · <a href="https://github.com/JHZLO/amber/tags" target="_blank" rel="noopener">all tags</a></p>
     </div>
-    <div class="layers">
-      <div class="axis" aria-hidden="true"><i id="axisfill"></i></div>
-      <ol>
+    <ol class="layers">
         <!-- changelog:start -->
         <li class="layer reveal now"><span class="mono tag">v0.24.29</span><time datetime="2026-12-01">2026-12-01</time><p>Close stacked dialogs with their own X and bring back the thinking sphere.</p><a class="mono" href="https://github.com/JHZLO/amber/archive/refs/tags/v0.24.29.tar.gz">tar.gz</a></li>
         <li class="layer reveal"><span class="mono tag">v0.24.28</span><time datetime="2026-12-01">2026-12-01</time><p>Retire the concepts tab and the desktop widget.</p><a class="mono" href="https://github.com/JHZLO/amber/archive/refs/tags/v0.24.28.tar.gz">tar.gz</a></li>
@@ -183,47 +125,37 @@
         <li class="layer reveal"><span class="mono tag">v0.24.26</span><time datetime="2026-12-01">2026-12-01</time><p>Put white boxes on a grey canvas in light mode.</p><a class="mono" href="https://github.com/JHZLO/amber/archive/refs/tags/v0.24.26.tar.gz">tar.gz</a></li>
         <li class="layer reveal"><span class="mono tag">v0.24.25</span><time datetime="2026-12-01">2026-12-01</time><p>Replace glass with Bookmark boxes and a Focus to-dos layout.</p><a class="mono" href="https://github.com/JHZLO/amber/archive/refs/tags/v0.24.25.tar.gz">tar.gz</a></li>
         <!-- changelog:end -->
-      </ol>
-    </div>
+    </ol>
   </section>
 
-  <!-- 05 · install -->
-  <section class="install" id="install">
+  <!-- install -->
+  <section class="install wrap" id="install">
     <div class="install-copy">
-      <p class="eyebrow mono reveal">03 — Install</p>
-      <h2 class="display reveal">Distributed as source.<br>Built in one sitting.</h2>
-      <ul class="reqs reveal">
+      <p class="eyebrow mono">Install</p>
+      <h2>Distributed as source. Built in one sitting.</h2>
+      <ul class="reqs">
         <li>macOS with the Xcode Command Line Tools</li>
-        <li>Rust toolchain via rustup</li>
+        <li>Rust via rustup (the repo pins its toolchain)</li>
         <li>Node.js 20+ for the build script</li>
         <li class="opt">Optional: Claude Code or Codex CLI for AI features, <code>gh</code> for reports, a MySQL account for database sync</li>
       </ul>
-      <p class="reveal dim">The first build compiles everything and takes a few minutes. First launch detects the AI CLIs you have signed in. The app doesn't update itself: after a new release, <code>git pull</code>, build again, quit Amber and swap the app. Your data lives outside the app and stays put.</p>
+      <p class="dim">The first build takes a few minutes. The app doesn't update itself: after a new release, <code>git pull</code>, build again, quit Amber and swap the app. Your data lives outside the app and stays put.</p>
     </div>
-    <div class="terminal reveal" id="terminal">
-      <div class="term-bar"><i></i><i></i><i></i><span class="mono">zsh — amber</span><button class="copy-all" type="button" id="copyall" aria-label="Copy every command">Copy all</button></div>
-      <div class="term-body mono">
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="xcode-select --install"></span><button class="copy" type="button" data-copy="xcode-select --install">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"></span><button class="copy" type="button" data-copy="curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="git clone https://github.com/JHZLO/amber && cd amber"></span><button class="copy" type="button" data-copy="git clone https://github.com/JHZLO/amber && cd amber">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="node scripts/build-app.mjs"></span><button class="copy" type="button" data-copy="node scripts/build-app.mjs">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="ditto gpui/target/release/bundle/Amber.app /Applications/Amber.app"></span><button class="copy" type="button" data-copy="ditto gpui/target/release/bundle/Amber.app /Applications/Amber.app">copy</button></div>
-        <div class="line done"><span class="p ok">✓</span><span class="cmd" data-cmd="/Applications/Amber.app"></span></div>
-      </div>
+    <div class="terminal">
+      <div class="term-bar"><i></i><i></i><i></i><span class="mono">zsh — amber</span><button class="copy-all" type="button" id="copyall">Copy all</button></div>
+      <div class="term mono" id="term"></div>
     </div>
   </section>
 </main>
 
-<footer class="foot">
-  <div class="foot-brand">
-    <img src="logo.svg" width="20" height="20" alt="" aria-hidden="true">
-    <span>Amber</span>
-  </div>
-  <div class="mono">Built by <a href="https://github.com/JHZLO" target="_blank" rel="noopener">JHZLO</a> · MIT · source distribution · <a href="https://github.com/JHZLO/amber" target="_blank" rel="noopener">github.com/JHZLO/amber</a></div>
+<footer class="foot wrap">
+  <img src="logo.svg" width="20" height="20" alt="" aria-hidden="true">
+  <span>Built by <a href="https://github.com/JHZLO" target="_blank" rel="noopener">JHZLO</a>, MIT, source distribution, <a href="https://github.com/JHZLO/amber" target="_blank" rel="noopener">github.com/JHZLO/amber</a></span>
 </footer>
 
-<!-- inertial scrolling: native scroll position eased each frame (the module below skips it when the script is missing or motion is reduced) -->
+<canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+<!-- inertial scrolling: native scroll position eased each frame (site.js skips it when the script is missing or motion is reduced) -->
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
-<script type="module" src="site.js?v=0.24.28-docs"></script>
+<script type="module" src="site.js?v=0.24.28"></script>
 </body>
 </html>
