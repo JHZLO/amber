@@ -73,30 +73,6 @@ for (const m of $$(".magnetic")) {
   m.addEventListener("pointerleave", () => { m.style.transform = ""; });
 }
 
-/* ---- card: tilt to the pointer, flip on click, sheen follows ---- */
-const card = $("#card3d");
-if (card) {
-  card.addEventListener("pointermove", (e) => {
-    const r = card.getBoundingClientRect();
-    const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
-    card.style.setProperty("--ry", `${(u - 0.5) * 22}deg`);
-    card.style.setProperty("--rx", `${(0.5 - v) * 16}deg`);
-    card.style.setProperty("--gx", `${u * 100}%`);
-    card.style.setProperty("--gy", `${v * 100}%`);
-    card.style.setProperty("--sheen", "1");
-  });
-  card.addEventListener("pointerleave", () => {
-    card.style.setProperty("--ry", "0deg"); card.style.setProperty("--rx", "0deg"); card.style.setProperty("--sheen", "0");
-  });
-  const flip = () => card.classList.toggle("flipped");
-  card.addEventListener("click", flip);
-  card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
-  // flip once by itself when it first scrolls into view — the answer is the point
-  if (!reduce) new IntersectionObserver((es, obs) => {
-    if (es.some((x) => x.isIntersecting)) { setTimeout(() => card.classList.add("flipped"), 900); obs.disconnect(); }
-  }, { threshold: 0.6 }).observe(card);
-}
-
 /* ---- scroll-linked pieces, all fed from `sy` (smoothed scroll) in the frame loop ---- */
 const nav = $("#nav");
 const hero = $("#hero"), gemHost = $("#gem");

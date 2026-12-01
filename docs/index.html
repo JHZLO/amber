@@ -23,7 +23,7 @@
   "@type": "SoftwareApplication",
   "name": "Amber",
   "alternateName": "JHZLO Amber",
-  "applicationCategory": "EducationalApplication",
+  "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS",
   "url": "https://jhzlo.github.io/amber/",
   "codeRepository": "https://github.com/JHZLO/amber",
@@ -41,7 +41,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="site.css?v=0.24.29">
+<link rel="stylesheet" href="site.css?v=0.24.28-docs">
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
@@ -53,7 +53,6 @@
   </a>
   <nav aria-label="Sections">
     <a href="#features">Workspaces</a>
-    <a href="#cards">Cards</a>
     <a href="#strata">Changelog</a>
     <a href="#install">Install</a>
     <a href="https://github.com/JHZLO/amber" target="_blank" rel="noopener">GitHub</a>
@@ -85,19 +84,18 @@
   </section>
 
   <!-- 02: workspaces, horizontal on scroll -->
-  <section class="hscroll" id="features" style="--panels: 9">
+  <section class="hscroll" id="features" style="--panels: 8">
     <div class="hscroll-sticky">
       <div class="hbar">
         <span class="mono">01 — Workspaces</span>
         <nav class="chapters" aria-label="Workspaces">
           <button type="button" data-ch="todos">To-dos</button>
-          <button type="button" data-ch="concepts">Concepts</button>
           <button type="button" data-ch="notes">Notes</button>
           <button type="button" data-ch="erd">ERD</button>
           <button type="button" data-ch="diagrams">Diagrams</button>
         </nav>
         <div class="rail" aria-hidden="true"><i id="hprog"></i></div>
-        <span class="mono"><b id="hidx">1</b> / 9</span>
+        <span class="mono"><b id="hidx">1</b> / 8</span>
       </div>
       <div class="track" id="track">
         <article class="panel" data-ch="todos">
@@ -123,14 +121,6 @@
             <p>At the end of the day the AI reads your to-dos, GitHub activity and local Claude Code or Codex sessions and writes the report. Weekly rolls the dailies up into Notion-ready text.</p>
           </div>
           <figure class="panel-shot"><video src="assets/films/reports.mp4" poster="assets/films/reports.jpg" muted loop playsinline preload="none" aria-label="Generate reads the day's to-dos, commits and AI sessions and writes the daily report, then the weekly view rolls the days up for Notion"></video></figure>
-        </article>
-        <article class="panel" data-ch="concepts">
-          <div class="panel-copy">
-            <p class="eyebrow mono">Concepts</p>
-            <h2 class="display">Turn a chat that taught you something into a card.</h2>
-            <p>Paste the Q&amp;A and Claude organizes it into a title, a summary and a detail note you can edit before saving. Three confidence dots and a learned state keep the deck down to what you haven't internalized, and the desktop widget cycles the weakest cards between tasks.</p>
-          </div>
-          <figure class="panel-shot"><video src="assets/films/concepts.mp4" poster="assets/films/concepts.jpg" muted loop playsinline preload="none" aria-label="A pasted AI chat becomes a concept card with a summary and detail note, then the desktop widget shows it and its confidence is raised"></video></figure>
         </article>
         <article class="panel" data-ch="notes">
           <div class="panel-copy">
@@ -168,7 +158,7 @@
           <div class="panel-copy">
             <p class="eyebrow mono">Diagrams / Mermaid</p>
             <h2 class="display">Paste DDL, get an ERD you can actually read.</h2>
-            <p>Mermaid .mmd files on a pan/zoom canvas. Click a table to light up its neighbours, open its columns in a side panel with keys and nullability, and switch between two layout engines.</p>
+            <p>Mermaid .mmd files on a pan/zoom canvas. Click a table to light up its neighbours, open its columns in a side panel with keys and nullability, and switch between angular and curved lines.</p>
           </div>
           <figure class="panel-shot"><video src="assets/films/diagrams.mp4" poster="assets/films/diagrams.jpg" muted loop playsinline preload="none" aria-label="Pasted DDL becomes an ERD; clicking payments and then orders opens their columns in a side panel, then the layout switches to curved"></video></figure>
         </article>
@@ -176,40 +166,10 @@
     </div>
   </section>
 
-  <!-- 03: on the side, concept cards -->
-  <section class="cards" id="cards">
-    <div class="cards-copy">
-      <p class="eyebrow mono reveal">02 — On the side</p>
-      <h2 class="display reveal">And what the day taught you, kept.</h2>
-      <p class="reveal">When a chat teaches you something worth keeping, paste it and Amber turns it into a flashcard with a detail note. Three confidence dots and a “learned” state keep the deck down to what you haven't internalized yet, and an always-on-top widget cycles the weakest cards between tasks.</p>
-      <p class="hint mono reveal">Move your pointer over the card · click to flip</p>
-    </div>
-    <div class="card3d reveal" id="card3d" tabindex="0" role="button" aria-label="Flip the sample card">
-      <div class="card-inner">
-        <div class="face front">
-          <div class="mono small">Concept · Kafka</div>
-          <h3>What triggers a consumer group rebalance?</h3>
-          <div class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
-          <div class="mono small dim">Confidence 1 / 3</div>
-        </div>
-        <div class="face back">
-          <div class="mono small">Answer</div>
-          <ul>
-            <li>A member joins, leaves, or misses heartbeats past <code>session.timeout.ms</code></li>
-            <li>The subscription changes</li>
-            <li>A topic gains partitions</li>
-          </ul>
-          <div class="badge">Learned</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-
   <!-- 04 · strata -->
   <section class="strata" id="strata">
     <div class="strata-head">
-      <p class="eyebrow mono reveal">03 — Changelog</p>
+      <p class="eyebrow mono reveal">02 — Changelog</p>
       <h2 class="display reveal">Every tag is a release.</h2>
       <p class="reveal" id="tagline">320 tags since 2026-07-16 · <a href="https://github.com/JHZLO/amber/tags" target="_blank" rel="noopener">all tags</a></p>
     </div>
@@ -230,25 +190,24 @@
   <!-- 05 · install -->
   <section class="install" id="install">
     <div class="install-copy">
-      <p class="eyebrow mono reveal">04 — Install</p>
+      <p class="eyebrow mono reveal">03 — Install</p>
       <h2 class="display reveal">Distributed as source.<br>Built in one sitting.</h2>
       <ul class="reqs reveal">
         <li>macOS with the Xcode Command Line Tools</li>
         <li>Rust toolchain via rustup</li>
-        <li>Node.js 20+ and pnpm</li>
+        <li>Node.js 20+ for the build script</li>
         <li class="opt">Optional: Claude Code or Codex CLI for AI features, <code>gh</code> for reports, a MySQL account for database sync</li>
       </ul>
-      <p class="reveal dim">The first build compiles the Rust side and takes a few minutes. First launch detects the AI CLIs you have signed in. The app doesn't update itself: after a new release, <code>git pull</code>, build again, quit Amber and swap the app. Your data lives outside the app and stays put.</p>
+      <p class="reveal dim">The first build compiles everything and takes a few minutes. First launch detects the AI CLIs you have signed in. The app doesn't update itself: after a new release, <code>git pull</code>, build again, quit Amber and swap the app. Your data lives outside the app and stays put.</p>
     </div>
     <div class="terminal reveal" id="terminal">
       <div class="term-bar"><i></i><i></i><i></i><span class="mono">zsh — amber</span><button class="copy-all" type="button" id="copyall" aria-label="Copy every command">Copy all</button></div>
       <div class="term-body mono">
         <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="xcode-select --install"></span><button class="copy" type="button" data-copy="xcode-select --install">copy</button></div>
         <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"></span><button class="copy" type="button" data-copy="curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="corepack enable && corepack prepare pnpm@latest --activate"></span><button class="copy" type="button" data-copy="corepack enable && corepack prepare pnpm@latest --activate">copy</button></div>
         <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="git clone https://github.com/JHZLO/amber && cd amber"></span><button class="copy" type="button" data-copy="git clone https://github.com/JHZLO/amber && cd amber">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="pnpm install && pnpm tauri build --bundles app"></span><button class="copy" type="button" data-copy="pnpm install && pnpm tauri build --bundles app">copy</button></div>
-        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="ditto src-tauri/target/release/bundle/macos/Amber.app /Applications/Amber.app"></span><button class="copy" type="button" data-copy="ditto src-tauri/target/release/bundle/macos/Amber.app /Applications/Amber.app">copy</button></div>
+        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="node scripts/build-app.mjs"></span><button class="copy" type="button" data-copy="node scripts/build-app.mjs">copy</button></div>
+        <div class="line"><span class="p">❯</span><span class="cmd" data-cmd="ditto gpui/target/release/bundle/Amber.app /Applications/Amber.app"></span><button class="copy" type="button" data-copy="ditto gpui/target/release/bundle/Amber.app /Applications/Amber.app">copy</button></div>
         <div class="line done"><span class="p ok">✓</span><span class="cmd" data-cmd="/Applications/Amber.app"></span></div>
       </div>
     </div>
@@ -265,6 +224,6 @@
 
 <!-- inertial scrolling: native scroll position eased each frame (the module below skips it when the script is missing or motion is reduced) -->
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
-<script type="module" src="site.js?v=0.24.29"></script>
+<script type="module" src="site.js?v=0.24.28-docs"></script>
 </body>
 </html>
