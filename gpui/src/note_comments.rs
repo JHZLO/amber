@@ -793,7 +793,7 @@ impl Spike {
         if self.notes.edit.is_some() {
             return None;
         }
-        // 답을 기다리는 동안엔 새 질문을 열지 않는다 — 개념으로 올리기는 된다
+        // 답을 기다리는 동안엔 새 질문을 열지 않는다 — 고치기는 된다
         let asking = c.asking.is_some();
         let fab = |id: &'static str| {
             div()
@@ -815,26 +815,6 @@ impl Spike {
                 .cursor_pointer()
                 .hover(|st| st.bg(k.surface_2))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        };
-        let promote = {
-            let anchor = sel.anchor.clone();
-            fab("cmt-promote")
-                .tooltip(crate::tip::tip(t("notes.cmt.promoteTip")))
-                .child(icon("layers", 13.).text_color(k.text_3))
-                .child(t("notes.cmt.promote"))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let Some(rel) = this.notes.selected.clone() else {
-                        return;
-                    };
-                    this.notes.cmts.sel = None;
-                    let target = crate::concept_add::PromoteTarget {
-                        note_rel: rel,
-                        selection: anchor.clone(),
-                        note_body: this.notes.body.clone(),
-                    };
-                    this.open_promote(target, window, cx);
-                    cx.notify();
-                }))
         };
         Some(
             div()
@@ -881,7 +861,6 @@ impl Spike {
                             })),
                     )
                 })
-                .child(promote)
                 // 소스 좌표를 찾은 선택만 고칠 수 있다(제목 #### 아래, 알림 본문 같은 곳은 없다)
                 .children(sel.block.clone().map(|span| {
                     fab("cmt-edit")

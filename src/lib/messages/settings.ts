@@ -139,7 +139,7 @@ const ko = {
   "settings.onb.skip": "AI 없이 사용",
   "settings.onb.connect": "연결",
   "settings.onb.connecting": "연결 중…",
-  "settings.onb.lead.pre": "Amber 의 AI 기능(개념 정리·노트 작성·인라인 질문)은 ",
+  "settings.onb.lead.pre": "Amber 의 AI 기능(노트 작성, 인라인 질문)은 ",
   "settings.onb.lead.bold": "이미 쓰고 있는 AI CLI 의 로그인 세션",
   "settings.onb.lead.post": "을 그대로 사용해요. API 키를 따로 저장하지 않습니다.",
   "settings.onb.searchHint": "로그인 셸 PATH 에서 claude · codex 를 확인해요",
@@ -305,7 +305,7 @@ const en: Record<keyof typeof ko, string> = {
   "settings.onb.connect": "Connect",
   "settings.onb.connecting": "Connecting…",
   "settings.onb.lead.pre":
-    "Amber's AI features (concept summaries, note writing, inline questions) reuse ",
+    "Amber's AI features (note writing, inline questions) reuse ",
   "settings.onb.lead.bold": "the login session of the AI CLI you already use",
   "settings.onb.lead.post": ". No API key is stored.",
   "settings.onb.searchHint": "Checks your login shell PATH for claude · codex",

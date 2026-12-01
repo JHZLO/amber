@@ -11,10 +11,6 @@ mod calendar;
 mod check_motion;
 mod cli;
 mod close_dirty;
-mod concept_add;
-mod concept_augment;
-mod concept_detail;
-mod concepts_view;
 mod copy_button;
 mod day_card;
 mod diagram_ai;
@@ -84,7 +80,6 @@ mod tt_drag;
 #[cfg(test)]
 mod ui_tests;
 mod vault_pane;
-mod widget;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -108,15 +103,13 @@ use amber_gpui::i18n::{self, t};
 #[derive(Clone, Copy, PartialEq)]
 enum Section {
     Todo,
-    Til,
     Notes,
     Erd,
     Diagrams,
 }
 
-const RAIL: [(Section, &str, &str, &str); 5] = [
+const RAIL: [(Section, &str, &str, &str); 4] = [
     (Section::Todo, "todo", "app.rail.todo", "calendar-check"),
-    (Section::Til, "til", "app.rail.til", "layers"),
     (Section::Notes, "notes", "app.rail.notes", "book"),
     (Section::Erd, "erd", "app.rail.erd", "database"),
     (
@@ -136,8 +129,6 @@ struct Spike {
     week_todos: Vec<Row>,
     overdue: Vec<Row>,
     overdue_open: bool,
-    /// 고른 날 배운 개념(learned_at 이 그날) — 할 일 판 묶음 마지막 장
-    learned: Vec<(i64, String)>,
     parked_n: usize,
     /// 서랍: 열렸는가(amber.todo.parked-open), 탭, 내려놓은 행과 그 조상(묶음 이름을 단다)
     parked_open: bool,
@@ -156,18 +147,10 @@ struct Spike {
     input: Entity<InputState>,
     /// 노트 탭: 트리, 펼친 폴더, 고른 노트와 그 본문 덩어리, 판 폭
     notes: notes_view::NotesState,
-    /// 개념 탭: 상태 탭, 정렬, 검색, 태그, 목록, 고른 개념, 판 폭
-    concepts: concepts_view::ConceptsUi,
     /// 리포트 생성 실행(날짜마다, 주간은 w: 접두)과 레일 완료 점
     reports: report_run::Reports,
     /// AI 로그인 창(설정의 로그인 단추, 또는 AI 호출이 AI_AUTH 로 실패했을 때)
     auth: Option<ai_auth::AuthModal>,
-    /// 바탕화면 위젯 창과 '개념이 바뀌었다' 깃발(위젯과 나눠 쥔다)
-    widget: Option<WindowHandle<widget::Widget>>,
-    /// 숨긴 위젯 — 다시 열면 같은 상태(엔티티), 같은 자리(창 자리)로
-    widget_view: Option<Entity<widget::Widget>>,
-    widget_bounds: Option<Bounds<Pixels>>,
-    widget_flag: std::rc::Rc<std::cell::Cell<bool>>,
     /// 첫 실행 안내(연결도 건너뛰기도 안 했을 때)
     onboarding: Option<onboarding::Onboarding>,
     /// 빠른 검색(⌘K, ⌘P)
@@ -328,12 +311,6 @@ impl Spike {
             .filter(|v| (erd_view::LIST_PANE.min..=erd_view::LIST_PANE.max).contains(v))
             .unwrap_or(notes_view::LIST_DEFAULT);
         let erd_panel = erd_view::panel_width(&db);
-        let concepts_w = amber_gpui::prefs::get(&db, concepts_view::LIST_PANE.key)
-            .and_then(|v| v.parse::<f32>().ok())
-            .filter(|v| (concepts_view::LIST_PANE.min..=concepts_view::LIST_PANE.max).contains(v))
-            .unwrap_or(concepts_view::LIST_DEFAULT);
-        let mut concepts = concepts_view::ConceptsUi::new(concepts_w, window, cx);
-        concepts.width = concepts_w;
         let mut this = Spike {
             db,
             date,
@@ -341,7 +318,6 @@ impl Spike {
             week_todos: Vec::new(),
             overdue: Vec::new(),
             overdue_open: false,
-            learned: Vec::new(),
             parked_n: 0,
             parked_open,
             drawer_tab: drawer::Tab::Suggest,
@@ -358,12 +334,7 @@ impl Spike {
             settings: settings_view::SettingsUi::default(),
             search: None,
             onboarding: None,
-            widget: None,
-            widget_view: None,
-            widget_bounds: None,
-            widget_flag: Default::default(),
             auth: None,
-            concepts,
             notes: notes_view::NotesState {
                 ui: vault_pane::TreeUi {
                     width: notes_w,
@@ -423,7 +394,6 @@ impl Spike {
         };
         this.focus.focus(window, cx);
         this.reload();
-        this.reload_concepts();
         this.maybe_onboard(cx);
         this.reload_calendar();
         this.reload_blocks();
@@ -479,22 +449,6 @@ impl Spike {
         } else {
             Vec::new()
         };
-        self.learned = report_run::day_range_ms(&self.date)
-            .and_then(|(a, b)| {
-                amber_gpui::concepts::concepts_learned_on(&self.db, a as f64, b as f64).ok()
-            })
-            .unwrap_or_default()
-            .iter()
-            .map(|r| {
-                (
-                    r.get("id").and_then(|v| v.as_i64()).unwrap_or_default(),
-                    r.get("title")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_default()
-                        .to_string(),
-                )
-            })
-            .collect();
         self.parked = todos::list_parked(&self.db).unwrap_or_default();
         self.parked_anc = todos::list_parked_ancestors(&self.db).unwrap_or_default();
         self.parked_n = self.parked.len();
@@ -687,9 +641,6 @@ impl Render for Spike {
             self.reports.rail_done = false;
         }
         self.prepare_report(cx);
-        if self.section == Section::Til {
-            self.prepare_concept_detail(cx);
-        }
         self.prepare_settings(window, cx);
         self.take_auth_required(window, cx);
         self.sync_close_dirty(cx);
@@ -776,7 +727,6 @@ impl Render for Spike {
                 )
                 .children(self.drawer_slot(parked, &k, cx))
                 .into_any_element(),
-            Section::Til => self.concepts_body(body_w, &k, cx).into_any_element(),
             Section::Notes => self.notes_body(body_w, &k, cx).into_any_element(),
             Section::Diagrams => self.diagrams_body(body_w, &k, cx).into_any_element(),
             Section::Erd => self.erd_body(body_w, &k, window, cx).into_any_element(),
@@ -805,13 +755,6 @@ impl Render for Spike {
         let db_modals = [self.db_delete_modal(&k, cx), self.db_password_modal(&k, cx)];
         let settings_unsaved = self.settings_unsaved_modal(&k, cx);
         let search_modal = self.search_modal(&k, cx);
-        let concept_sort = self.concept_sort_menu(&k, cx);
-        let concept_modals = [
-            self.concept_delete_modal(&k, cx),
-            self.concept_unsaved_modal(&k, cx),
-            self.augment_modal(&k, cx),
-            self.add_concept_modal(&k, cx),
-        ];
         // 연결 모달은 설정 › 데이터베이스에서도 뜬다
         let (erd_modal, erd_confirm) = if self.section == Section::Erd {
             (
@@ -985,7 +928,7 @@ impl Render for Spike {
                     cx.notify();
                     return;
                 }
-                // 전역 — ⌘K/⌘P 빠른 검색, ⌘, 설정, ⌘1~5 탭(모달이 떠 있으면 양보한다)
+                // 전역 — ⌘K/⌘P 빠른 검색, ⌘, 설정, ⌘1~4 탭(모달이 떠 있으면 양보한다)
                 if m.platform && !m.alt && !m.shift && !m.control && !this.shielded() {
                     let key = e.keystroke.key.as_str();
                     if key == "k" || key == "p" {
@@ -1051,21 +994,6 @@ impl Render for Spike {
                             s.request_close_settings(cx)
                         });
                     }
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                // 개념 추가/올리기 창(노트 탭에서도 뜬다) — Esc 는 확인부터
-                if e.keystroke.key == "escape" && this.add_concept_escape(window, cx) {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                // 개념 — 지우기 확인, 초안 확인, AI 보강(결과가 있으면 묻는다) 순으로 Esc
-                if this.section == Section::Til
-                    && e.keystroke.key == "escape"
-                    && this.concept_escape(window, cx)
-                {
                     cx.stop_propagation();
                     cx.notify();
                     return;
@@ -1273,10 +1201,7 @@ impl Render for Spike {
                                     )
                                     .mr(px(6.)),
                             )
-                            .when(self.section == Section::Til, |d| {
-                                d.children(self.concepts_topbar(&k, cx))
-                            })
-                            .when(self.section != Section::Til, |d| d.child(div().flex_1()))
+                            .child(div().flex_1())
                             .children(self.topbar_right(&k, cx)),
                     )
                     // 판 안쪽 여백 10 — 탭마다의 8 과 합쳐 머리 줄(18)과 끝을 맞춘다
@@ -1303,8 +1228,6 @@ impl Render for Spike {
             .children(onboarding)
             .children(auth)
             .children(search_modal)
-            .children(concept_sort)
-            .children(concept_modals.into_iter().flatten())
             .children(span_modal)
             .children(match self.section {
                 Section::Diagrams => {
@@ -1356,19 +1279,10 @@ impl Spike {
                     this.set_theme_pref(if dark { "light" } else { "dark" }, window, cx)
                 }))
                 .into_any_element(),
-            day_card::button("topbar-widget", k, false, false)
-                .h(px(34.))
-                .px(px(14.))
-                .text_size(px(13.))
-                .tooltip(tip::tip(t("app.widget.open")))
-                .child(assets::icon("panel", 15.).text_color(k.text))
-                .child(t("app.widget.label"))
-                .on_click(cx.listener(|this, _, window, cx| this.open_widget(window, cx)))
-                .into_any_element(),
         ]
     }
 
-    /// 작업공간 탭을 바꾼다 — 레일, ⌘1~5, 빠른 검색, 노트↔개념 이동이 같이 쓴다
+    /// 작업공간 탭을 바꾼다 — 레일, ⌘1~4, 빠른 검색이 같이 쓴다
     pub(crate) fn switch_section(&mut self, section: Section, cx: &mut Context<Self>) {
         let id = RAIL.iter().find(|r| r.0 == section).map_or("til", |r| r.1);
         if section != self.section {
@@ -1387,25 +1301,17 @@ impl Spike {
         if section == Section::Erd {
             self.erd_enter(cx);
         }
-        if section == Section::Til {
-            self.reload_concepts();
-        }
         cx.notify();
     }
 
-    /// 모달이 떠 있나 — 전역 단축키(⌘K, ⌘P, ⌘,, ⌘1~5)는 그때 양보한다(안 보이는 화면이 뒤에서 바뀌지 않게)
+    /// 모달이 떠 있나 — 전역 단축키(⌘K, ⌘P, ⌘,, ⌘1~4)는 그때 양보한다(안 보이는 화면이 뒤에서 바뀌지 않게)
     pub(crate) fn shielded(&self) -> bool {
-        let c = &self.concepts;
         self.confirm.is_some()
             || self.mmd_zoom.is_some()
             || self.settings.open
             || self.search.is_some()
             || self.onboarding.is_some()
             || self.auth.is_some()
-            || c.add.is_some()
-            || c.augment.is_some()
-            || c.pending.is_some()
-            || c.detail.as_ref().is_some_and(|d| d.confirm_delete)
             || self.reports.panel.ask.is_some()
             || self.notes.ai_modal.is_some()
             || self.notes.span_modal.is_some()

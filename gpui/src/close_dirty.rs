@@ -72,31 +72,6 @@ impl Spike {
             ids.extend(m.source.iter().map(|s| s.entity_id()));
             out.push(("dgm-ai", ids));
         }
-        if let Some(a) = self.concepts.add.as_ref() {
-            out.push((
-                "concept-add",
-                vec![
-                    a.transcript.entity_id(),
-                    a.instruction.entity_id(),
-                    a.title.entity_id(),
-                    a.summary.entity_id(),
-                    a.tags.entity_id(),
-                    a.body.entity_id(),
-                ],
-            ));
-        }
-        if let Some(a) = self.concepts.augment.as_ref() {
-            out.push((
-                "augment",
-                vec![
-                    a.instruction.entity_id(),
-                    a.title.entity_id(),
-                    a.summary.entity_id(),
-                    a.tags.entity_id(),
-                    a.body.entity_id(),
-                ],
-            ));
-        }
         if self.settings.open {
             let mut ids = Vec::new();
             if let Some(r) = self.settings.rep.as_ref() {

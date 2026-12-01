@@ -158,7 +158,7 @@ impl Spike {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(c.name.clone())
                             .child(
-                                crate::concepts_view::chip(k)
+                                crate::report_view::chip(k)
                                     .text_size(px(11.))
                                     .px(px(7.))
                                     .py(px(1.))

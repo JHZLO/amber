@@ -4752,392 +4752,6 @@ fn generating_without_an_ai_connection_opens_settings(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_concept_tab_filters_by_status_tag_and_search(cx: &mut TestAppContext) {
-    let db = seeded("concepts", &[]);
-    {
-        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-        for q in [
-            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JA', 'Write-ahead log', 'log first', 'concepts/01JA/index.md', 'learning', 2)",
-            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JB', 'MVCC', 'snapshots', 'concepts/01JB/index.md', 'learned', 3)",
-            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JC', 'Idempotency key', 'one effect', 'concepts/01JC/index.md', 'learning', 1)",
-        ] {
-            d.execute(q, &[]).unwrap();
-        }
-        amber_gpui::concepts::set_concept_tags(&d, 1, &["db".into()]).unwrap();
-        amber_gpui::concepts::set_concept_tags(&d, 2, &["db".into()]).unwrap();
-    }
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.til");
-    let titles = |ui: &mut VisualTestContext| {
-        ui.update(|_, cx| {
-            spike()
-                .read(cx)
-                .concepts
-                .list
-                .iter()
-                .map(|r| r["title"].as_str().unwrap().to_string())
-                .collect::<Vec<_>>()
-        })
-    };
-    // 학습 중은 낮은 확신부터
-    assert_eq!(titles(&mut ui), ["Idempotency key", "Write-ahead log"]);
-    click(&mut ui, "concept-tab-all");
-    assert_eq!(titles(&mut ui).len(), 3);
-    click(&mut ui, "concept-tag-db");
-    assert_eq!(titles(&mut ui).len(), 2, "태그로 거른다");
-    click(&mut ui, "concept-tags-clear");
-    // 검색은 늦춰서 거른다
-    click(&mut ui, "concept-search");
-    ui.simulate_input("mvcc");
-    ui.executor()
-        .advance_clock(std::time::Duration::from_millis(250));
-    ui.run_until_parked();
-    assert_eq!(titles(&mut ui), ["MVCC"]);
-    click(&mut ui, "concept-row-2");
-    ui.update(|_, cx| assert_eq!(spike().read(cx).concepts.selected, Some(2)));
-}
-
-/// 개념 하나(본문 파일 포함) — (db, 데이터 폴더)
-fn concept_db(name: &str) -> (PathBuf, PathBuf) {
-    let db = seeded(name, &[]);
-    let dir = db.parent().unwrap().to_path_buf();
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    d.execute(
-        "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence, source, source_kind) VALUES ('01JW', 'Write-ahead log', 'log first', 'concepts/01JW/index.md', 'learning', 2, '{\"noteRel\":\"A.md\",\"anchor\":\"log\"}', 'file')",
-        &[],
-    )
-    .unwrap();
-    amber_gpui::concepts::set_concept_tags(&d, 1, &["db".into()]).unwrap();
-    amber_gpui::vault::write_concept_note(&d, "01JW", "# WAL\n\nbody\n").unwrap();
-    vault_note(&db, "A.md", "# A\n\nlog\n");
-    amber_gpui::note_concepts::add_note_concept(
-        &d,
-        "A.md",
-        &serde_json::json!({ "conceptId": 1, "title": "WAL", "anchor": "log", "createdAt": 1 }),
-    )
-    .unwrap();
-    (db, dir)
-}
-
-fn concept_row(db: &PathBuf) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    amber_gpui::concepts::get_concept(&d, 1).unwrap()
-}
-
-#[gpui_kit::test]
-fn the_concept_detail_edits_status_confidence_and_deletes(cx: &mut TestAppContext) {
-    let (db, dir) = concept_db("concept-detail");
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.til");
-    click(&mut ui, "concept-row-1");
-    assert!(
-        ui.debug_bounds("concept-body").is_some(),
-        "본문 파일을 읽는다"
-    );
-    click(&mut ui, "concept-conf-up");
-    assert_eq!(concept_row(&db).unwrap()["confidence"], 3);
-    assert!(ui.debug_bounds("concept-conf-up").is_some());
-    click(&mut ui, "concept-status");
-    assert_eq!(concept_row(&db).unwrap()["status"], "learned");
-    // 학습 중 탭에서 빠졌다 — 전체에서 다시 고른다
-    click(&mut ui, "concept-tab-all");
-    click(&mut ui, "concept-row-1");
-    // 편집 → 저장: 파일 먼저, 그다음 제목/요약/태그
-    click(&mut ui, "concept-edit");
-    click(&mut ui, "concept-edit-tags");
-    ui.simulate_keystrokes("cmd-a");
-    ui.simulate_input("#db, storage");
-    click(&mut ui, "concept-save");
-    let r = concept_row(&db).unwrap();
-    assert_eq!(r["tags"], serde_json::json!(["db", "storage"]));
-    assert!(
-        ui.debug_bounds("concept-edit-tags").is_none(),
-        "저장하면 보기로"
-    );
-    // 고친 게 있으면 다른 줄로 가기 전에 묻는다
-    click(&mut ui, "concept-edit");
-    click(&mut ui, "concept-edit-title");
-    ui.simulate_input("!");
-    ui.run_until_parked();
-    click(&mut ui, "concept-tab-learning");
-    assert!(
-        ui.debug_bounds("concept-unsaved-keep").is_some(),
-        "초안 가드"
-    );
-    click(&mut ui, "concept-unsaved-keep");
-    assert!(ui.debug_bounds("concept-edit-title").is_some(), "계속 편집");
-    click(&mut ui, "concept-cancel");
-    // 지우기 — 확인 → 노트 쪽 역참조, 본문 폴더, 행
-    click(&mut ui, "concept-delete");
-    click(&mut ui, "concept-delete-confirm");
-    assert!(concept_row(&db).is_none());
-    assert!(!dir.join("vault/concepts/01JW").exists());
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    assert!(amber_gpui::note_concepts::load_note_concepts(&d, "A.md").is_empty());
-    ui.update(|_, cx| assert_eq!(spike().read(cx).concepts.selected, None));
-}
-
-#[gpui_kit::test]
-fn ai_augment_previews_then_applies_the_new_note(cx: &mut TestAppContext) {
-    let (db, dir) = concept_db("concept-augment");
-    let note = serde_json::json!({
-        "title": "WAL",
-        "summary": "append first",
-        "detail_markdown": "# WAL\n\nmore detail",
-        "tags": ["db", "wal"],
-        "confidence_suggestion": 2,
-        "source_excerpt": null
-    })
-    .to_string();
-    let quoted = serde_json::to_string(&note).unwrap();
-    let bin = fake_claude(&dir, &quoted[1..quoted.len() - 1]);
-    connect_fake(&db, &bin);
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.til");
-    click(&mut ui, "concept-row-1");
-    click(&mut ui, "concept-augment");
-    ui.simulate_input("add examples");
-    click(&mut ui, "augment-chip-0");
-    click(&mut ui, "augment-run");
-    for _ in 0..80 {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        ui.executor()
-            .advance_clock(std::time::Duration::from_millis(100));
-        ui.run_until_parked();
-        if ui.debug_bounds("augment-apply").is_some() {
-            break;
-        }
-    }
-    assert!(
-        ui.debug_bounds("augment-preview").is_some(),
-        "결과 미리보기"
-    );
-    let sent = std::fs::read_to_string(dir.join("fake-claude.in")).unwrap();
-    assert!(sent.contains("add examples"), "{sent}");
-    click(&mut ui, "augment-apply");
-    let r = concept_row(&db).unwrap();
-    assert_eq!(
-        (r["title"].clone(), r["summary"].clone()),
-        ("WAL".into(), "append first".into())
-    );
-    assert_eq!(r["tags"], serde_json::json!(["db", "wal"]));
-    assert_eq!(r["confidence"], 2, "확신은 보강이 건드리지 않는다");
-    // 파일은 앞머리(id)를 달고 저장된다 — 읽기는 앞머리를 뗀 본문
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    assert_eq!(
-        amber_gpui::vault::read_concept_note(&d, "concepts/01JW/index.md").unwrap(),
-        "# WAL\n\nmore detail"
-    );
-    assert!(
-        std::fs::read_to_string(dir.join("vault/concepts/01JW/index.md"))
-            .unwrap()
-            .starts_with("---\nid: 01JW\n---")
-    );
-    assert!(ui.debug_bounds("augment-apply").is_none());
-}
-
-fn concepts_of(db: &PathBuf) -> Vec<serde_json::Map<String, serde_json::Value>> {
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    d.select("SELECT * FROM concepts ORDER BY id", &[]).unwrap()
-}
-
-#[gpui_kit::test]
-fn adding_a_concept_by_hand_saves_the_row_then_the_note(cx: &mut TestAppContext) {
-    let db = seeded("concept-add", &[]);
-    let dir = db.parent().unwrap().to_path_buf();
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.til");
-    click(&mut ui, "concept-add");
-    ui.simulate_input("short");
-    ui.run_until_parked();
-    assert!(ui.debug_bounds("add-generate").is_some());
-    click(&mut ui, "add-manual");
-    // 제목, 요약이 비면 막는다
-    click(&mut ui, "add-save");
-    assert!(concepts_of(&db).is_empty());
-    click(&mut ui, "add-title");
-    ui.simulate_input("Backpressure");
-    click(&mut ui, "add-summary");
-    ui.simulate_input("slow the producer");
-    click(&mut ui, "add-tags");
-    ui.simulate_input("kafka, #streams");
-    click(&mut ui, "add-conf-2");
-    click(&mut ui, "add-body");
-    ui.simulate_input("# Backpressure");
-    click(&mut ui, "add-save");
-    let rows = concepts_of(&db);
-    assert_eq!(rows.len(), 1);
-    let r = &rows[0];
-    assert_eq!(r["title"], "Backpressure");
-    assert_eq!(
-        (r["status"].clone(), r["confidence"].clone()),
-        ("learning".into(), 2.into())
-    );
-    assert_eq!(r["source"], "short");
-    assert_eq!(r["source_kind"], "paste");
-    let ulid = r["ulid"].as_str().unwrap();
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    assert_eq!(
-        amber_gpui::vault::read_concept_note(&d, r["detail_path"].as_str().unwrap()).unwrap(),
-        "# Backpressure"
-    );
-    assert!(dir.join(format!("vault/concepts/{ulid}/index.md")).exists());
-    let tags = amber_gpui::concepts::get_concept(&d, r["id"].as_i64().unwrap())
-        .unwrap()
-        .unwrap();
-    assert_eq!(tags["tags"], serde_json::json!(["kafka", "streams"]));
-    assert!(ui.debug_bounds("add-save").is_none(), "저장하면 닫힌다");
-    ui.update(|_, cx| assert_eq!(spike().read(cx).concepts.list.len(), 1));
-}
-
-#[gpui_kit::test]
-fn adding_a_concept_with_ai_fills_the_review(cx: &mut TestAppContext) {
-    let db = seeded("concept-add-ai", &[]);
-    let dir = db.parent().unwrap().to_path_buf();
-    let note = serde_json::json!({
-        "title": "MVCC",
-        "summary": "snapshots for readers",
-        "detail_markdown": "# MVCC",
-        "tags": ["db"],
-        "confidence_suggestion": 1,
-        "source_excerpt": null
-    })
-    .to_string();
-    let quoted = serde_json::to_string(&note).unwrap();
-    connect_fake(&db, &fake_claude(&dir, &quoted[1..quoted.len() - 1]));
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.til");
-    click(&mut ui, "concept-add");
-    ui.simulate_input("Q: what is MVCC? A: readers get a snapshot of the rows");
-    ui.run_until_parked();
-    click(&mut ui, "add-generate");
-    for _ in 0..200 {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        ui.executor()
-            .advance_clock(std::time::Duration::from_millis(100));
-        ui.run_until_parked();
-        let done = ui.update(|_, cx| {
-            spike()
-                .read(cx)
-                .concepts
-                .add
-                .as_ref()
-                .is_some_and(|a| a.step == crate::concept_add::Step::Preview)
-        });
-        if done {
-            break;
-        }
-    }
-    let title = ui.update(|_, cx| {
-        let s = spike().read(cx);
-        s.concepts
-            .add
-            .as_ref()
-            .unwrap()
-            .title
-            .read(cx)
-            .value()
-            .to_string()
-    });
-    assert_eq!(title, "MVCC");
-    // 결과가 떠 있으면 닫기 전에 묻는다(친 게 있어 그 전에 한 번 더)
-    ui.simulate_keystrokes("escape");
-    discard_typed(&mut ui);
-    assert!(ui.debug_bounds("add-keep").is_some());
-    click(&mut ui, "add-keep");
-    click(&mut ui, "add-save");
-    assert_eq!(concepts_of(&db)[0]["summary"], "snapshots for readers");
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    assert_eq!(
-        amber_gpui::concepts::get_setting(&d, "default_instruction")
-            .unwrap()
-            .as_deref(),
-        Some(""),
-        "지시문은 다음 추가의 기본값으로 남는다"
-    );
-}
-
-#[gpui_kit::test]
-fn promoting_a_note_selection_makes_a_linked_concept(cx: &mut TestAppContext) {
-    let db = seeded("concept-promote", &[]);
-    vault_note(
-        &db,
-        "A.md",
-        "# A\n\nThe quick brown fox jumps over the lazy dog\n",
-    );
-    let dir = db.parent().unwrap().to_path_buf();
-    let note = serde_json::json!({
-        "title": "Quick fox",
-        "summary": "a pangram",
-        "detail_markdown": "# Quick fox",
-        "tags": ["english"],
-        "confidence_suggestion": 1,
-        "source_excerpt": null
-    })
-    .to_string();
-    let quoted = serde_json::to_string(&note).unwrap();
-    connect_fake(&db, &fake_claude(&dir, &quoted[1..quoted.len() - 1]));
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.notes");
-    click(&mut ui, "tree-A.md");
-    let b = bounds(&mut ui, "note-block-0");
-    let y = b.origin.y + b.size.height - px(14.);
-    drag_points(
-        &mut ui,
-        point(b.origin.x + px(2.), y),
-        point(b.origin.x + px(120.), y),
-        Modifiers::none(),
-    );
-    click(&mut ui, "cmt-promote");
-    for _ in 0..200 {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        ui.executor()
-            .advance_clock(std::time::Duration::from_millis(100));
-        ui.run_until_parked();
-        let done = ui.update(|_, cx| {
-            spike()
-                .read(cx)
-                .concepts
-                .add
-                .as_ref()
-                .is_some_and(|a| a.step == crate::concept_add::Step::Preview)
-        });
-        if done {
-            break;
-        }
-    }
-    let sent = std::fs::read_to_string(dir.join("fake-claude.in")).unwrap();
-    assert!(sent.contains("[개념으로 만들 부분]\nThe quick"), "{sent}");
-    assert!(sent.contains("[출처 노트 전체 (문맥)]\n# A"), "{sent}");
-    assert!(
-        ui.debug_bounds("add-preview").is_some(),
-        "올리기는 미리보기부터"
-    );
-    click(&mut ui, "add-save");
-    let rows = concepts_of(&db);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["source_kind"], "file");
-    let src: serde_json::Value = serde_json::from_str(rows[0]["source"].as_str().unwrap()).unwrap();
-    assert_eq!(src["root"], "vault/notes");
-    assert_eq!(src["noteRel"], "A.md");
-    assert!(src["anchor"].as_str().unwrap().starts_with("The quick"));
-    // 노트 쪽 역참조와 노트 아래 칩
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    let links = amber_gpui::note_concepts::load_note_concepts(&d, "A.md");
-    assert_eq!(links[0]["title"], "Quick fox");
-    click(&mut ui, "note-made-1");
-    ui.update(|_, cx| {
-        let s = spike().read(cx);
-        assert!(s.section == crate::Section::Til);
-        assert_eq!((s.concepts.status, s.concepts.selected), ("all", Some(1)));
-    });
-    assert!(
-        ui.debug_bounds("concept-source").is_some(),
-        "출처 노트 단추"
-    );
-}
-
-#[gpui_kit::test]
 fn escape_asks_before_dropping_what_was_typed(cx: &mut TestAppContext) {
     let db = seeded("close-dirty", &[]);
     vault_note(&db, "Inbox.md", "# Inbox\n");
@@ -5198,30 +4812,23 @@ fn escape_asks_before_dropping_what_was_typed(cx: &mut TestAppContext) {
 fn quick_search_finds_across_kinds_and_shortcuts_switch_tabs(cx: &mut TestAppContext) {
     let db = seeded("quick-search", &[]);
     vault_note(&db, "Eng/Log.md", "# Log\n\nwrite-ahead log\n");
-    {
-        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-        d.execute(
-            "INSERT INTO concepts (ulid, title, summary, detail_path) VALUES ('01J', 'Write-ahead log', 's', 'concepts/01J/index.md')",
-            &[],
-        )
-        .unwrap();
-    }
+    vault_diagram(&db, "log.mmd", "flowchart LR\n  log --> disk\n");
     let mut ui = open(cx, &db);
-    // ⌘2 = 개념, ⌘, = 설정(모달이 떠 있으면 탭 단축키는 양보)
+    // ⌘2 = 노트, ⌘, = 설정(모달이 떠 있으면 탭 단축키는 양보)
     ui.simulate_keystrokes("cmd-2");
-    ui.update(|_, cx| assert!(spike().read(cx).section == crate::Section::Til));
+    ui.update(|_, cx| assert!(spike().read(cx).section == crate::Section::Notes));
     ui.simulate_keystrokes("cmd-,");
     assert!(ui.debug_bounds("set-tab-ai").is_some());
     ui.simulate_keystrokes("cmd-1");
     ui.update(|_, cx| {
         assert!(
-            spike().read(cx).section == crate::Section::Til,
+            spike().read(cx).section == crate::Section::Notes,
             "모달 중엔 양보"
         )
     });
     ui.simulate_keystrokes("escape");
     ui.run_until_parked();
-    // ⌘K — 개념이 먼저, 노트가 다음
+    // ⌘K — 노트가 먼저, 다이어그램이 다음
     ui.simulate_keystrokes("cmd-k");
     assert!(ui.debug_bounds("search-input").is_some());
     ui.simulate_input("log");
@@ -5236,10 +4843,10 @@ fn quick_search_finds_across_kinds_and_shortcuts_switch_tabs(cx: &mut TestAppCon
     ui.update(|_, cx| {
         let s = spike().read(cx);
         assert!(s.search.is_none());
-        assert!(s.section == crate::Section::Notes);
-        assert_eq!(s.notes.selected.as_deref(), Some("Eng/Log.md"));
+        assert!(s.section == crate::Section::Diagrams);
+        assert_eq!(s.diagrams.selected.as_deref(), Some("log.mmd"));
     });
-    // 다시 ⌘P → 개념을 누르면 개념 탭에서 그 개념
+    // 다시 ⌘P → 노트를 누르면 노트 탭에서 그 노트
     ui.simulate_keystrokes("cmd-p");
     ui.update(|_, cx| assert!(spike().read(cx).search.is_some(), "⌘P 가 열린다"));
     ui.simulate_input("write");
@@ -5249,8 +4856,8 @@ fn quick_search_finds_across_kinds_and_shortcuts_switch_tabs(cx: &mut TestAppCon
     click(&mut ui, "search-hit-0");
     ui.update(|_, cx| {
         let s = spike().read(cx);
-        assert!(s.section == crate::Section::Til);
-        assert_eq!(s.concepts.selected, Some(1));
+        assert!(s.section == crate::Section::Notes);
+        assert_eq!(s.notes.selected.as_deref(), Some("Eng/Log.md"));
     });
 }
 
@@ -5582,7 +5189,7 @@ fn first_run_onboarding_connects_the_detected_cli_or_skips(cx: &mut TestAppConte
     assert!(ui.debug_bounds("onb-card-claude").is_some(), "감지한 CLI");
     // ⌘ 단축키는 안내가 떠 있으면 양보한다
     ui.simulate_keystrokes("cmd-2");
-    ui.update(|_, cx| assert!(spike().read(cx).section != crate::Section::Til));
+    ui.update(|_, cx| assert!(spike().read(cx).section != crate::Section::Notes));
     click(&mut ui, "onb-card-codex");
     click(&mut ui, "onb-connect");
     let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
@@ -5638,62 +5245,6 @@ fn the_login_window_shows_the_url_and_takes_a_code(cx: &mut TestAppContext) {
     ui.update(|_, cx| assert!(spike().read(cx).auth.is_some()));
 }
 
-// 위젯 카드는 끌어서 넘긴다(Swipe deck) — 멀리 던지면 다음, 조금 끌다 놓으면 제자리
-#[gpui_kit::test]
-fn the_widget_card_swipes_to_the_next_concept(cx: &mut TestAppContext) {
-    let db = seeded("widget-swipe", &[]);
-    {
-        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-        for q in [
-            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JA', 'Write-ahead log', 'log first', 'concepts/01JA/index.md', 'learning', 2)",
-            "INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('01JC', 'Idempotency key', 'one effect', 'concepts/01JC/index.md', 'learning', 1)",
-        ] {
-            d.execute(q, &[]).unwrap();
-        }
-    }
-    let mut ui = open(cx, &db);
-    click(&mut ui, "topbar-widget");
-    let h = ui.update(|_, cx| spike().read(cx).widget).expect("위젯 창");
-    let mut w = VisualTestContext::from_window(h.into(), cx);
-    w.run_until_parked();
-    // 위젯 창 안에서는 그 창을 다시 빌릴 수 없다 — 메인 창에서 읽는다
-    let idx =
-        |ui: &mut VisualTestContext| ui.update(|_, cx| h.update(cx, |w, _, _| w.idx).unwrap());
-    let deck = bounds(&mut w, "widget-deck").center();
-    // 천천히(375px/s) 끈다 — 빠르면(700px/s 넘게) 짧아도 던진 것으로 친다
-    let slow = |w: &mut VisualTestContext, dx: f32| {
-        w.simulate_mouse_move(deck, None, Modifiers::none());
-        w.simulate_mouse_down(deck, MouseButton::Left, Modifiers::none());
-        let steps = (dx.abs() / 15.) as i32;
-        for i in 1..=steps {
-            std::thread::sleep(std::time::Duration::from_millis(40));
-            let p = point(deck.x + px(dx.signum() * 15. * i as f32), deck.y);
-            w.simulate_mouse_move(p, MouseButton::Left, Modifiers::none());
-            w.run_until_parked();
-        }
-        w.simulate_mouse_up(
-            point(deck.x + px(dx), deck.y),
-            MouseButton::Left,
-            Modifiers::none(),
-        );
-        w.run_until_parked();
-    };
-    // 조금(60px) 끌다 놓으면 그대로
-    slow(&mut w, -60.);
-    assert_eq!(idx(&mut ui), 0);
-    // 멀리(150px) 왼쪽으로 끌어 놓으면 다음 카드
-    slow(&mut w, -150.);
-    assert_eq!(idx(&mut ui), 1);
-    // 짧아도 빠르게 오른쪽으로 던지면 이전(한 바퀴 돈다)
-    drag_points(
-        &mut w,
-        deck,
-        point(deck.x + px(60.), deck.y),
-        Modifiers::none(),
-    );
-    assert_eq!(idx(&mut ui), 0);
-}
-
 // 창 자리 — 지금 앱(tauri-plugin-window-state)이 남긴 파일을 그대로 읽고, 같은 꼴로 고쳐 쓴다
 #[gpui_kit::test]
 fn window_state_shares_the_tauri_file(cx: &mut TestAppContext) {
@@ -5722,30 +5273,7 @@ fn window_state_shares_the_tauri_file(cx: &mut TestAppContext) {
             "최대화한 채 끝낸 메인"
         )
     });
-    // 위젯은 처음 열 때 적어 둔 자리에
-    click(&mut ui, "topbar-widget");
-    let h = ui.update(|_, cx| spike().read(cx).widget).expect("위젯 창");
-    let first = ui.update(|_, cx| h.update(cx, |_, window, _| window.bounds()).unwrap());
-    let restored =
-        ui.update(|_, cx| crate::shell::widget_bounds(&dir, size(px(320.), px(210.)), cx));
-    assert_eq!(Some(first), restored);
-    // 숨기면 물리 픽셀(시험 창 배율 2)로 적고, 다른 창의 기록은 건드리지 않는다
-    ui.update(|_, cx| {
-        let _ = h.update(cx, |w, window, cx| w.hide(window, cx));
-    });
-    ui.run_until_parked();
-    let saved = read();
-    assert_eq!(saved["widget"]["visible"], false);
-    assert_eq!(saved["widget"]["decorated"], false);
-    assert_eq!(
-        (
-            saved["widget"]["width"].clone(),
-            saved["widget"]["height"].clone()
-        ),
-        (640.into(), 420.into())
-    );
-    assert_eq!(saved["main"]["prev_x"], 100);
-    // 메인 — 최대화가 아니면 내용 크기와 자리를 적는다
+    // 메인 — 최대화가 아니면 내용 크기와 자리를 물리 픽셀(시험 창 배율 2)로 적고, 다른 창의 기록은 건드리지 않는다
     let w = ui.update(|window, _| {
         crate::shell::save_window(&dir, crate::shell::MAIN, window, true);
         window.viewport_size().width
@@ -5754,11 +5282,12 @@ fn window_state_shares_the_tauri_file(cx: &mut TestAppContext) {
     assert_eq!(saved["main"]["maximized"], false);
     assert_eq!(saved["main"]["decorated"], true);
     assert_eq!(saved["main"]["width"], (w.as_f32() * 2.).round() as i64);
+    assert_eq!(saved["widget"]["width"], 640, "지금 앱의 다른 창 기록");
 }
 
-// ⌘W(닫기 단추와 같다) — 메인은 자리를 적고 숨는다(창은 남는다), 위젯 창에서는 위젯 숨기기
+// ⌘W(닫기 단추와 같다) — 메인은 자리를 적고 숨는다(창은 남는다)
 #[gpui_kit::test]
-fn close_window_hides_the_main_window_and_the_widget(cx: &mut TestAppContext) {
+fn close_window_hides_the_main_window(cx: &mut TestAppContext) {
     let db = seeded("closewin", &[]);
     let dir = db.parent().unwrap().to_path_buf();
     let mut ui = open(cx, &db);
@@ -5776,107 +5305,6 @@ fn close_window_hides_the_main_window_and_the_widget(cx: &mut TestAppContext) {
         ui.update(|_, cx| cx.windows().contains(&main)),
         "창은 닫지 않는다"
     );
-    click(&mut ui, "topbar-widget");
-    let h = ui.update(|_, cx| spike().read(cx).widget).expect("위젯 창");
-    ui.update(|_, cx| {
-        let _ = h.update(cx, |_, window, cx| {
-            window.activate_window();
-            window.dispatch_action(Box::new(crate::shell::CloseWindow), cx)
-        });
-    });
-    ui.run_until_parked();
-    assert!(
-        ui.update(|_, cx| h.update(cx, |_, _, _| ()).is_err()),
-        "위젯은 숨는다"
-    );
-    assert!(
-        ui.update(|_, cx| cx.windows().contains(&main)),
-        "메인은 그대로"
-    );
-}
-
-#[gpui_kit::test]
-fn the_widget_window_flips_concepts_and_updates_the_main_window(cx: &mut TestAppContext) {
-    let db = seeded("widget", &[]);
-    {
-        let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-        for (u, title, conf) in [("01JA", "Alpha", 1), ("01JB", "Beta", 2)] {
-            d.execute(
-                &format!("INSERT INTO concepts (ulid, title, summary, detail_path, status, confidence) VALUES ('{u}', '{title}', 's', 'concepts/{u}/index.md', 'learning', {conf})"),
-                &[],
-            )
-            .unwrap();
-        }
-    }
-    let mut ui = open(cx, &db);
-    click(&mut ui, "topbar-widget");
-    let h = ui
-        .update(|_, cx| spike().read(cx).widget)
-        .expect("위젯 창이 열린다");
-    // 지금 열린 위젯 창(숨겼다 다시 열면 새 창이다)
-    let titles = |ui: &mut VisualTestContext| {
-        ui.update(|_, cx| {
-            let h = spike().read(cx).widget.expect("위젯 창");
-            h.update(cx, |w, _, _| {
-                w.queue
-                    .iter()
-                    .map(|r| r["title"].as_str().unwrap().to_string())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap()
-        })
-    };
-    // 학습 중 큐 — 낮은 확신부터
-    assert_eq!(titles(&mut ui), ["Alpha", "Beta"]);
-    ui.update(|_, cx| h.update(cx, |w, _, cx| w.go(-1, cx)).unwrap());
-    ui.update(|_, cx| {
-        assert_eq!(
-            h.update(cx, |w, _, _| w.idx).unwrap(),
-            1,
-            "처음에서 뒤로 = 끝"
-        )
-    });
-    // 숨겼다가 다시 열면 같은 카드, 같은 자리(창은 닫고 엔티티와 자리를 메인이 쥔다)
-    let moved = Bounds::new(point(px(40.), px(60.)), size(px(320.), px(210.)));
-    ui.update(|_, cx| {
-        // 창을 닫으며 끝나서 update 는 '창 없음'을 돌려준다
-        let _ = h.update(cx, |w, window, cx| {
-            window.resize(moved.size);
-            w.hide(window, cx)
-        });
-    });
-    ui.run_until_parked();
-    let saved = ui.update(|_, cx| spike().read(cx).widget_bounds);
-    assert!(saved.is_some(), "숨길 때 자리를 맡긴다");
-    click(&mut ui, "topbar-widget");
-    let h = ui
-        .update(|_, cx| spike().read(cx).widget)
-        .expect("다시 열린다");
-    ui.update(|_, cx| {
-        assert_eq!(h.update(cx, |w, _, _| w.idx).unwrap(), 1, "넘기던 카드");
-        let b = h.update(cx, |_, window, _| window.bounds()).unwrap();
-        assert_eq!(Some(b), saved, "그 자리");
-    });
-    // 확신 + → 점만 바로, 순서는 다음 이동부터
-    ui.update(|_, cx| h.update(cx, |w, _, cx| w.conf(1, cx)).unwrap());
-    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    assert_eq!(
-        amber_gpui::concepts::get_concept(&d, 2).unwrap().unwrap()["confidence"],
-        3
-    );
-    // 학습완료 → 큐에서 빠지고 메인 목록도 다시 읽는다
-    ui.update(|_, cx| h.update(cx, |w, _, cx| w.complete(cx)).unwrap());
-    assert_eq!(titles(&mut ui), ["Alpha"]);
-    assert_eq!(
-        amber_gpui::concepts::get_concept(&d, 2).unwrap().unwrap()["status"],
-        "learned"
-    );
-    // 메인에서 바뀌면 위젯은 다음 이동 때 다시 읽는다
-    d.execute("UPDATE concepts SET status = 'learned' WHERE id = 1", &[])
-        .unwrap();
-    ui.update(|_, cx| spike().update(cx, |s, _| s.reload_concepts()));
-    ui.update(|_, cx| h.update(cx, |w, _, cx| w.go(1, cx)).unwrap());
-    assert!(titles(&mut ui).is_empty());
 }
 
 #[gpui_kit::test]

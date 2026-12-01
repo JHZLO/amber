@@ -1,16 +1,14 @@
-// 빠른 검색(⌘K, ⌘P) — 지금 앱 SearchModal.tsx. 개념(제목, 요약, 태그), 노트와 다이어그램 파일(이름 + 본문)을 한 자리에서.
+// 빠른 검색(⌘K, ⌘P) — 지금 앱 SearchModal.tsx. 노트와 다이어그램 파일(이름 + 본문)을 한 자리에서.
 // 종류마다 8개까지(한 종류가 목록을 독점하지 않게), 200ms 늦춰 찾는다. ↑↓ 로 고르고 Enter 로 연다.
 // 결과 칸 높이는 고정 — 치는 동안 창이 커졌다 작아지지 않게.
 
 use std::time::Duration;
 
-use amber_gpui::concepts::{self, ConceptFilter};
 use amber_gpui::i18n::t;
 use amber_gpui::vault;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use serde_json::Value as Json;
 
 use crate::assets::icon;
 use crate::day_card::Tag;
@@ -22,7 +20,6 @@ const PER_KIND: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
-    Concept(i64),
     Note(String),
     Diagram(String),
 }
@@ -44,41 +41,8 @@ pub struct QuickSearch {
     debounce: Option<Task<()>>,
 }
 
-/// 찾기 — 개념, 노트, 다이어그램 순. 루트가 사라졌거나 실패한 종류는 조용히 비운다
+/// 찾기 — 노트, 다이어그램 순. 루트가 사라졌거나 실패한 종류는 조용히 비운다
 pub fn run_search(db: &amber_gpui::db::Db, q: &str) -> Vec<Hit> {
-    let concepts = concepts::list_concepts(
-        db,
-        &ConceptFilter {
-            status: "all".into(),
-            search: Some(q.to_string()),
-            tags: None,
-            sort: Some("recent_updated".into()),
-            limit: Some(PER_KIND as f64),
-        },
-    )
-    .unwrap_or_default();
-    let mut out: Vec<Hit> = concepts
-        .iter()
-        .map(|c| Hit {
-            kind: Kind::Concept(c.get("id").and_then(Json::as_i64).unwrap_or_default()),
-            title: c
-                .get("title")
-                .and_then(Json::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            sub: c
-                .get("summary")
-                .and_then(Json::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            r#where: crate::concept_detail::tags_of(c)
-                .iter()
-                .take(3)
-                .map(|t| format!("#{t}"))
-                .collect::<Vec<_>>()
-                .join(" "),
-        })
-        .collect();
     let files = |tree: vault::Tree, note: bool| -> Vec<Hit> {
         tree.search(q, PER_KIND)
             .unwrap_or_default()
@@ -95,7 +59,7 @@ pub fn run_search(db: &amber_gpui::db::Db, q: &str) -> Vec<Hit> {
             })
             .collect()
     };
-    out.extend(files(vault::notes(db), true));
+    let mut out = files(vault::notes(db), true);
     out.extend(files(vault::Tree::new(db, &vault::DIAGRAMS), false));
     out
 }
@@ -176,7 +140,6 @@ impl Spike {
     pub(crate) fn open_hit(&mut self, hit: Hit, window: &mut Window, cx: &mut Context<Self>) {
         self.close_search(window, cx);
         match hit.kind {
-            Kind::Concept(id) => self.go_to_concept(id, window, cx),
             Kind::Note(path) => {
                 self.switch_section(Section::Notes, cx);
                 self.request_open_note(&path, cx);
@@ -267,7 +230,6 @@ impl Spike {
         for (i, h) in qs.hits.iter().enumerate() {
             let selected = i == qs.idx;
             let kind = match h.kind {
-                Kind::Concept(_) => t("app.quicksearch.kind.concept"),
                 Kind::Note(_) => t("app.quicksearch.kind.note"),
                 Kind::Diagram(_) => t("app.quicksearch.kind.diagram"),
             };
@@ -328,7 +290,7 @@ impl Spike {
                             .gap(px(6.))
                             .text_size(px(12.))
                             .text_color(k.text_3)
-                            .child(crate::concepts_view::chip(k).child(kind))
+                            .child(crate::report_view::chip(k).child(kind))
                             .when(!h.r#where.is_empty(), |d| d.child(h.r#where.clone())),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -432,7 +394,7 @@ mod tests {
     use amber_gpui::db::{Clock, Db};
 
     #[test]
-    fn concepts_come_first_then_notes_then_diagrams() {
+    fn notes_come_first_then_diagrams() {
         let dir = std::env::temp_dir().join(format!("amber-search-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("vault/notes/Eng")).unwrap();
@@ -449,21 +411,15 @@ mod tests {
         .unwrap();
         let db = Db::open(dir.join("amber.db").to_str().unwrap(), Clock::System).unwrap();
         amber_gpui::migrate::run(&db).unwrap();
-        db.execute(
-            "INSERT INTO concepts (ulid, title, summary, detail_path) VALUES ('01J', 'Write-ahead log', 's', 'concepts/01J/index.md')",
-            &[],
-        )
-        .unwrap();
         let hits = run_search(&db, "log");
         let kinds: Vec<&str> = hits
             .iter()
             .map(|h| match h.kind {
-                Kind::Concept(_) => "c",
                 Kind::Note(_) => "n",
                 Kind::Diagram(_) => "d",
             })
             .collect();
-        assert_eq!(kinds, ["c", "n", "d"]);
-        assert_eq!(hits[1].r#where, "Eng");
+        assert_eq!(kinds, ["n", "d"]);
+        assert_eq!(hits[0].r#where, "Eng");
     }
 }

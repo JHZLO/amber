@@ -39,7 +39,7 @@ const ko = {
 
   // 빠른 검색 (⌘K) — 종류 칩은 레일 라벨과 달리 단수 의미라 별도 키
   "app.quicksearch.title": "빠른 검색",
-  "app.quicksearch.placeholder": "노트·다이어그램·개념 검색 (이름·본문)…",
+  "app.quicksearch.placeholder": "노트, 다이어그램 검색 (이름, 본문)…",
   "app.quicksearch.hint": "↑↓ 이동 · Enter 열기 · Esc 닫기",
   "app.quicksearch.emptyPrompt": "이름이나 본문에 들어간 말을 입력해 보세요.",
   "app.quicksearch.searching": "찾는 중…",
@@ -92,7 +92,7 @@ const en: Record<keyof typeof ko, string> = {
   "app.empty.selectConcept": "Select a concept to see its details here.",
 
   "app.quicksearch.title": "Quick Search",
-  "app.quicksearch.placeholder": "Search notes, diagrams, concepts (name · content)…",
+  "app.quicksearch.placeholder": "Search notes and diagrams (name, content)…",
   "app.quicksearch.hint": "↑↓ navigate · Enter open · Esc close",
   "app.quicksearch.emptyPrompt": "Type a word from a name or its content.",
   "app.quicksearch.searching": "Searching…",

@@ -1,7 +1,7 @@
 // 앱 껍데기 — 지금 앱 src-tauri/lib.rs 의 창, 트레이, 메뉴, 종료 정리.
 //  - 데이터 폴더: ~/Library/Application Support/dev.jhzlo.amber (지금 앱과 같은 DB, vault)
 //  - 창 자리: tauri-plugin-window-state 와 같은 파일, 같은 꼴(.window-state.json, 물리 픽셀) — 두 앱을 번갈아 써도 이어진다
-//  - 메인 창을 닫으면 숨긴다(앱은 메뉴 막대 트레이에 남는다). 트레이: 위젯 열기/숨기기, 메인 창 열기, 종료
+//  - 메인 창을 닫으면 숨긴다(앱은 메뉴 막대 트레이에 남는다). 트레이: 메인 창 열기, 종료
 //  - 종료할 때 AI CLI 자식 프로세스를 정리한다(⌘Q, 트레이, Dock 어느 길이든)
 
 use std::path::{Path, PathBuf};
@@ -21,7 +21,6 @@ use crate::Spike;
 const APP_ID: &str = "dev.jhzlo.amber";
 const STATE_FILE: &str = ".window-state.json";
 pub(crate) const MAIN: &str = "main";
-pub(crate) const WIDGET: &str = "widget";
 
 actions!(
     amber,
@@ -132,11 +131,6 @@ pub(crate) fn main_bounds(dir: &Path, cx: &App) -> WindowBounds {
     }
 }
 
-/// 위젯 자리 — 크기는 늘 같다(늘이지 못하는 창)
-pub(crate) fn widget_bounds(dir: &Path, size_px: Size<Pixels>, cx: &App) -> Option<Bounds<Pixels>> {
-    restore_bounds(&load(dir, WIDGET)?, size_px, cx)
-}
-
 /// 주 화면의 배율 — 창을 열기 전이라 창에 물을 수 없다
 fn screen_scale() -> f32 {
     let Some(cls) = AnyClass::get(c"NSScreen") else {
@@ -184,22 +178,6 @@ fn show_main(main_window: AnyWindowHandle, cx: &mut App) {
     cx.activate(true);
 }
 
-/// 위젯이 떠 있나 — 숨긴 위젯은 창이 닫혀 손잡이가 낡는다
-fn widget_open(spike: &Entity<Spike>, cx: &mut App) -> Option<WindowHandle<crate::widget::Widget>> {
-    let h = spike.read(cx).widget?;
-    h.update(cx, |_, _, _| ()).ok().map(|_| h)
-}
-
-fn toggle_widget(main_window: AnyWindowHandle, spike: &Entity<Spike>, cx: &mut App) {
-    if let Some(h) = widget_open(spike, cx) {
-        let _ = h.update(cx, |w, window, cx| w.hide(window, cx));
-    } else {
-        let _ = main_window.update(cx, |_, window, cx| {
-            spike.update(cx, |s, cx| s.open_widget(window, cx));
-        });
-    }
-}
-
 /// 메뉴 막대용 단색 template 아이콘(앱 아이콘과 따로) — macOS 가 알파를 마스크로 라이트/다크에 맞춘다
 fn tray_icon() -> Option<Icon> {
     let png = include_bytes!("../../src-tauri/icons/tray.png");
@@ -220,10 +198,9 @@ struct Tray(#[allow(dead_code)] TrayIcon);
 
 impl Global for Tray {}
 
-fn tray(main_window: AnyWindowHandle, spike: WeakEntity<Spike>, cx: &mut App) {
+fn tray(main_window: AnyWindowHandle, cx: &mut App) {
     let menu = TrayMenu::new();
     let items = [
-        TrayItem::with_id("toggle_widget", "위젯 열기/숨기기", true, None),
         TrayItem::with_id("open_main", "메인 창 열기", true, None),
         TrayItem::with_id("quit", "종료", true, None),
     ];
@@ -248,16 +225,10 @@ fn tray(main_window: AnyWindowHandle, spike: WeakEntity<Spike>, cx: &mut App) {
     }));
     cx.spawn(async move |cx| {
         while let Some(id) = rx.next().await {
-            cx.update(|cx| {
-                let Some(spike) = spike.upgrade() else {
-                    return;
-                };
-                match id.as_str() {
-                    "toggle_widget" => toggle_widget(main_window, &spike, cx),
-                    "open_main" => show_main(main_window, cx),
-                    "quit" => cx.quit(),
-                    _ => {}
-                }
+            cx.update(|cx| match id.as_str() {
+                "open_main" => show_main(main_window, cx),
+                "quit" => cx.quit(),
+                _ => {}
             });
         }
     })
@@ -292,7 +263,7 @@ pub(crate) fn menus(main_window: AnyWindowHandle, spike: WeakEntity<Spike>, cx: 
             }
         })
     });
-    // ⌘W 도 닫기 단추와 같다 — 메인은 숨기고, 위젯은 위젯의 숨기기
+    // ⌘W 도 닫기 단추와 같다 — 메인은 숨긴다
     cx.on_action(move |_: &CloseWindow, cx| {
         let spike = spike.clone();
         cx.defer(move |cx| {
@@ -302,8 +273,6 @@ pub(crate) fn menus(main_window: AnyWindowHandle, spike: WeakEntity<Spike>, cx: 
             if cx.active_window() == Some(main_window) {
                 let dir = spike.read(cx).db.data_dir();
                 let _ = main_window.update(cx, |_, window, _| hide_main(&dir, window));
-            } else if let Some(h) = widget_open(&spike, cx) {
-                let _ = h.update(cx, |w, window, cx| w.hide(window, cx));
             }
         })
     });
@@ -340,27 +309,16 @@ pub(crate) fn install(main_window: AnyWindowHandle, spike: Entity<Spike>, cx: &m
         });
     });
 
-    let weak = spike.downgrade();
-    menus(main_window, weak.clone(), cx);
-    tray(main_window, weak.clone(), cx);
+    menus(main_window, spike.downgrade(), cx);
+    tray(main_window, cx);
 
     cx.on_app_quit(move |cx| {
         let _ = main_window.update(cx, |_, window, _| {
             save_window(&dir, MAIN, window, is_visible(window));
         });
-        if let Some(spike) = weak.upgrade()
-            && let Some(h) = widget_open(&spike, cx)
-        {
-            let _ = h.update(cx, |_, window, _| save_window(&dir, WIDGET, window, true));
-        }
         // AI CLI 와 그것이 띄운 MCP 서버가 앱보다 오래 살지 않게
         amber_core::ai::kill_all();
         async {}
     })
     .detach();
-
-    // 위젯을 띄워 둔 채 끝냈으면 다시 띄운다(플러그인의 visible)
-    if load(&spike.read(cx).db.data_dir(), WIDGET).is_some_and(|s| s.visible) {
-        toggle_widget(main_window, &spike, cx);
-    }
 }
