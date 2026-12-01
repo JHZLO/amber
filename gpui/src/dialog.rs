@@ -6,7 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::{button, danger_button};
+use crate::day_card::{Tag, button, danger_button};
 use crate::theme::Tokens;
 
 /// 확인 창 틀(ConfirmShell) — 제목, 본문, 오른쪽 아래 버튼 줄. 바깥을 눌러도 닫히지 않는다(경고 창)
@@ -194,11 +194,13 @@ fn shell_with(
                         .flex_1()
                         .text_size(px(16.))
                         .font_weight(FontWeight::BOLD)
-                        .child(title),
+                        .child(title.clone()),
                 )
                 .child(
+                    // 창마다 다른 id — 설정 위에 연결 창이 겹쳐 뜨면 둘이 같은 id 로 누름 상태를 나눠 닫기가 먹지 않았다
                     div()
-                        .id("confirm-x")
+                        .id(SharedString::from(format!("x-{title}")))
+                        .tag(format!("x-{title}"))
                         .size(px(28.))
                         .flex()
                         .items_center()
@@ -355,11 +357,12 @@ pub fn confirm_delete(
                                 .flex_1()
                                 .text_size(px(16.))
                                 .font_weight(FontWeight::BOLD)
-                                .child(title),
+                                .child(title.clone()),
                         )
                         .child(
                             div()
-                                .id("confirm-x")
+                                .id(SharedString::from(format!("x-{title}")))
+                                .tag(format!("x-{title}"))
                                 .size(px(28.))
                                 .flex()
                                 .items_center()

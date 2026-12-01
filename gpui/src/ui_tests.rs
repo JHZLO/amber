@@ -5335,3 +5335,25 @@ fn wheeling_over_the_side_column_folds_it_to_the_timetable_and_back(cx: &mut Tes
     wheel(&mut ui, tt.center(), 40.);
     assert!(!fold(&mut ui));
 }
+
+#[gpui_kit::test]
+fn the_connection_dialog_over_settings_closes_with_its_x(cx: &mut TestAppContext) {
+    let db = seeded("conn-x", &[]);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    ui.update(|_, cx| spike().update(cx, |s, cx| s.open_settings(cx)));
+    click(&mut ui, "set-tab-databases");
+    click(&mut ui, "set-db-add");
+    assert!(ui.update(|_, cx| spike().read(cx).erd.conn.is_some()));
+    let title = ui.update(|_, _| amber_gpui::i18n::t("erd.db.modal.title"));
+    let tag: &'static str = Box::leak(format!("x-{title}").into_boxed_str());
+    click(&mut ui, tag);
+    assert!(
+        ui.update(|_, cx| spike().read(cx).erd.conn.is_none()),
+        "연결 창이 닫힌다"
+    );
+    assert!(
+        ui.update(|_, cx| spike().read(cx).settings.open),
+        "설정은 그대로"
+    );
+}

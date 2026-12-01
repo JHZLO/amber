@@ -1557,24 +1557,26 @@ fn stop_button(k: &Tokens, disabled: bool) -> Stateful<Div> {
 /// .ai-thinking — 대기 글자 하나(한 대기 상태에 모션은 하나, §6): 물결이 지나가는 글자(§9.21)가 곧 도는 표시다.
 /// 움직임 줄이기면 물결이 멎으니 숨 쉬는 고리를 곁에 둔다(완전히 멈추면 '멈춘 화면'으로 읽힌다)
 fn thinking(k: &Tokens, label: String, reduce: bool) -> Div {
+    // 넓게 빈 대기 — 생각하는 구(DESIGN §9.5) 하나에 라벨은 가만히. 한 대기에 모션은 하나다
     div()
         .tag("report-thinking")
         .flex()
+        .flex_col()
         .items_center()
-        .gap(px(10.))
+        .gap(px(6.))
         .pt(px(14.))
         .pb(px(24.))
-        .when(reduce, |d| d.child(crate::spinner::ai_ring(k, reduce)))
+        .child(crate::thinking_sphere::thinking_sphere(
+            "report-thinking-sphere",
+            k,
+            reduce,
+        ))
         .child(
             div()
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(crate::text_loading::text(
-                    "report-thinking",
-                    &label,
-                    k.text_2,
-                    reduce,
-                )),
+                .text_color(k.text_2)
+                .child(label),
         )
 }
 

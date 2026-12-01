@@ -73,6 +73,7 @@ mod tab_pill;
 mod task_list;
 mod text_loading;
 mod theme;
+mod thinking_sphere;
 mod tip;
 mod tree_drag;
 mod tt_card;
