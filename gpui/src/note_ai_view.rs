@@ -1363,6 +1363,10 @@ impl Spike {
 
     /// 노트 위 배너(.ai-bg-bar) — 모달을 닫은 뒤에도 쓰는 중 / 초안 준비됨 / 실패 를 노트 자리에서 보이고 되돌아갈 길을 준다
     pub(crate) fn ai_banner(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
+        // 모달이 떠 있으면 같은 진행을 모달이 보인다 — 배너는 뒤로 돌렸을 때만
+        if self.notes.ai_modal.is_some() || self.notes.span_modal.is_some() {
+            return None;
+        }
         let path = self.notes.selected.clone()?;
         let run = self.notes.ai.get(&path)?.clone();
         let span = run.kind == Kind::Span;
@@ -1382,21 +1386,91 @@ impl Spike {
                     "notes.ai.bg.running"
                 });
                 let p = path.clone();
+                let reduce = cx.reduce_motion();
+                let secs = ((now_ms() - run.started_at).max(0) / 1000) as u64;
+                // 단계 칸 — 지어낸 퍼센트 대신 실제 단계(연결, 생각, 자료, 쓰기): 끝난 칸은 채우고 지금 칸은 숨 쉰다
+                let segs = compose_steps(&run, !run.stream.is_empty())
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, st)| {
+                        use crate::agent_steps::Status;
+                        let d = div().w(px(18.)).h(px(4.)).rounded_full();
+                        match st.status {
+                            Status::Done => d.bg(k.text).into_any_element(),
+                            Status::Running if !reduce => d
+                                .bg(k.text)
+                                .with_animation(
+                                    SharedString::from(format!("ai-banner-seg-{i}")),
+                                    Animation::new(Duration::from_millis(1100)).repeat(),
+                                    |d, x| {
+                                        d.opacity(
+                                            0.25 + 0.75
+                                                * (1. - (std::f32::consts::PI * 2. * x).cos())
+                                                / 2.,
+                                        )
+                                    },
+                                )
+                                .into_any_element(),
+                            Status::Running => d.bg(k.text).opacity(0.6).into_any_element(),
+                            _ => d.bg(k.surface_3).into_any_element(),
+                        }
+                    });
                 Some(
                     bar(div())
                         .tag("ai-banner")
-                        .px(px(12.))
-                        .py(px(6.))
-                        .rounded(px(4.))
-                        .bg(k.surface_2)
-                        .child(div().flex_1().min_w_0().child(ai_thinking(
-                            "ai-banner-bar",
-                            label,
-                            Some(run_wait_line(&run)),
-                            true,
-                            k,
-                            cx.reduce_motion(),
-                        )))
+                        .px(px(14.))
+                        .py(px(10.))
+                        .rounded(px(14.))
+                        .bg(k.glass_fill.0)
+                        .child(crate::spinner::ai_ring(k, reduce))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(5.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .text_size(px(13.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(k.text)
+                                                .child(label),
+                                        )
+                                        .child(
+                                            div()
+                                                .tag("ai-banner-time")
+                                                .text_size(px(11.5))
+                                                .font_family(crate::markdown::MONO)
+                                                .text_color(k.text_3)
+                                                .child(crate::agent_steps::duration(secs)),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(10.))
+                                        .child(div().flex().flex_none().gap(px(3.)).children(segs))
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .overflow_hidden()
+                                                .text_size(px(12.))
+                                                .child(crate::text_loading::text(
+                                                    "ai-banner-wait",
+                                                    &run_wait_line(&run),
+                                                    k.text_2,
+                                                    reduce,
+                                                )),
+                                        ),
+                                ),
+                        )
                         .child(
                             actions
                                 .child(

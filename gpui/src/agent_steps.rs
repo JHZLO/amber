@@ -138,7 +138,7 @@ fn first_seen(id: &'static str, now: Instant) -> Instant {
     })
 }
 
-fn duration(secs: u64) -> String {
+pub(crate) fn duration(secs: u64) -> String {
     if secs < 60 {
         format!("{secs}s")
     } else {

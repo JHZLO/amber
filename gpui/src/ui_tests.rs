@@ -2049,9 +2049,14 @@ fn closing_keeps_the_ai_running_with_a_banner_and_stop_ends_it(cx: &mut TestAppC
     ui.simulate_input("write");
     click(&mut ui, "ai-run");
     assert!(ui.debug_bounds("ai-stop").is_some(), "쓰는 중");
+    assert!(
+        ui.debug_bounds("ai-banner").is_none(),
+        "모달이 진행을 보이는 동안 배너는 없다"
+    );
     click(&mut ui, "ai-keep");
     assert!(ui.debug_bounds("ai-stop").is_none(), "닫기는 숨기기");
     assert!(ui.debug_bounds("ai-banner").is_some(), "노트 위 배너");
+    assert!(ui.debug_bounds("ai-banner-time").is_some(), "걸린 시간");
     // 다른 노트로 가도 계속 돈다 — 배너는 그 노트에만
     click(&mut ui, "tree-Other.md");
     assert!(ui.debug_bounds("ai-banner").is_none());
