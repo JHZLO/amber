@@ -7,9 +7,9 @@ use std::time::Instant;
 use amber_gpui::db::{Clock, Db, get_i64};
 use amber_gpui::todos;
 use gpui_kit::{
-    AppContext, Bounds, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
-    TestAppContext, VisualTestContext, WindowAppearance, WindowBounds, WindowOptions, point, px,
-    size,
+    AppContext, Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, WindowAppearance, WindowBounds,
+    WindowOptions, point, px, size,
 };
 
 use crate::{Spike, theme};
