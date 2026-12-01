@@ -370,7 +370,7 @@ impl Spike {
             });
 
         let quick_focus = self.todo_focus == TodoFocus::Quick;
-        // 빠른 추가 — 상자 안의 솟은 면(.add: 높이 36, 둥근 10). 적는 중이면 테가 선다
+        // 빠른 추가 — 상자 안의 칩 면(.add: 높이 38, 둥근 10). 적는 중이면 테가 선다
         let quick = div()
             .flex()
             .items_center()
@@ -385,7 +385,7 @@ impl Spike {
             } else {
                 transparent_black()
             })
-            .bg(k.surface)
+            .bg(k.glass_fill.0)
             .child(icon("plus", 15.).text_color(if quick_focus { k.text } else { k.text_3 }))
             .child(
                 div()
@@ -449,7 +449,7 @@ impl Spike {
             .px(px(14.))
             .pb(px(14.))
             .rounded(px(20.))
-            .bg(glass(k))
+            .bg(k.box_fill)
             .child(head.flex_shrink_0())
             .children(sub);
         if !week && self.date <= today && !self.overdue.is_empty() {
@@ -591,7 +591,7 @@ impl Spike {
                 .pt(px(12.))
                 .pb(px(8.))
                 .rounded(px(16.))
-                .bg(glass(k))
+                .bg(k.box_fill)
                 .child(
                     div()
                         .pb(px(4.))

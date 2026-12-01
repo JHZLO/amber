@@ -1,4 +1,4 @@
-// 색 토큰 — Bookmark 면(DESIGN.md §2): 바닥(bg) 위에 둥근 본문 판(panel), 판 위에 테두리 없는 상자.
+// 색 토큰 — Bookmark 면(DESIGN.md §2): 바닥(bg) 위에 둥근 본문 판(panel), 판 위에 테두리 없는 상자(box_fill).
 // 색은 Apple 시스템 색. 화면은 토큰 이름으로만 색을 쓴다. gpui-component(입력칸, 체크박스, 마크다운)도 같은 토큰을 보게 맞춘다.
 // 테마는 지금 앱의 기본값(system)처럼 macOS 화면 모드를 따른다.
 
@@ -12,6 +12,8 @@ pub struct Tokens {
     pub bg: Hsla,
     /// 본문 판(둥근 20) — 탭 내용이 놓이는 바닥
     pub panel: Hsla,
+    /// 판 위의 덩어리(카드, 목록, 달력, 시간표) — 라이트는 회색 판 위의 흰 상자, 다크는 반투명 5%
+    pub box_fill: Hsla,
     /// 떠 있거나 솟은 면: 입력칸, 메뉴, 대화창
     pub surface: Hsla,
     pub surface_2: Hsla,
@@ -43,7 +45,7 @@ pub struct Tokens {
     pub glass_raise: Hsla,
     /// --shadow-sm
     pub shadow_sm: Hsla,
-    /// 상자(§2): 테두리도 그림자도 없는 반투명 채움 — 겹칠수록 진해져 상자 안의 단추도 보인다.
+    /// 칩(§2): 단추, 칸, 행 hover 의 테두리 없는 반투명 채움 — 흰 상자 위에서도 회색 판 위에서도 한 단 진하다.
     /// 이름은 유리 시절 그대로 둔다(쓰는 곳 수백 군데). 양 끝 두 칸은 같은 값이다
     pub glass_fill: (Hsla, Hsla),
     pub glass_edge: Hsla,
@@ -86,8 +88,9 @@ const NONE: Hsla = Hsla {
 
 const LIGHT: fn() -> Tokens = || Tokens {
     dark: false,
-    bg: c(0xffffff),
-    panel: c(0xf5f5f5),
+    bg: c(0xebebef),
+    panel: c(0xf4f4f7),
+    box_fill: c(0xffffff),
     surface: c(0xffffff),
     surface_2: c(0xe8e8ea),
     surface_3: c(0xdcdcdf),
@@ -113,9 +116,9 @@ const LIGHT: fn() -> Tokens = || Tokens {
     vacation: c(0xc93400),
     glass_raise: c(0xffffff),
     shadow_sm: a(0, 0, 0, 0.12),
-    glass_fill: (a(0, 0, 0, 0.04), a(0, 0, 0, 0.04)),
+    glass_fill: (a(0, 0, 0, 0.05), a(0, 0, 0, 0.05)),
     glass_edge: NONE,
-    glass_fill_hover: (a(0, 0, 0, 0.07), a(0, 0, 0, 0.07)),
+    glass_fill_hover: (a(0, 0, 0, 0.085), a(0, 0, 0, 0.085)),
     glass_edge_hover: NONE,
     glass_fill_accent: (a(0, 0, 0, 0.1), a(0, 0, 0, 0.1)),
     glass_fill_accent_hover: (a(0, 0, 0, 0.14), a(0, 0, 0, 0.14)),
@@ -131,6 +134,7 @@ const DARK: fn() -> Tokens = || Tokens {
     dark: true,
     bg: c(0x000000),
     panel: c(0x0d0d0d),
+    box_fill: a(255, 255, 255, 0.05),
     surface: c(0x1c1c1e),
     surface_2: c(0x2c2c2e),
     surface_3: c(0x3a3a3c),

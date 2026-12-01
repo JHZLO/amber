@@ -408,7 +408,7 @@ impl Spike {
             .border_1()
             .border_color(k.glass_edge)
             .rounded(px(16.))
-            .bg(glass_fill(k, false))
+            .bg(k.box_fill)
             .shadow(k.glass_shadow(false))
             .child(head);
         if level == Level::Day {

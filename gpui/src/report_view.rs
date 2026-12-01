@@ -685,7 +685,7 @@ impl Spike {
                 .border_1()
                 .border_color(k.glass_edge)
                 .rounded(px(16.))
-                .bg(glass(k))
+                .bg(k.box_fill)
                 .shadow(k.glass_shadow(false))
                 .child(
                     div()
@@ -799,7 +799,7 @@ impl Spike {
             .border_1()
             .border_color(k.glass_edge)
             .rounded(px(16.))
-            .bg(glass(k))
+            .bg(k.box_fill)
             .shadow(k.glass_shadow(false))
             .flex_grow(1.)
             .child(head)

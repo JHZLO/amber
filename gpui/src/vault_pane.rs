@@ -248,7 +248,7 @@ impl Spike {
                     .border_1()
                     .border_color(k.glass_edge)
                     .rounded(px(16.))
-                    .bg(crate::note_ai_view::glass(k.glass_fill))
+                    .bg(k.box_fill)
                     .shadow(k.glass_shadow(false))
                     .on_mouse_down(
                         MouseButton::Left,

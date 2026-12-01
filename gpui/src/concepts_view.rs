@@ -367,7 +367,7 @@ impl Spike {
             d.border_1()
                 .border_color(k.glass_edge)
                 .rounded(px(16.))
-                .bg(glass(k.glass_fill))
+                .bg(k.box_fill)
                 .shadow(k.glass_shadow(false))
         };
         // 상자 안의 둥근 행 — GPUI 는 둥근 모서리로 잘라 내지 않아서 행을 상자 끝에 붙이지 않는다

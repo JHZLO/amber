@@ -469,11 +469,7 @@ impl Spike {
             d.border_1()
                 .border_color(k.glass_edge)
                 .rounded(px(16.))
-                .bg(linear_gradient(
-                    150.,
-                    linear_color_stop(k.glass_fill.0, 0.),
-                    linear_color_stop(k.glass_fill.1, 1.),
-                ))
+                .bg(k.box_fill)
                 .shadow(k.glass_shadow(false))
         };
         div()
@@ -973,7 +969,7 @@ impl Spike {
             .my(px(4.))
             .border_1()
             .border_color(k.glass_edge)
-            .rounded(px(16.))
+            .rounded(px(12.))
             .when(!nested, |d| {
                 d.bg(linear_gradient(
                     150.,
@@ -994,7 +990,7 @@ impl Spike {
                     .pb(px(9.))
                     .pl(px(12.))
                     .pr(px(14.))
-                    .rounded(px(16.))
+                    .rounded(px(12.))
                     .cursor_pointer()
                     .text_size(px(14.))
                     .line_height(relative(1.7))

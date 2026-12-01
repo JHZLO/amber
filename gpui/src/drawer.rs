@@ -275,11 +275,7 @@ impl Spike {
                     .border_1()
                     .border_color(k.glass_edge)
                     .rounded(px(16.))
-                    .bg(linear_gradient(
-                        150.,
-                        linear_color_stop(k.glass_fill.0, 0.),
-                        linear_color_stop(k.glass_fill.1, 1.),
-                    ))
+                    .bg(k.box_fill)
                     .shadow(k.glass_shadow(false))
                     .child(Self::drawer_reveal(0, open, since, reduce, head))
                     .child(body)
