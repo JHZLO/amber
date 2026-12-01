@@ -186,6 +186,10 @@ struct Spike {
     tt_blocks: Vec<Row>,
     tt_scroll: ScrollHandle,
     tt_scrolled: Option<String>,
+    /// 기둥 접기: 시간표만 보이게 접혔나, 그쪽으로 굴린 양, 위 덩어리(달력, 이 날 요약)의 자리
+    side_fold: bool,
+    side_acc: f32,
+    side_top: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// 블록 조작: 그리드를 누른 자리(⌥ 여부), 끄는 중인 미리보기, 그리드의 자리, 제목을 고치는 블록
     tt_press: Option<(Point<Pixels>, bool)>,
     tt_drag: Option<tt_drag::TtDrag>,
@@ -376,6 +380,9 @@ impl Spike {
             tt_blocks: Vec::new(),
             tt_scroll: ScrollHandle::new(),
             tt_scrolled: None,
+            side_fold: false,
+            side_acc: 0.,
+            side_top: Default::default(),
             tt_press: None,
             tt_drag: None,
             tt_grid: Default::default(),
@@ -750,10 +757,21 @@ impl Render for Spike {
                         .pl(px(6.))
                         .flex()
                         .flex_col()
-                        .gap(px(12.))
-                        .child(self.calendar(&k, cal_w - 6. - 8. - 2. - 24., cx))
-                        .children(self.day_about(&k))
+                        .overflow_hidden()
+                        .child({
+                            // 위 덩어리 — 굴리면 위로 밀려 나가고 시간표가 기둥을 채운다(side_fold)
+                            let top = div()
+                                .flex_shrink_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(12.))
+                                .mb(px(12.))
+                                .child(self.calendar(&k, cal_w - 6. - 8. - 2. - 24., cx))
+                                .children(self.day_about(&k));
+                            self.side_column_top(top, cx)
+                        })
                         .child(self.tt_card(&k, cal_w - 6. - 8. - 2., cx))
+                        .child(self.side_wheel_catcher(cx))
                         .child(self.pane_resizer(CAL_PANE, cal_w, body_w, &k, cx)),
                 )
                 .children(self.drawer_slot(parked, &k, cx))

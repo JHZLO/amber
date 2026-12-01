@@ -147,6 +147,10 @@ fn tt_y(cx: &mut VisualTestContext, min: f64) -> Pixels {
 
 /// 처음 스크롤은 시계(지금 - 1시간)를 따른다 — 그 분이 보이는 판 위쪽에 오게 굴린다
 fn scroll_tt_to(cx: &mut VisualTestContext, min: f64) {
+    // 펼친 기둥에서는 휠이 먼저 기둥을 접는다 — 시간표만 남긴 뒤 굴린다
+    still(cx);
+    cx.update(|_, cx| spike().update(cx, |s, _| s.side_fold = true));
+    cx.run_until_parked();
     let view = bounds(cx, "tt-scroll");
     let dy = view.top() + px(40.) - tt_y(cx, min);
     cx.simulate_event(ScrollEvent {
@@ -5873,4 +5877,33 @@ fn the_widget_window_flips_concepts_and_updates_the_main_window(cx: &mut TestApp
     ui.update(|_, cx| spike().update(cx, |s, _| s.reload_concepts()));
     ui.update(|_, cx| h.update(cx, |w, _, cx| w.go(1, cx)).unwrap());
     assert!(titles(&mut ui).is_empty());
+}
+
+#[gpui_kit::test]
+fn wheeling_over_the_side_column_folds_it_to_the_timetable_and_back(cx: &mut TestAppContext) {
+    let db = seeded("side-fold", &[]);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    let wheel = |ui: &mut VisualTestContext, at: Point<Pixels>, dy: f32| {
+        ui.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+            ..Default::default()
+        });
+        ui.run_until_parked();
+    };
+    let fold = |ui: &mut VisualTestContext| ui.update(|_, cx| spike().read(cx).side_fold);
+    let cal = bounds(&mut ui, "cal-title").center();
+    let tt_top = bounds(&mut ui, "tt-scroll").top();
+    // 손이 스친 정도(10px)로는 안 넘어가고, 더 굴리면 접힌다 — 시간표가 기둥 위로 올라온다
+    wheel(&mut ui, cal, -10.);
+    assert!(!fold(&mut ui));
+    wheel(&mut ui, cal, -30.);
+    assert!(fold(&mut ui));
+    let tt = bounds(&mut ui, "tt-scroll");
+    assert!(tt.top() < tt_top - px(100.), "달력과 요약이 밀려 나갔다");
+    // 접힌 동안 아래로는 시간표 안이 구르고, 맨 위에서 위로 굴리면 다시 펼친다
+    ui.update(|_, cx| spike().update(cx, |s, _| s.tt_scroll.set_offset(point(px(0.), px(0.)))));
+    wheel(&mut ui, tt.center(), 40.);
+    assert!(!fold(&mut ui));
 }

@@ -842,3 +842,88 @@ pub(crate) fn duration(minutes: i64) -> Option<String> {
         .join(" ")
     })
 }
+
+/// 기둥을 다 접는 데 필요한 굴림 — 한 번 툭 굴려도 넘어가고, 손이 스친 정도로는 안 넘어간다
+const SIDE_FLIP: f32 = 24.;
+
+impl Spike {
+    /// 기둥 위 덩어리 — 접히면 스프링으로 위로 빠진다(높이만큼 음수 여백)
+    pub(crate) fn side_column_top(&self, top: Div, cx: &mut Context<Self>) -> Div {
+        let h = f32::from(self.side_top.get().size.height) + 12.;
+        let reduce = cx.reduce_motion();
+        let s = crate::motion::spring(
+            "side-fold",
+            if self.side_fold { h } else { 0. },
+            300.,
+            30.,
+            reduce,
+        );
+        let b = self.side_top.clone();
+        top.relative()
+            .mt(px(-s.x))
+            .child(
+                canvas(move |r, _, _| b.set(r), |_, _, _, _| {})
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+            )
+            .children(crate::motion::frames(s.moving))
+    }
+
+    /// 기둥 위의 휠 — 펼쳐 있으면 아래로 굴리는 손이 기둥을 접고(시간표만 남는다), 접혀 있으면 시간표가 구르다
+    /// 맨 위에서 위로 굴리면 다시 펼친다. 그 사이의 휠은 먹는다(달력이 반쯤 걸친 채 멈추지 않게)
+    pub(crate) fn side_wheel_catcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        canvas(
+            |_, _, _| {},
+            move |b, _, window, _| {
+                let this = this.clone();
+                window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture || !b.contains(&e.position) {
+                        return;
+                    }
+                    let line = window.line_height();
+                    let eaten = this
+                        .update(cx, |s, cx| s.side_wheel(e, line, cx))
+                        .unwrap_or(false);
+                    if eaten {
+                        cx.stop_propagation();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    fn side_wheel(&mut self, e: &ScrollEvent, line: Pixels, cx: &mut Context<Self>) -> bool {
+        let d = e.delta.pixel_delta(line);
+        if d.x.abs() > d.y.abs() {
+            return false;
+        }
+        let dy = -f32::from(d.y);
+        let at_top = !self.tt_scroll.bounds().contains(&e.position)
+            || self.tt_scroll.offset().y >= px(-1.)
+            || self.tt_view == View::Month;
+        let toward = if self.side_fold {
+            dy < 0. && at_top
+        } else {
+            dy > 0.
+        };
+        if !toward {
+            self.side_acc = 0.;
+            // 접힌 동안 시간표 안은 제 스크롤로 구른다
+            return false;
+        }
+        self.side_acc += dy.abs();
+        if self.side_acc >= SIDE_FLIP {
+            self.side_fold = !self.side_fold;
+            self.side_acc = 0.;
+            cx.notify();
+        }
+        true
+    }
+}
