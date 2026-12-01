@@ -145,10 +145,37 @@ pub struct Stack {
     pub split: Rc<Cell<Bounds<Pixels>>>,
     /// 흐르는 글의 길이 — 새 글이 오면 맨 아래로 굴린다
     pub stream_len: usize,
+    /// 끈 할 일 카드의 최대 높이(amber.todo.split). 끈 적이 없으면 None — 처음 그릴 때 한 번 읽는다
+    pub card_max: Option<f32>,
+    pub card_max_read: bool,
+    /// 두 카드 사이 틈을 누른 y, 끄는 중인 것(누른 y, 그때 보이던 카드 높이, 리포트가 내줄 수 있는 높이)
+    pub split_press: Option<Pixels>,
+    pub split_grab: Option<(f32, f32, f32)>,
+    /// 리포트에 본문이 있나 — 있을 때만 리포트가 REPORT_MIN 까지 줄어든다
+    pub has_body: bool,
+    pub report_b: Rc<Cell<Bounds<Pixels>>>,
+    /// 리포트 스크롤 내용의 끝 — 본문이 없을 때 리포트가 더 줄지 않는 높이를 잰다
+    pub report_end: Rc<Cell<Bounds<Pixels>>>,
 }
 
 /// 카드 사이 틈(--board-gap)
 const GAP: f32 = 8.;
+
+/// 두 카드 사이 틈을 끌어 정한 할 일 카드 최대 높이의 자리 — 지금 앱 lib/useStackSplit.ts
+pub(crate) const SPLIT_KEY: &str = "amber.todo.split";
+const CARD_MIN: f32 = 160.;
+/// 본문이 있는 리포트가 끈 뒤에 줄어들 수 있는 높이 — 머리 띠와 본문 몇 줄
+const REPORT_MIN: f32 = 120.;
+
+/// 끄는 중의 할 일 카드 높이. start: 잡을 때 보이던 높이, dy: 그 뒤 커서 이동, room: 리포트가 내줄 수 있는 높이
+fn clamp_split(start: f32, dy: f32, room: f32) -> f32 {
+    let hi = CARD_MIN.max(start + room.max(0.));
+    (start + dy).max(CARD_MIN).min(hi).round()
+}
+
+/// 두 카드 사이 틈을 끄는 것
+#[derive(Clone, Copy)]
+pub struct SplitGrab;
 
 fn src_label(id: &str) -> String {
     match id {
@@ -333,6 +360,12 @@ impl Spike {
         // 날짜, 단위가 바뀌면 묶음을 펼친다 — 새 목록은 위에서부터 본다
         let stack_key = format!("{}:{}", self.cal.unit == Unit::Week, self.date);
         let st = &mut self.reports.panel.stack;
+        if !st.card_max_read {
+            st.card_max_read = true;
+            st.card_max = amber_gpui::prefs::get(&self.db, SPLIT_KEY)
+                .and_then(|v| v.parse::<f32>().ok())
+                .filter(|v| *v >= CARD_MIN);
+        }
         if st.key != stack_key {
             st.key = stack_key;
             st.collapse = 0.;
@@ -610,13 +643,15 @@ impl Spike {
     pub(crate) fn todo_stack(&mut self, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
         let st = &self.reports.panel.stack;
         let (bounds, card_b) = (st.bounds.clone(), st.card.clone());
-        let collapse = st.collapse;
+        let (collapse, card_max) = (st.collapse, st.card_max);
         let this = cx.entity().downgrade();
         let card = self
             .day_card(k, cx)
+            .tag("todo-card")
             .relative()
             .flex_shrink(1.)
-            .min_h(px(160.))
+            .min_h(px(CARD_MIN))
+            .when_some(card_max, |d, h| d.max_h(px(h)))
             .mt(px(-collapse))
             .child(
                 canvas(move |b, _, _| card_b.set(b), |_, _, _, _| {})
@@ -626,6 +661,7 @@ impl Spike {
                     .size_full(),
             );
         let report = self.report_card(k, cx);
+        let split = self.stack_split(k, cx);
         div()
             .id("todo-stack")
             .tag("todo-stack")
@@ -637,6 +673,7 @@ impl Spike {
             .overflow_hidden()
             .rounded(px(16.))
             .child(card)
+            .child(split)
             .child(report)
             .child(
                 canvas(
@@ -664,6 +701,100 @@ impl Spike {
             )
     }
 
+    /// 두 카드 사이 틈 — 위아래로 끌어 할 일 카드의 최대 높이를 정한다. 더블클릭하면 끈 적 없는 상태로
+    fn stack_split(&self, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
+        let dragging = self.reports.panel.stack.split_grab.is_some();
+        let this = cx.entity().downgrade();
+        div()
+            .id("stack-split")
+            .tag("stack-split")
+            .relative()
+            .flex_shrink_0()
+            .h(px(GAP))
+            .cursor(CursorStyle::ResizeUpDown)
+            .tooltip(tip(t("todos.split.resize")))
+            .when(dragging, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(16.))
+                        .right(px(16.))
+                        .top(px(GAP / 2. - 0.5))
+                        .h(px(1.))
+                        .bg(k.border_strong),
+                )
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    if e.click_count == 2 {
+                        this.split_reset();
+                        cx.notify();
+                    } else {
+                        this.reports.panel.stack.split_press = Some(e.position.y);
+                    }
+                }),
+            )
+            .on_drag(SplitGrab, move |_: &SplitGrab, _, _, cx: &mut App| {
+                let _ = this.update(cx, |s, cx| {
+                    if let Some(y) = s.reports.panel.stack.split_press.take() {
+                        s.split_begin(y);
+                    }
+                    cx.notify();
+                });
+                cx.new(|_| crate::pane::Nothing)
+            })
+    }
+
+    /// 끌기 시작 — 보이는 높이로 잡는다(리포트를 굴려 카드가 위로 밀려 있으면 그만큼은 안 보인다)
+    fn split_begin(&mut self, y: Pixels) {
+        let st = &mut self.reports.panel.stack;
+        let start = f32::from(st.card.get().bottom() - st.bounds.get().top());
+        let rep = st.report_b.get();
+        // 본문이 있으면 REPORT_MIN, 없으면(생성 전, 수집 중) 제 내용 높이 + 아래 여백과 테두리
+        let floor = if st.has_body {
+            REPORT_MIN
+        } else {
+            f32::from(st.report_end.get().top() - rep.top()) + 17.
+        };
+        st.split_grab = Some((f32::from(y), start, f32::from(rep.size.height) - floor));
+    }
+
+    /// 끄는 중 — 처음 움직일 때 묶음 접기를 펼친다(접힌 채면 손잡이가 엉뚱한 자리에서 움직인다)
+    pub(crate) fn split_move(&mut self, y: Pixels) -> bool {
+        let st = &mut self.reports.panel.stack;
+        let Some((y0, start, room)) = st.split_grab else {
+            return false;
+        };
+        st.collapse = 0.;
+        let h = clamp_split(start, f32::from(y) - y0, room);
+        if st.card_max == Some(h) {
+            return false;
+        }
+        st.card_max = Some(h);
+        true
+    }
+
+    /// 놓았다 — 움직였을 때만 남긴다(클릭만으로 높이가 굳지 않게)
+    pub(crate) fn split_drop(&mut self) {
+        let st = &mut self.reports.panel.stack;
+        st.split_press = None;
+        if st.split_grab.take().is_some()
+            && let Some(h) = st.card_max
+        {
+            amber_gpui::prefs::set(&self.db, SPLIT_KEY, &h.to_string());
+        }
+    }
+
+    fn split_reset(&mut self) {
+        let st = &mut self.reports.panel.stack;
+        st.card_max = None;
+        st.split_press = None;
+        st.split_grab = None;
+        amber_gpui::prefs::set(&self.db, SPLIT_KEY, "");
+    }
+
     /// 리포트 카드 — 머리 띠(제목 + 동작)는 서고 아래만 카드 안에서 구른다
     fn report_card(&mut self, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let key = self.report_key();
@@ -679,6 +810,11 @@ impl Spike {
             || (streaming && !stream.is_empty())
             || editing;
         let stack_h = f32::from(self.reports.panel.stack.bounds.get().size.height);
+        self.reports.panel.stack.has_body = has_body;
+        let (report_b, report_end) = (
+            self.reports.panel.stack.report_b.clone(),
+            self.reports.panel.stack.report_end.clone(),
+        );
         let head = if weekly {
             self.weekly_head(k, &key, phase, body.clone(), cx)
         } else {
@@ -729,9 +865,15 @@ impl Spike {
                     .tag("report-saved"),
             );
         }
+        scroll = scroll.child(
+            canvas(move |b, _, _| report_end.set(b), |_, _, _, _| {})
+                .w_full()
+                .h(px(0.)),
+        );
+        let card_max = self.reports.panel.stack.card_max;
         let mut card = div()
             .tag(if weekly { "report-weekly" } else { "report" })
-            .mt(px(GAP))
+            .relative()
             .flex()
             .flex_col()
             .overflow_hidden()
@@ -743,9 +885,22 @@ impl Spike {
             .shadow(k.glass_shadow(false))
             .flex_grow(1.)
             .child(head)
-            .child(scroll);
+            .child(scroll)
+            .child(
+                canvas(move |b, _, _| report_b.set(b), |_, _, _, _| {})
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+            );
         if has_body {
-            card = card.flex_shrink(1000.).min_h(px((stack_h * 0.4).min(300.)));
+            // 끈 적이 있으면 리포트도 그만큼 내준다 — 머리 띠와 몇 줄까지
+            let min = if card_max.is_some() {
+                REPORT_MIN
+            } else {
+                (stack_h * 0.4).min(300.)
+            };
+            card = card.flex_shrink(1000.).min_h(px(min));
         } else {
             card = card.flex_shrink_0();
         }
@@ -1597,7 +1752,23 @@ fn busy_dot(k: &Tokens, reduce: bool) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::{WheelInput, WheelPlan, plan_wheel};
+    use super::{CARD_MIN, WheelInput, WheelPlan, clamp_split, plan_wheel};
+
+    // useStackSplit.test.ts 의 갈래 그대로
+    #[test]
+    fn the_split_follows_the_cursor_within_both_minimums() {
+        assert_eq!(clamp_split(300., 40., 200.), 340.);
+        assert_eq!(clamp_split(300., -60., 200.), 240.);
+        // 리포트가 내줄 수 있는 만큼만 커진다
+        assert_eq!(clamp_split(300., 500., 200.), 500.);
+        // 할 일 카드는 최소 높이 아래로 줄지 않는다
+        assert_eq!(clamp_split(300., -500., 200.), CARD_MIN);
+        // 리포트가 이미 최소 높이면 더 커지지 않고, 줄이는 쪽은 그대로 된다
+        assert_eq!(clamp_split(300., 50., -20.), 300.);
+        assert_eq!(clamp_split(300., -50., -20.), 250.);
+        // 접혀서 보이는 높이가 최소보다 작아도 최소에서 시작한다
+        assert_eq!(clamp_split(90., 0., 300.), CARD_MIN);
+    }
 
     // useStackCollapse.test.ts 의 갈래를 그대로 — "리포트를 굴리면 리포트가 커진다"
     const BASE: WheelInput = WheelInput {

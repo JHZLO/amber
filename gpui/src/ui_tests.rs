@@ -5357,3 +5357,59 @@ fn the_connection_dialog_over_settings_closes_with_its_x(cx: &mut TestAppContext
         "설정은 그대로"
     );
 }
+
+// 할 일 카드와 리포트 사이 틈 — 끌면 카드의 최대 높이가 되고(남는 높이는 리포트), 더블클릭하면 끈 적 없는 상태로
+#[gpui_kit::test]
+fn dragging_between_the_cards_caps_the_to_do_card_and_double_click_resets(cx: &mut TestAppContext) {
+    let items: Vec<(String, Option<usize>)> =
+        (1..=10).map(|i| (format!("todo {i}"), None)).collect();
+    let refs: Vec<(&str, Option<usize>)> = items.iter().map(|(s, p)| (s.as_str(), *p)).collect();
+    let db = seeded("split", &refs);
+    let mut ui = open(cx, &db);
+    let start = f32::from(bounds(&mut ui, "todo-card").size.height);
+    let gap = bounds(&mut ui, "stack-split").center();
+    drag(&mut ui, "stack-split", point(gap.x, gap.y - px(60.)));
+    let want = (start - 60.).round();
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    assert_eq!(
+        amber_gpui::prefs::get(&d, crate::report_view::SPLIT_KEY)
+            .and_then(|v| v.parse::<f32>().ok()),
+        Some(want)
+    );
+    let h = f32::from(bounds(&mut ui, "todo-card").size.height);
+    assert!(
+        (h - want).abs() < 1.,
+        "카드가 끈 높이로 줄어든다: {h} vs {want}"
+    );
+    // 최소 높이 아래로는 끌리지 않는다
+    let gap = bounds(&mut ui, "stack-split").center();
+    drag(&mut ui, "stack-split", point(gap.x, gap.y - px(900.)));
+    assert_eq!(
+        amber_gpui::prefs::get(&d, crate::report_view::SPLIT_KEY).as_deref(),
+        Some("160")
+    );
+    // 더블클릭하면 끈 적 없는 상태 — 카드가 원래 높이로
+    let gap = bounds(&mut ui, "stack-split").center();
+    for click_count in [1, 2] {
+        ui.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: gap,
+            modifiers: Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        ui.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: gap,
+            modifiers: Modifiers::none(),
+            click_count,
+        });
+    }
+    ui.run_until_parked();
+    assert_eq!(
+        amber_gpui::prefs::get(&d, crate::report_view::SPLIT_KEY).as_deref(),
+        Some("")
+    );
+    let h = f32::from(bounds(&mut ui, "todo-card").size.height);
+    assert!((h - start).abs() < 1., "원래 높이로: {h} vs {start}");
+}

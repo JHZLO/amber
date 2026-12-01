@@ -668,6 +668,9 @@ impl Render for Spike {
             if self.pane_drag.is_some() {
                 self.pane_drop();
             }
+            if self.reports.panel.stack.split_grab.is_some() {
+                self.split_drop();
+            }
             if let Some(w) = self.dragging_tree() {
                 self.tree_drop(w);
             }
@@ -1152,6 +1155,17 @@ impl Render for Spike {
             ))
             .on_drop(cx.listener(|this, _: &mermaid_zoom::ZoomGrab, _, cx| {
                 this.zoom_drop();
+                cx.notify();
+            }))
+            .on_drag_move::<report_view::SplitGrab>(cx.listener(
+                |this, e: &DragMoveEvent<report_view::SplitGrab>, _, cx| {
+                    if this.split_move(e.event.position.y) {
+                        cx.notify();
+                    }
+                },
+            ))
+            .on_drop(cx.listener(|this, _: &report_view::SplitGrab, _, cx| {
+                this.split_drop();
                 cx.notify();
             }))
             .on_drag_move::<pane::PaneGrab>(cx.listener(

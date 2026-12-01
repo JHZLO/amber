@@ -33,6 +33,7 @@ const ko = {
   "todos.parked.title": "언젠가",
   // 헤더 토글 — 탭이 둘이라 어느 한쪽 이름을 붙이면 나머지가 숨은 것처럼 읽힌다
   "todos.drawer.title": "서랍",
+  "todos.split.resize": "드래그해서 할 일과 리포트 높이 조절 (더블클릭하면 원래대로)",
 
   // '오늘 후보' — AI 가 내 기록을 훑어 고른 것. 아직 할 일이 아니라 비우는 게 목표다
   "todos.suggest.title": "오늘 후보",
@@ -175,6 +176,7 @@ const en: Record<keyof typeof ko, string> = {
 
   "todos.parked.title": "Anytime",
   "todos.drawer.title": "Drawer",
+  "todos.split.resize": "Drag to resize to-dos and the report (double-click to reset)",
 
   "todos.suggest.title": "For today",
   "todos.suggest.run": "Look again",
