@@ -32,69 +32,60 @@ use crate::theme::Tokens;
 use crate::tip::tip;
 use crate::{Spike, hex};
 
+/// 접기를 넘기는 데 필요한 굴림 — 타임테이블 기둥(tt_card 의 SIDE_FLIP)과 같은 값
+const FOLD_FLIP: f32 = 24.;
+
 /// 휠 한 번의 입력 — 아래가 +
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WheelInput {
+pub struct FoldInput {
     pub dy: f32,
-    /// 지금 접힌 양
-    pub collapse: f32,
-    /// 최대로 접을 수 있는 양 — 할 일 카드 높이 + 카드 사이 틈
-    pub max: f32,
-    /// 커서가 할 일 카드 위인가
-    pub on_card: bool,
-    /// 커서 밑에서 가장 안쪽의 세로 스크롤 칸: 위로 남은 양, 아래로 남은 양
-    pub inner_top: f32,
-    pub inner_below: f32,
-    /// 리포트 본문이 아래로 더 숨기고 있는 양
-    pub report_below: f32,
+    pub folded: bool,
+    /// 같은 쪽으로 모은 굴림
+    pub acc: f32,
+    /// 커서가 할 일 카드 위이고 목록이 아래로 더 구를 수 있다
+    pub list_below: bool,
+    /// 커서 밑 안쪽 칸(리포트, 흐르는 글, 미리보기)이 위로 더 구를 수 있다
+    pub inner_above: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WheelPlan {
-    pub collapse: f32,
+pub struct FoldStep {
+    pub folded: bool,
+    pub acc: f32,
     /// 이 휠을 먹었는가(먹으면 기본 스크롤을 막는다)
-    pub consumed: bool,
-    /// 먹고 남은 아래 이동 — 리포트 본문을 그만큼 굴린다
-    pub spill: f32,
+    pub eaten: bool,
 }
 
-/// planWheel — 휠 한 번을 어디에 쓸지(useStackCollapse.ts 와 같은 규칙)
-pub fn plan_wheel(s: WheelInput) -> WheelPlan {
-    let c = s.collapse.max(0.).min(s.max.max(0.));
-    let native = WheelPlan {
-        collapse: c,
-        consumed: false,
-        spill: 0.,
+/// 할 일 카드 접기 — 타임테이블 기둥과 같은 문법. 펼쳐 있으면 아래로 굴리는 손이 카드를 접고(리포트만 남는다),
+/// 접혀 있으면 리포트가 구르다 맨 위에서 위로 굴리면 다시 펼친다. 그 사이의 휠은 먹는다(카드가 반쯤 걸친 채 멈추지
+/// 않게). 할 일 목록은 끝까지 먼저 구른다
+pub fn fold_wheel(s: FoldInput) -> FoldStep {
+    let toward = if s.folded {
+        s.dy < 0. && !s.inner_above
+    } else {
+        s.dy > 0. && !s.list_below
     };
-    if s.dy > 0. {
-        // 할 일 카드 위에서는 목록이 먼저 구른다 — 목록 끝에 닿아야 판이 움직인다
-        if s.on_card && s.inner_below > 0. {
-            return native;
-        }
-        // 리포트가 더 보여 줄 게 있을 때만 접는다
-        let room = (s.max - c).min(s.report_below.max(0.));
-        if room <= 0. {
-            return native;
-        }
-        let take = s.dy.min(room);
-        return WheelPlan {
-            collapse: c + take,
-            consumed: true,
-            spill: if s.on_card { 0. } else { s.dy - take },
+    if !toward {
+        return FoldStep {
+            folded: s.folded,
+            acc: 0.,
+            eaten: false,
         };
     }
-    if s.dy < 0. {
-        // 위로는 안쪽이 먼저다 — 리포트(또는 목록)가 맨 위에 닿은 뒤에 할 일 카드가 내려온다
-        if s.inner_top > 0. || c <= 0. {
-            return native;
+    let acc = s.acc + s.dy.abs();
+    if acc >= FOLD_FLIP {
+        FoldStep {
+            folded: !s.folded,
+            acc: 0.,
+            eaten: true,
         }
-        return WheelPlan {
-            collapse: (c + s.dy).max(0.),
-            consumed: true,
-            spill: 0.,
-        };
+    } else {
+        FoldStep {
+            folded: s.folded,
+            acc,
+            eaten: true,
+        }
     }
-    native
 }
 
 /// 묻는 것 — 다시 생성, 지우기, 고친 초안 버리기
@@ -134,7 +125,11 @@ pub struct Panel {
 /// 카드 묶음의 자리와 스크롤
 #[derive(Default)]
 pub struct Stack {
+    /// 그린 접힘 양(스프링이 fold 를 따라간다)
     pub collapse: f32,
+    /// 할 일 카드를 접어 리포트만 보이는가, 그쪽으로 모은 굴림
+    pub fold: bool,
+    pub acc: f32,
     pub key: String,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
     pub card: Rc<Cell<Bounds<Pixels>>>,
@@ -368,12 +363,8 @@ impl Spike {
         }
         if st.key != stack_key {
             st.key = stack_key;
-            st.collapse = 0.;
-        }
-        // 할 일이 줄어 카드가 낮아졌는데 예전만큼 접혀 있으면 리포트 윗부분까지 밀린다
-        let max = f32::from(st.card.get().size.height) + GAP;
-        if st.collapse > max {
-            st.collapse = max;
+            st.fold = false;
+            st.acc = 0.;
         }
     }
 
@@ -596,14 +587,16 @@ impl Spike {
             return false;
         }
         let st = &self.reports.panel.stack;
+        // 리포트에 본문이 없으면 접어도 보여 줄 게 없다
+        if !st.has_body {
+            return false;
+        }
         let pos = e.position;
         let on_card = st.card.get().contains(&pos);
         let editing = self.reports.panel.edit.is_some();
         // 커서 밑에서 실제로 구르는 가장 안쪽 칸
         let mut inner: Vec<&ScrollHandle> = Vec::new();
-        if on_card {
-            inner.push(&st.list);
-        } else {
+        if !on_card {
             // 흐르는 글 상자는 도는 동안만 있다 — 사라진 뒤에도 그 스크롤 자리는 남아 있어 '위로 남았다'로 읽힌다
             if self.reports.runs.any_running() {
                 inner.push(&st.stream);
@@ -613,36 +606,41 @@ impl Spike {
             }
             inner.push(&st.report);
         }
-        let (inner_top, inner_below) = inner
+        let inner_above = inner
             .into_iter()
             .find(|h| h.bounds().contains(&pos) && f32::from(h.max_offset().y) > 1.)
-            .map(room)
-            .unwrap_or((0., 0.));
-        let plan = plan_wheel(WheelInput {
+            .is_some_and(|h| room(h).0 > 1.);
+        let step = fold_wheel(FoldInput {
             dy: -f32::from(d.y),
-            collapse: st.collapse,
-            max: f32::from(st.card.get().size.height) + GAP,
-            on_card,
-            inner_top,
-            inner_below,
-            report_below: room(&st.report).1,
+            folded: st.fold,
+            acc: st.acc,
+            list_below: on_card && room(&st.list).1 > 1.,
+            inner_above,
         });
         let st = &mut self.reports.panel.stack;
-        if plan.collapse != st.collapse {
-            st.collapse = plan.collapse;
+        st.acc = step.acc;
+        if step.folded != st.fold {
+            st.fold = step.folded;
             cx.notify();
         }
-        if plan.consumed && plan.spill > 0. {
-            let o = st.report.offset();
-            st.report.set_offset(point(o.x, o.y - px(plan.spill)));
-        }
-        plan.consumed
+        step.eaten
     }
 
     /// 할 일 카드 + 리포트 카드 묶음(.todo-stack)
     pub(crate) fn todo_stack(&mut self, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
-        let st = &self.reports.panel.stack;
+        let reduce = cx.reduce_motion();
+        let st = &mut self.reports.panel.stack;
         let (bounds, card_b) = (st.bounds.clone(), st.card.clone());
+        // 접히면 카드(와 사이 틈)가 스프링으로 위로 빠진다 — 타임테이블 기둥과 같은 스프링
+        let h = f32::from(st.card.get().size.height) + GAP;
+        let sprung = crate::motion::spring(
+            "stack-fold",
+            if st.fold && st.has_body { h } else { 0. },
+            300.,
+            30.,
+            reduce,
+        );
+        st.collapse = sprung.x;
         let (collapse, card_max) = (st.collapse, st.card_max);
         let this = cx.entity().downgrade();
         let card = self
@@ -675,6 +673,7 @@ impl Spike {
             .child(card)
             .child(split)
             .child(report)
+            .children(crate::motion::frames(sprung.moving))
             .child(
                 canvas(
                     move |b, _, _| bounds.set(b),
@@ -767,7 +766,7 @@ impl Spike {
         let Some((y0, start, room)) = st.split_grab else {
             return false;
         };
-        st.collapse = 0.;
+        st.fold = false;
         let h = clamp_split(start, f32::from(y) - y0, room);
         if st.card_max == Some(h) {
             return false;
@@ -1752,7 +1751,7 @@ fn busy_dot(k: &Tokens, reduce: bool) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::{CARD_MIN, WheelInput, WheelPlan, clamp_split, plan_wheel};
+    use super::{CARD_MIN, FoldInput, FoldStep, clamp_split, fold_wheel};
 
     // useStackSplit.test.ts 의 갈래 그대로
     #[test]
@@ -1770,131 +1769,58 @@ mod tests {
         assert_eq!(clamp_split(90., 0., 300.), CARD_MIN);
     }
 
-    // useStackCollapse.test.ts 의 갈래를 그대로 — "리포트를 굴리면 리포트가 커진다"
-    const BASE: WheelInput = WheelInput {
+    const BASE: FoldInput = FoldInput {
         dy: 0.,
-        collapse: 0.,
-        max: 300.,
-        on_card: false,
-        inner_top: 0.,
-        inner_below: 0.,
-        report_below: 1000.,
+        folded: false,
+        acc: 0.,
+        list_below: false,
+        inner_above: false,
     };
 
-    fn plan(f: impl FnOnce(&mut WheelInput)) -> WheelPlan {
+    fn step(f: impl FnOnce(&mut FoldInput)) -> FoldStep {
         let mut s = BASE;
         f(&mut s);
-        plan_wheel(s)
-    }
-
-    fn p(collapse: f32, consumed: bool, spill: f32) -> WheelPlan {
-        WheelPlan {
-            collapse,
-            consumed,
-            spill,
-        }
+        fold_wheel(s)
     }
 
     #[test]
-    fn scrolling_down_grows_the_report_first() {
-        assert_eq!(
-            plan(|s| {
-                s.dy = 80.;
-                s.inner_below = 900.;
-            }),
-            p(80., true, 0.)
-        );
-        assert_eq!(
-            plan(|s| {
-                s.dy = 120.;
-                s.collapse = 250.;
-            }),
-            p(300., true, 70.)
-        );
-        let full = plan(|s| {
-            s.dy = 80.;
-            s.collapse = 300.;
-            s.inner_below = 500.;
+    fn scrolling_down_folds_the_card_once_the_flick_is_long_enough() {
+        // 짧은 굴림은 모으기만 하고 먹는다(카드가 반쯤 걸친 채 멈추지 않게)
+        let short = step(|s| s.dy = 10.);
+        assert_eq!((short.folded, short.acc, short.eaten), (false, 10., true));
+        let flip = step(|s| {
+            s.dy = 20.;
+            s.acc = 10.;
         });
-        assert!(!full.consumed && full.collapse == 300.);
-        assert!(
-            !plan(|s| {
-                s.dy = 80.;
-                s.report_below = 0.;
-            })
-            .consumed
-        );
-        assert_eq!(
-            plan(|s| {
-                s.dy = 80.;
-                s.report_below = 30.;
-            })
-            .collapse,
-            30.
-        );
-        assert!(
-            !plan(|s| {
-                s.dy = 80.;
-                s.on_card = true;
-                s.inner_below = 200.;
-            })
-            .consumed
-        );
-        let card = plan(|s| {
-            s.dy = 80.;
-            s.on_card = true;
+        assert_eq!((flip.folded, flip.acc, flip.eaten), (true, 0., true));
+        // 목록이 아래로 더 구를 수 있으면 목록이 먼저
+        let list = step(|s| {
+            s.dy = 60.;
+            s.list_below = true;
         });
-        assert_eq!((card.collapse, card.spill), (80., 0.));
+        assert_eq!((list.folded, list.eaten), (false, false));
     }
 
     #[test]
-    fn scrolling_up_brings_the_card_back_after_the_inner_top() {
-        let inner = plan(|s| {
-            s.dy = -80.;
-            s.collapse = 300.;
-            s.inner_top = 400.;
+    fn scrolling_up_at_the_report_top_brings_the_card_back() {
+        let back = step(|s| {
+            s.folded = true;
+            s.dy = -40.;
         });
-        assert!(!inner.consumed && inner.collapse == 300.);
-        assert_eq!(
-            plan(|s| {
-                s.dy = -80.;
-                s.collapse = 300.;
-            }),
-            p(220., true, 0.)
-        );
-        assert_eq!(
-            plan(|s| {
-                s.dy = -500.;
-                s.collapse = 100.;
-            })
-            .collapse,
-            0.
-        );
-        assert!(
-            !plan(|s| {
-                s.dy = -80.;
-            })
-            .consumed
-        );
-    }
-
-    #[test]
-    fn edges_clamp_and_no_report_means_no_collapse() {
-        assert_eq!(
-            plan(|s| {
-                s.dy = 10.;
-                s.collapse = 500.;
-                s.max = 200.;
-            })
-            .collapse,
-            200.
-        );
-        assert!(
-            !plan(|s| {
-                s.dy = 80.;
-                s.max = 0.;
-            })
-            .consumed
-        );
+        assert_eq!((back.folded, back.eaten), (false, true));
+        // 리포트가 위로 더 구를 수 있으면 리포트가 먼저
+        let inner = step(|s| {
+            s.folded = true;
+            s.dy = -40.;
+            s.inner_above = true;
+        });
+        assert_eq!((inner.folded, inner.eaten), (true, false));
+        // 접힌 채 아래로는 리포트가 구른다, 방향을 바꾸면 모은 굴림은 버린다
+        let down = step(|s| {
+            s.folded = true;
+            s.dy = 30.;
+            s.acc = 12.;
+        });
+        assert_eq!((down.folded, down.acc, down.eaten), (true, 0., false));
     }
 }

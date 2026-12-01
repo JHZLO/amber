@@ -4437,7 +4437,7 @@ fn generating_a_daily_report_saves_the_file_and_row_then_edits_with_cmd_s(cx: &m
         )
     });
 
-    // 리포트 위에서 아래로 굴리면 할 일 카드가 먼저 밀려 올라간다
+    // 리포트 위에서 아래로 굴리면 할 일 카드가 접혀 리포트만 남는다(타임테이블 기둥과 같은 접기)
     let at = bounds(&mut ui, "report-scroll").center();
     ui.simulate_event(ScrollEvent {
         position: at,
@@ -4445,16 +4445,16 @@ fn generating_a_daily_report_saves_the_file_and_row_then_edits_with_cmd_s(cx: &m
         ..Default::default()
     });
     ui.run_until_parked();
-    let collapse = ui.update(|_, cx| spike().read(cx).reports.panel.stack.collapse);
-    assert_eq!(collapse, 60., "리포트가 커진다");
+    let fold = ui.update(|_, cx| spike().read(cx).reports.panel.stack.fold);
+    assert!(fold, "리포트만 남는다");
     ui.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(200.))),
         ..Default::default()
     });
     ui.run_until_parked();
-    let collapse = ui.update(|_, cx| spike().read(cx).reports.panel.stack.collapse);
-    assert_eq!(collapse, 0., "리포트가 맨 위면 할 일 카드가 내려온다");
+    let fold = ui.update(|_, cx| spike().read(cx).reports.panel.stack.fold);
+    assert!(!fold, "리포트가 맨 위면 할 일 카드가 내려온다");
 
     // 직접 고쳐 ⌘S — 본문 파일만 다시 쓴다
     click(&mut ui, "report-edit");
