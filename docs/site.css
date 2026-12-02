@@ -260,6 +260,8 @@ code { font: .9em var(--mono); background: var(--chip); padding: 1px 5px; border
 .wires path.hot { stroke: var(--amber); stroke-width: 2; }
 .wires path.cold { opacity: .18; }
 .wires text { font: 500 10px/1 var(--mono); fill: var(--text-3); }
+.wires marker path { fill: var(--text-3); stroke: none; }
+.cv.dgm .wires text { font-size: 11.5px; }
 .tbl { position: absolute; width: 196px; border-radius: 8px; background: var(--wb-card); box-shadow: 0 0 0 1px var(--wb-rim); overflow: hidden; transition: opacity .25s, box-shadow .25s; font-size: 11.5px; }
 .tbl .th { padding: 8px 10px; font-weight: 600; cursor: grab; background: var(--wb-head); border-bottom: 1px solid var(--wb-sep); display: flex; gap: 6px; align-items: baseline; }
 .tbl .th small { font-weight: 400; color: var(--wb-muted); font-size: 10.5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -287,13 +289,13 @@ code { font: .9em var(--mono); background: var(--chip); padding: 1px 5px; border
 .banner b { color: var(--green); }
 .spin svg { animation: spin .8s linear infinite; }
 /* flow nodes as the app's flow editor draws them: flat shapes with an even gray edge, no shadow */
-.node { --fill: color-mix(in srgb, var(--text) 5%, var(--box)); position: absolute; padding: 10px 16px; border-radius: 7px; background: var(--fill); box-shadow: 0 0 0 1.2px var(--line-2); font: 600 12px/1 var(--sys); color: var(--text); cursor: grab; transition: opacity .25s, box-shadow .25s; white-space: nowrap; user-select: none; touch-action: none; }
+.node { --fill: color-mix(in srgb, var(--text) 5%, var(--box)); position: absolute; display: flex; align-items: center; justify-content: center; min-width: 120px; height: 46px; padding: 0 20px; border-radius: 8px; background: var(--fill); box-shadow: 0 0 0 1.2px var(--line-2); font: 600 14px/1 var(--sys); color: var(--text); cursor: grab; transition: opacity .25s, box-shadow .25s; white-space: nowrap; user-select: none; touch-action: none; }
 .node .lb { position: relative; z-index: 1; outline: none; }
 .node .lb[contenteditable="true"] { cursor: text; user-select: text; }
 .node.round { border-radius: 999px; }
-.node.db { border-radius: 50% / 9px; padding: 15px 18px 10px; }
-.node.db::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1.2px var(--line-2); }
-.node.diamond { --fill: color-mix(in srgb, var(--text) 9%, var(--box)); background: transparent; box-shadow: none; padding: 17px 26px; }
+.node.db { height: 54px; border-radius: 50% / 11px; padding-top: 8px; }
+.node.db::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 15px; border-radius: 50%; box-shadow: 0 0 0 1.2px var(--line-2); }
+.node.diamond { --fill: color-mix(in srgb, var(--text) 9%, var(--box)); background: transparent; box-shadow: none; min-width: 156px; height: 76px; padding: 0 30px; }
 .node.diamond::before, .node.diamond::after { content: ""; position: absolute; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .node.diamond::before { inset: 0; background: var(--line-2); }
 .node.diamond::after { inset: 1.6px 2.4px; background: var(--fill); }

@@ -557,8 +557,8 @@ function makeDesk(host, opt = {}) {
   const SVGNS = "http://www.w3.org/2000/svg";
   const dgmCv = $(".cv.dgm", W), dgmWorld = $(".world", dgmCv), dgmWires = $(".wires", dgmCv), dgmPZ = panZoom(dgmCv);
   // shapes as the app draws them: rect, round (a pill), diamond (a decision), db (a cylinder)
-  const N = [["cart", "Cart", 60, 200, "rect"], ["check", "Checkout", 200, 200, "rect"], ["pay", "Payment?", 370, 192, "diamond"], ["paid", "Paid", 590, 110, "round"],
-    ["fail", "Failed", 590, 300, "rect"], ["ship", "Shipped", 780, 110, "round"], ["ledger", "Ledger", 780, 196, "db"], ["retry", "Retry card", 780, 300, "rect"]]
+  const N = [["cart", "Cart", 40, 257, "rect"], ["check", "Checkout", 214, 257, "rect"], ["pay", "Payment?", 398, 242, "diamond"], ["paid", "Paid", 630, 140, "round"],
+    ["fail", "Failed", 630, 374, "rect"], ["ship", "Shipped", 850, 140, "round"], ["ledger", "Ledger", 850, 253, "db"], ["retry", "Retry card", 850, 374, "rect"]]
     .map(([id, label, x, y, shape]) => ({ id, label, x, y, shape }));
   const E = [["cart", "check"], ["check", "pay"], ["pay", "paid", "yes"], ["pay", "fail", "no"], ["paid", "ship"], ["paid", "ledger"], ["fail", "retry", "", 1], ["retry", "check", "", 1]]
     .map(([a, b, label, dot]) => ({ a, b, label, dot }));
@@ -596,7 +596,7 @@ function makeDesk(host, opt = {}) {
     addEventListener("pointermove", move); addEventListener("pointerup", up); move(e);
   }
   function place(shape, p) {
-    const n = { id: `new${++made}`, label: "New step", x: Math.round(p.x - 38), y: Math.round(p.y - 16), shape };
+    const n = { id: `new${++made}`, label: "New step", x: Math.round(p.x - 60), y: Math.round(p.y - 23), shape };
     N.push(n); addNode(n); paintDgm(); rename(n);
   }
   // forward goes right side to left side, a step far behind loops under both, the rest leave by the top or bottom.
