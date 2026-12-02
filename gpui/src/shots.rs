@@ -59,6 +59,12 @@ fn seed(dir: &Path) -> String {
         amber_gpui::flow::to_text(&checkout),
     )
     .unwrap();
+    // 시퀀스(.seq) — 사람, 데이터베이스, 노트, alt/else, 안에 든 opt, 혼잣말, 비동기
+    std::fs::write(
+        diagrams.join("Order call.seq"),
+        "seq autonumber\n\nactor user  \"고객\"\nbox   web   \"웹 화면\"\nbox   bff   \"주문 BFF\"\nbox   order \"주문 서비스\"\ndb    odb   \"주문 DB\"\nbox   pay   \"결제 대행\"\n\nnote over user..web \"장바구니에서 결제를 누른다\"\nuser  ->  web   \"결제 누름\"\nweb   ->  bff   \"POST /orders\"\nbff   ->  order \"주문 생성\"\norder ->  odb   \"재고 확인\"\nalt \"재고 있음\" {\n  order ->  pay   \"승인 요청\"\n  pay   ..> order \"승인 번호\"\n  order ..> bff   \"주문 번호\"\n} else \"재고 없음\" {\n  order ..> bff   \"품절\"\n}\nbff   ..> web   \"결과\"\nopt \"쿠폰을 썼음\" {\n  web   ~>  bff   \"쿠폰 사용 기록\"\n  bff   ->  bff   \"한도 확인\"\n}\n",
+    )
+    .unwrap();
     // 키가 큰 한글 시퀀스 — 확대했을 때 글자가 선명한가, 메모 글이 상자 안에 드는가
     std::fs::write(
         diagrams.join("Checkout flow.mmd"),
@@ -367,6 +373,7 @@ pub fn run(dir: &str) {
     note_ai(&mut s);
     diagrams(&mut s);
     flows(&mut s);
+    seqs(&mut s);
     erd(&mut s);
     search(&mut s);
     settings(&mut s);
@@ -1201,6 +1208,125 @@ fn flows(s: &mut Shots) {
         .unwrap();
     s.settle();
     s.shot("flow-light");
+    s.window
+        .update(&mut s.cx, |_, _, cx| {
+            theme::apply(Some("dark"), WindowAppearance::Dark, cx);
+            cx.notify();
+        })
+        .unwrap();
+}
+
+/// 시퀀스 편집기 — 열기, 메시지 고르기(띠와 양 끝), 줄 옮기기, 열 옮기기, 수명선에서 새 메시지, 그룹, Mermaid 탭
+fn seqs(s: &mut Shots) {
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            sp.section = crate::Section::Diagrams;
+            sp.reload_tree(crate::vault_pane::Which::Diagrams);
+            sp.open_diagram("Order call.seq", cx);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("seq-open");
+    // 월드 점 → 창 좌표
+    let at = |s: &mut Shots, p: (f32, f32)| {
+        s.window
+            .update(&mut s.cx, |sp, _, _| {
+                let ed = sp.diagrams.seq.as_ref().expect("시퀀스");
+                let o = ed.viewport.get().origin;
+                point(
+                    o.x + px(p.0 * ed.zoom + ed.pan.0),
+                    o.y + px(p.1 * ed.zoom + ed.pan.1),
+                )
+            })
+            .unwrap()
+    };
+    let lay = |s: &mut Shots| {
+        s.window
+            .update(&mut s.cx, |sp, _, _| {
+                sp.diagrams.seq.as_ref().unwrap().lay.clone()
+            })
+            .unwrap()
+    };
+    let w = s.any();
+    // 메시지 고르기 — 2번 줄(웹 → BFF)
+    let l = lay(s);
+    let r = &l.rows[2];
+    let msg = at(s, ((l.xs[1] + l.xs[2]) / 2., r.y + r.h - 12.));
+    s.mouse(msg, false);
+    s.cx.simulate_mouse_down(w, msg, MouseButton::Left, Modifiers::none());
+    s.cx.simulate_mouse_up(w, msg, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("seq-msg-selected");
+    // 그 줄을 아래로(재고 확인 다음으로)
+    let r4 = &l.rows[4];
+    let to = at(s, ((l.xs[1] + l.xs[2]) / 2., r4.y + r4.h - 4.));
+    s.cx.simulate_mouse_down(w, msg, MouseButton::Left, Modifiers::none());
+    s.mouse(point(msg.x, msg.y + px(6.)), true);
+    s.mouse(to, true);
+    s.cx.simulate_mouse_up(w, to, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("seq-row-moved");
+    // 고객 열을 오른쪽으로(웹 화면 다음)
+    let head = at(s, (l.xs[0], 22.));
+    let past = at(s, (l.xs[1] + 40., 22.));
+    s.mouse(head, false);
+    s.cx.simulate_mouse_down(w, head, MouseButton::Left, Modifiers::none());
+    s.mouse(point(head.x + px(6.), head.y), true);
+    s.mouse(past, true);
+    s.shot("seq-part-dragging");
+    s.cx.simulate_mouse_up(w, past, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("seq-part-moved");
+    // 맨 아래 빈 자리에서 결제 대행 수명선 → 주문 DB 수명선으로 끌면 새 메시지와 이름 칸
+    let l = lay(s);
+    let y = l.height - 24.;
+    let from = at(s, (l.xs[5], y));
+    let into = at(s, (l.xs[4], y));
+    s.mouse(from, false);
+    s.cx.simulate_mouse_down(w, from, MouseButton::Left, Modifiers::none());
+    s.mouse(point(from.x - px(8.), from.y), true);
+    s.mouse(into, true);
+    s.shot("seq-drawing");
+    s.cx.simulate_mouse_up(w, into, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("seq-new-msg-rename");
+    s.cx.simulate_input(w, "정산 알림");
+    s.cx.simulate_keystrokes(w, "enter");
+    s.settle();
+    s.shot("seq-renamed");
+    // alt 그룹 고르기 — 종류 띠와 아래 손잡이
+    let l = lay(s);
+    let g = l
+        .groups
+        .iter()
+        .max_by(|a, b| (a.x1 - a.x0).total_cmp(&(b.x1 - b.x0)))
+        .unwrap()
+        .clone();
+    let tab = at(s, (g.x0 + 10., g.y0 + 16.));
+    s.mouse(tab, false);
+    s.cx.simulate_mouse_down(w, tab, MouseButton::Left, Modifiers::none());
+    s.cx.simulate_mouse_up(w, tab, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("seq-group-selected");
+    // Mermaid 탭
+    s.window
+        .update(&mut s.cx, |sp, window, cx| {
+            sp.focus.focus(window, cx);
+            sp.seq_set_fmt(crate::seq_view::SeqFmt::Mermaid);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("seq-mermaid-tab");
+    s.window
+        .update(&mut s.cx, |_, _, cx| {
+            theme::apply(Some("light"), WindowAppearance::Light, cx);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("seq-light");
     s.window
         .update(&mut s.cx, |_, _, cx| {
             theme::apply(Some("dark"), WindowAppearance::Dark, cx);

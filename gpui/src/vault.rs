@@ -35,6 +35,8 @@ pub const ASSET_DIR: &str = "_assets";
 
 /// Amber flow 파일(flow.rs) — 이름을 바꿔도 이 확장자는 지킨다(.mermaid 는 .mmd 로 모인다)
 pub const FLOW_EXT: &str = ".flow";
+/// Amber seq 파일(seq.rs) — FLOW_EXT 와 같이 이름을 바꿔도 지킨다
+pub const SEQ_EXT: &str = ".seq";
 
 pub const NOTES: TreeConfig = TreeConfig {
     root: "vault/notes",
@@ -48,7 +50,7 @@ pub const DIAGRAMS: TreeConfig = TreeConfig {
     root: "vault/diagrams",
     root_pref: Some("amber.root.diagrams"),
     // .flow = 손으로 그리는 흐름도(flow.rs). 새 파일 확장자(첫 항목)는 그대로 .mmd 다 — 다이어그램 탭이 고른다
-    exts: &[".mmd", ".mermaid", FLOW_EXT],
+    exts: &[".mmd", ".mermaid", FLOW_EXT, SEQ_EXT],
     template: |_| {
         "erDiagram
     USER ||--o{ ORDER : places
@@ -524,8 +526,8 @@ impl<'a> Tree<'a> {
         let parent = parent_of(rel);
         let name = if is_dir {
             new_name.to_string()
-        } else if self.ext_of(rel) == Some(FLOW_EXT) {
-            format!("{new_name}{FLOW_EXT}")
+        } else if let Some(ext) = self.ext_of(rel).filter(|e| [FLOW_EXT, SEQ_EXT].contains(e)) {
+            format!("{new_name}{ext}")
         } else {
             format!("{new_name}{}", self.main_ext())
         };
@@ -940,6 +942,10 @@ mod tests {
             tree.rename_entry(&rel, "주문", false).unwrap(),
             "흐름/주문.flow"
         );
+        let seq = tree
+            .create_file_with("", "호출", SEQ_EXT, |_| "seq\n".into())
+            .unwrap();
+        assert_eq!(tree.rename_entry(&seq, "응답", false).unwrap(), "응답.seq");
         let paths: Vec<String> = tree
             .list_tree()
             .unwrap()
@@ -947,6 +953,12 @@ mod tests {
             .flat_map(|n| n.children.unwrap_or_default().into_iter().map(|c| c.path))
             .collect();
         assert_eq!(paths, ["흐름/주문.flow"]);
+        assert!(
+            tree.list_tree()
+                .unwrap()
+                .iter()
+                .any(|n| n.path == "응답.seq")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -5545,3 +5545,61 @@ fn the_flow_editor_converts_draws_renames_undoes_and_saves(cx: &mut TestAppConte
     });
     assert!(read_diagram(&db, "flow.flow").contains("node c "));
 }
+
+/// 시퀀스의 월드 점 → 창 좌표
+fn seq_at(ui: &mut VisualTestContext, p: (f32, f32)) -> Point<Pixels> {
+    ui.update(|window, _| window.refresh());
+    ui.run_until_parked();
+    ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.seq.as_ref().expect("시퀀스");
+        let o = ed.viewport.get().origin;
+        point(
+            o.x + px(p.0 * ed.zoom + ed.pan.0),
+            o.y + px(p.1 * ed.zoom + ed.pan.1),
+        )
+    })
+}
+
+#[gpui_kit::test]
+fn the_sequence_editor_converts_reorders_deletes_and_saves(cx: &mut TestAppContext) {
+    let db = seeded("seq-edit", &[]);
+    vault_diagram(
+        &db,
+        "call.mmd",
+        "sequenceDiagram\n  participant a as A\n  participant b as B\n  a->>b: one\n  b-->>a: two\n",
+    );
+    let mut ui = open(cx, &db);
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-call.mmd");
+    // Mermaid 시퀀스 → 같은 이름의 .seq, 원본은 남는다
+    click(&mut ui, "dgm-to-flow");
+    assert!(diagram_has(&db, "call.seq") && diagram_has(&db, "call.mmd"));
+    assert!(ui.debug_bounds("seq-stage").is_some());
+    let lay = ui.update(|_, cx| spike().read(cx).diagrams.seq.as_ref().unwrap().lay.clone());
+    let mid = (lay.xs[0] + lay.xs[1]) / 2.;
+    // 첫 메시지를 둘째 아래로 끌면 순서가 바뀌어 저장된다
+    let (r0, r1) = (lay.rows[0].clone(), lay.rows[1].clone());
+    let from = seq_at(&mut ui, (mid, r0.y + r0.h - 12.));
+    let to = seq_at(&mut ui, (mid, r1.y + r1.h + 6.));
+    drag_points(&mut ui, from, to, Modifiers::none());
+    let text = read_diagram(&db, "call.seq");
+    assert!(
+        text.find("\"two\"").unwrap() < text.find("\"one\"").unwrap(),
+        "{text}"
+    );
+    // 고른 메시지를 지우고 ⌘Z 로 되돌린다
+    ui.simulate_keystrokes("backspace");
+    ui.run_until_parked();
+    assert!(!read_diagram(&db, "call.seq").contains("\"one\""));
+    ui.simulate_keystrokes("cmd-z");
+    ui.run_until_parked();
+    assert!(read_diagram(&db, "call.seq").contains("\"one\""));
+    // 참여자 머리를 두 번 누르면 이름 바꾸기
+    let head = seq_at(&mut ui, (lay.xs[1], 22.));
+    double_click(&mut ui, head);
+    ui.simulate_keystrokes("cmd-a");
+    ui.simulate_input("Server");
+    ui.simulate_keystrokes("enter");
+    ui.run_until_parked();
+    assert!(read_diagram(&db, "call.seq").contains("box   b    \"Server\""));
+}

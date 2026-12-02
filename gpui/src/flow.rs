@@ -178,10 +178,10 @@ static EDGE_LINE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| format!("\"{s}\""))
 }
-fn unquote(s: &str) -> String {
+pub(crate) fn unquote(s: &str) -> String {
     serde_json::from_str::<String>(&format!("\"{s}\"")).unwrap_or_else(|_| s.to_string())
 }
 
@@ -190,8 +190,9 @@ pub fn parse(text: &str) -> Result<Flow, String> {
     let mut lines = text
         .lines()
         .enumerate()
-        .map(|(i, l)| (i + 1, l.split('#').next().unwrap_or("").trim()))
-        .filter(|(_, l)| !l.is_empty());
+        .map(|(i, l)| (i + 1, l.trim()))
+        // 주석은 # 로 시작하는 줄만 — 줄 중간의 # 은 글자일 수 있다("Issue #12")
+        .filter(|(_, l)| !l.is_empty() && !l.starts_with('#'));
     let dir = match lines.next() {
         Some((_, "flow LR")) => Dir::LR,
         Some((_, "flow TD")) => Dir::TD,
@@ -761,7 +762,7 @@ mod tests {
     fn flow_text_round_trips_with_positions_and_sizes() {
         let (mut f, _) = merge_mermaid(&Flow::default(), parse_mermaid(SAMPLE).unwrap());
         f.node_mut("pay").unwrap().size = Some((160., 70.));
-        f.node_mut("pay").unwrap().label = "Pay \"now\"".into();
+        f.node_mut("pay").unwrap().label = "Pay \"now\" #2".into();
         let text = to_text(&f);
         assert!(text.starts_with("flow LR\n\nnode cart "));
         assert!(text.contains(" 160x70\n"));

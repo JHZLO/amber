@@ -1629,41 +1629,8 @@ impl Spike {
             };
             if let Some((x, y, w, pill)) = place {
                 let fs = if pill { 11. } else { 13. * z };
-                let h = fs * 1.2 + if pill { 8. } else { 4. };
-                stage = stage.child(
-                    div()
-                        .tag("flow-rename")
-                        .absolute()
-                        .left(px(x - w / 2.))
-                        .top(px(y - h / 2.))
-                        .w(px(w))
-                        .h(px(h))
-                        .flex()
-                        .items_center()
-                        .text_size(px(fs))
-                        .text_color(k.text)
-                        .when(!pill, |d| d.font_weight(FontWeight::SEMIBOLD))
-                        .when(pill, |d| {
-                            d.px(px(8.))
-                                .rounded(px(6.))
-                                .bg(k.box_fill)
-                                .border(px(1.25))
-                                .border_color(accent)
-                                .font_family(crate::markdown::MONO)
-                        })
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(
-                            // 입력칸은 제 크기(Size)의 글자, 높이, 안쪽 여백을 갖는다 — 확대에 맞춘 글자로 덮는다
-                            Input::new(&r.input)
-                                .appearance(false)
-                                .text_align(TextAlign::Center)
-                                .text_size(px(fs))
-                                .px(px(0.))
-                                .py(px(0.))
-                                .h_full()
-                                .w_full(),
-                        ),
-                );
+                stage = stage
+                    .child(rename_box(&r.input, (x, y), w, fs, pill, true, k).tag("flow-rename"));
             }
         }
         // 첫 손질 전까지만 보이는 안내
@@ -1764,34 +1731,8 @@ impl Spike {
 
     /// 아래 가운데 도구 띠(FigJam 처럼) — 고르기, 도형 넷, 되돌리기
     fn flow_tools(&self, ed: &FlowEd, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let tool_btn = |id: &'static str, name: &'static str, key: &'static str, on: bool| {
-            div()
-                .id(id)
-                .tag(id)
-                .relative()
-                .size(px(38.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(11.))
-                .cursor_pointer()
-                .when(on, |d| d.bg(k.primary_bg))
-                .when(!on, |d| d.hover(|s| s.bg(k.glass_fill_hover.0)))
-                .child(icon(name, 17.).text_color(if on { k.primary_fg } else { k.text_2 }))
-                .when(!key.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .right(px(3.))
-                            .bottom(px(2.))
-                            .font_family(crate::markdown::MONO)
-                            .text_size(px(8.5))
-                            .text_color(if on { k.primary_fg } else { k.text_3 })
-                            .child(key),
-                    )
-                })
-        };
-        let sep = || div().w(px(1.)).h(px(22.)).mx(px(4.)).bg(k.border);
+        let tool_btn = |id, name, key, on| tool_button(id, name, key, on, k);
+        let sep = || tool_sep(k);
         let tools: [(&'static str, &'static str, &'static str, Option<Shape>); 5] = [
             ("flow-tool-select", "pointer", "V", None),
             ("flow-tool-rect", "square", "R", Some(Shape::Rect)),
@@ -1799,23 +1740,7 @@ impl Spike {
             ("flow-tool-diamond", "diamond", "D", Some(Shape::Diamond)),
             ("flow-tool-db", "cylinder", "B", Some(Shape::Db)),
         ];
-        let mut bar = div()
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .p(px(5.))
-            .rounded(px(16.))
-            .bg(k.box_fill)
-            .border_1()
-            .border_color(k.border)
-            .shadow(vec![BoxShadow {
-                color: k.shadow_sm,
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(30.),
-                spread_radius: px(-12.),
-                inset: false,
-            }])
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let mut bar = tool_bar(k);
         for (i, (id, name, key, shape)) in tools.into_iter().enumerate() {
             if i == 1 {
                 bar = bar.child(sep());
@@ -1838,43 +1763,13 @@ impl Spike {
                     cx.notify();
                 })),
             );
-        div()
-            .absolute()
-            .bottom(px(14.))
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(bar)
+        bottom_center(bar)
     }
 
     /// 오른쪽 아래 확대 단추 — 가운데 숫자를 누르면 맞춤
     fn flow_zoom(&self, ed: &FlowEd, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let chip = |id: &'static str| {
-            div()
-                .id(id)
-                .tag(id)
-                .h(px(30.))
-                .min_w(px(30.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(k.glass_fill.0)
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(k.text_2)
-                .cursor_pointer()
-                .hover(|s| s.bg(k.glass_fill_hover.0))
-        };
-        div()
-            .absolute()
-            .right(px(12.))
-            .bottom(px(14.))
-            .flex()
-            .gap(px(4.))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        let chip = |id| zoom_chip(id, k);
+        zoom_row()
             .child(
                 chip("flow-zoom-out")
                     .child("\u{2212}")
@@ -1960,68 +1855,221 @@ impl Spike {
         } else {
             "diagrams.flow.foot.amber"
         };
-        div()
-            .w(px(CODE_W))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .border_l_1()
-            .border_color(k.border)
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(12.))
-                    .py(px(8.))
-                    .border_b_1()
-                    .border_color(k.border)
-                    .child(tabs)
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .tag("flow-code-status")
-                            .min_w_0()
-                            .max_w(px(190.))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .font_family(crate::markdown::MONO)
-                            .text_size(px(11.))
-                            .text_color(color)
-                            .child(status),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(px(14.))
-                    .py(px(10.))
-                    .font_family(crate::markdown::MONO)
-                    .text_size(px(12.5))
-                    .line_height(relative(1.65))
-                    .children(
-                        ed.code
-                            .as_ref()
-                            .map(|c| Textarea::new(c).appearance(false).h(relative(1.))),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .px(px(12.))
-                    .py(px(9.))
-                    .border_t_1()
-                    .border_color(k.border)
-                    .text_size(px(11.5))
-                    .line_height(relative(1.5))
-                    .text_color(k.text_3)
-                    .child(t(foot)),
-            )
+        code_panel(tabs, (status, color), ed.code.as_ref(), t(foot), k)
     }
+}
+
+/// 코드 판의 틀 — 위에 형식 탭과 읽은 결과, 가운데 원문 칸, 아래 형식 설명. 흐름도와 시퀀스가 같이 쓴다
+pub(crate) fn code_panel(
+    tabs: Div,
+    (status, color): (String, Hsla),
+    code: Option<&Entity<TextareaState>>,
+    foot: String,
+    k: &Tokens,
+) -> Div {
+    div()
+        .w(px(CODE_W))
+        .flex_none()
+        .h_full()
+        .flex()
+        .flex_col()
+        .border_l_1()
+        .border_color(k.border)
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .px(px(12.))
+                .py(px(8.))
+                .border_b_1()
+                .border_color(k.border)
+                .child(tabs)
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .tag("flow-code-status")
+                        .min_w_0()
+                        .max_w(px(190.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .font_family(crate::markdown::MONO)
+                        .text_size(px(11.))
+                        .text_color(color)
+                        .child(status),
+                ),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .px(px(14.))
+                .py(px(10.))
+                .font_family(crate::markdown::MONO)
+                .text_size(px(12.5))
+                .line_height(relative(1.65))
+                .children(code.map(|c| Textarea::new(c).appearance(false).h(relative(1.)))),
+        )
+        .child(
+            div()
+                .flex_none()
+                .px(px(12.))
+                .py(px(9.))
+                .border_t_1()
+                .border_color(k.border)
+                .text_size(px(11.5))
+                .line_height(relative(1.5))
+                .text_color(k.text_3)
+                .child(foot),
+        )
+}
+
+/// 아래 가운데 도구 띠의 틀(FigJam 처럼) — 누르기가 판으로 새지 않는다
+pub(crate) fn tool_bar(k: &Tokens) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .p(px(5.))
+        .rounded(px(16.))
+        .bg(k.box_fill)
+        .border_1()
+        .border_color(k.border)
+        .shadow(vec![BoxShadow {
+            color: k.shadow_sm,
+            offset: point(px(0.), px(12.)),
+            blur_radius: px(30.),
+            spread_radius: px(-12.),
+            inset: false,
+        }])
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+pub(crate) fn tool_sep(k: &Tokens) -> Div {
+    div().w(px(1.)).h(px(22.)).mx(px(4.)).bg(k.border)
+}
+
+/// 도구 단추 — 고른 도구는 진한 칸, 오른쪽 아래에 단축키 글자
+pub(crate) fn tool_button(
+    id: &'static str,
+    name: &'static str,
+    key: &'static str,
+    on: bool,
+    k: &Tokens,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .tag(id)
+        .relative()
+        .size(px(38.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(11.))
+        .cursor_pointer()
+        .when(on, |d| d.bg(k.primary_bg))
+        .when(!on, |d| d.hover(|s| s.bg(k.glass_fill_hover.0)))
+        .child(icon(name, 17.).text_color(if on { k.primary_fg } else { k.text_2 }))
+        .when(!key.is_empty(), |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .right(px(3.))
+                    .bottom(px(2.))
+                    .font_family(crate::markdown::MONO)
+                    .text_size(px(8.5))
+                    .text_color(if on { k.primary_fg } else { k.text_3 })
+                    .child(key),
+            )
+        })
+}
+
+/// 판 아래 가운데에 놓는다 — 감싼 줄 자체는 누르기를 받지 않는다
+pub(crate) fn bottom_center(child: Div) -> Div {
+    div()
+        .absolute()
+        .bottom(px(14.))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(child)
+}
+
+/// 오른쪽 아래 확대 단추 줄
+pub(crate) fn zoom_row() -> Div {
+    div()
+        .absolute()
+        .right(px(12.))
+        .bottom(px(14.))
+        .flex()
+        .gap(px(4.))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+pub(crate) fn zoom_chip(id: &'static str, k: &Tokens) -> Stateful<Div> {
+    div()
+        .id(id)
+        .tag(id)
+        .h(px(30.))
+        .min_w(px(30.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(k.glass_fill.0)
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(k.text_2)
+        .cursor_pointer()
+        .hover(|s| s.bg(k.glass_fill_hover.0))
+}
+
+/// 제자리 이름 입력 — 가운데 at 에 폭 w. 알약(pill)은 판 색 바탕에 강조 테, 아니면 테 없이 글자만
+pub(crate) fn rename_box(
+    input: &Entity<InputState>,
+    at: (f32, f32),
+    w: f32,
+    fs: f32,
+    pill: bool,
+    strong: bool,
+    k: &Tokens,
+) -> Div {
+    let h = fs * 1.2 + if pill { 8. } else { 4. };
+    div()
+        .absolute()
+        .left(px(at.0 - w / 2.))
+        .top(px(at.1 - h / 2.))
+        .w(px(w))
+        .h(px(h))
+        .flex()
+        .items_center()
+        .text_size(px(fs))
+        .text_color(k.text)
+        .when(strong && !pill, |d| d.font_weight(FontWeight::SEMIBOLD))
+        .when(pill, |d| {
+            d.px(px(8.))
+                .rounded(px(6.))
+                .bg(k.box_fill)
+                .border(px(1.25))
+                .border_color(k.warning)
+                .font_family(crate::markdown::MONO)
+        })
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(
+            // 입력칸은 제 크기(Size)의 글자, 높이, 안쪽 여백을 갖는다 — 확대에 맞춘 글자로 덮는다
+            Input::new(input)
+                .appearance(false)
+                .text_align(TextAlign::Center)
+                .text_size(px(fs))
+                .px(px(0.))
+                .py(px(0.))
+                .h_full()
+                .w_full(),
+        )
 }
 
 /// 노드 테두리에서 p 를 향한 점 — 잇는 중 점선의 시작

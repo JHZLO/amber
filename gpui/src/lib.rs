@@ -21,6 +21,7 @@ pub mod prefs;
 pub mod report;
 pub mod resin;
 pub mod schema_snapshot;
+pub mod seq;
 pub mod timetable;
 pub mod todos;
 pub mod tree;

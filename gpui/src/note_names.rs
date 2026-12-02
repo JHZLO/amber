@@ -140,15 +140,22 @@ impl Spike {
                     None
                 })
             }
-            // 다이어그램 탭의 새 파일은 끌어 그리는 .flow — 이름을 .mmd 로 끝내면 Mermaid 파일
+            // 다이어그램 탭의 새 파일은 끌어 그리는 .flow — 이름을 .seq 로 끝내면 시퀀스, .mmd 면 Mermaid 파일
             NameKind::NewFile if w == Which::Diagrams => {
                 let tree = tree_of(&self.db, w);
                 let lower = name.to_lowercase();
-                match [".mmd", ".mermaid"].iter().find(|e| lower.ends_with(*e)) {
-                    Some(e) => tree.create_file(&dir, &name[..name.len() - e.len()]),
-                    None => tree.create_file_with(&dir, &name, vault::FLOW_EXT, |_| {
-                        crate::flow_view::template()
-                    }),
+                let stem = |e: &str| name[..name.len() - e.len()].to_string();
+                if lower.ends_with(vault::SEQ_EXT) {
+                    tree.create_file_with(&dir, &stem(vault::SEQ_EXT), vault::SEQ_EXT, |_| {
+                        crate::seq_view::template()
+                    })
+                } else {
+                    match [".mmd", ".mermaid"].iter().find(|e| lower.ends_with(*e)) {
+                        Some(e) => tree.create_file(&dir, &stem(e)),
+                        None => tree.create_file_with(&dir, &name, vault::FLOW_EXT, |_| {
+                            crate::flow_view::template()
+                        }),
+                    }
                 }
                 .map(Some)
             }

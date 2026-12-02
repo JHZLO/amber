@@ -58,6 +58,7 @@ mod root_picker;
 mod row_drag;
 mod search_view;
 mod segmented;
+mod seq_view;
 mod settings_ai;
 mod settings_cli;
 mod settings_db;
@@ -627,6 +628,7 @@ impl Render for Spike {
         if self.section == Section::Diagrams {
             self.prepare_diagram_canvas(cx);
             self.prepare_flow(window, cx);
+            self.prepare_seq(window, cx);
         }
         if self.section == Section::Erd {
             self.prepare_erd(window, cx);
@@ -658,6 +660,7 @@ impl Render for Spike {
         if !cx.has_active_drag() {
             self.diagrams.canvas.grab = None;
             self.flow_drop();
+            self.seq_drop(cx);
             // 파일 끌기가 창 밖으로 나갔다(놓지 않고) — 점선 표시를 거둔다
             if let Some(e) = self.notes.edit.as_mut() {
                 e.drop = None;
@@ -897,15 +900,20 @@ impl Render for Spike {
                 }
                 // 흐름도 편집기 — 이름 칸의 Esc 는 바꾸지 않고 닫기. 판의 키(Delete, ⌘Z, 도구, 확대)는
                 // 판을 눌러 포커스가 뿌리에 있을 때만(트리, 입력칸의 글자를 먹지 않는다), 모달이 없을 때
-                if this.section == Section::Diagrams && this.diagrams.flow.is_some() {
-                    if e.keystroke.key == "escape" && this.flow_escape_rename(window, cx) {
+                if this.section == Section::Diagrams
+                    && (this.diagrams.flow.is_some() || this.diagrams.seq.is_some())
+                {
+                    if e.keystroke.key == "escape"
+                        && (this.flow_escape_rename(window, cx)
+                            || this.seq_escape_rename(window, cx))
+                    {
                         cx.stop_propagation();
                         cx.notify();
                         return;
                     }
                     if this.focus.is_focused(window)
                         && !this.shielded()
-                        && this.flow_key(&e.keystroke)
+                        && (this.flow_key(&e.keystroke) || this.seq_key(&e.keystroke, cx))
                     {
                         cx.stop_propagation();
                         cx.notify();
@@ -916,6 +924,7 @@ impl Render for Spike {
                 // 원문 칸이나 찾기 칸에서 치는 글자는 건드리지 않는다
                 if this.section == Section::Diagrams
                     && this.diagrams.flow.is_none()
+                    && this.diagrams.seq.is_none()
                     && !this.diagram_typing(window, cx)
                 {
                     let key = e.keystroke.key.as_str();
@@ -1157,6 +1166,18 @@ impl Render for Spike {
             ))
             .on_drop(cx.listener(|this, _: &flow_view::FlowGrab, _, cx| {
                 this.flow_drop();
+                cx.notify();
+            }))
+            // 시퀀스 — 열과 줄 옮기기, 수명선 잇기, 판 끌기
+            .on_drag_move::<seq_view::SeqGrab>(cx.listener(
+                |this, e: &DragMoveEvent<seq_view::SeqGrab>, _, cx| {
+                    if this.seq_drag_to(e.event.position) {
+                        cx.notify();
+                    }
+                },
+            ))
+            .on_drop(cx.listener(|this, _: &seq_view::SeqGrab, _, cx| {
+                this.seq_drop(cx);
                 cx.notify();
             }))
             .on_drag_move::<erd_view::ErdGrab>(cx.listener(

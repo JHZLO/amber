@@ -59,7 +59,11 @@ export type IconName =
   | "diamond"
   | "cylinder"
   | "tidy"
-  | "code";
+  | "code"
+  | "numbers"
+  | "lifeline"
+  | "note"
+  | "frame";
 
 const PATHS: Record<IconName, ReactNode> = {
   // 흐름도 편집기(다이어그램 탭 .flow)의 도구 띠 — 고르기와 도형 넷, 자동 정리, 코드 판
@@ -86,6 +90,35 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="m8.5 7-5 5 5 5" />
       <path d="m15.5 7 5 5-5 5" />
+    </>
+  ),
+  // 시퀀스 편집기(다이어그램 탭 .seq) — 자동 번호, 참여자(머리 + 점선 수명선), 노트, 그룹 틀
+  numbers: (
+    <>
+      <circle cx="7" cy="7" r="3.2" />
+      <circle cx="7" cy="17" r="3.2" />
+      <path d="M13 7h8" />
+      <path d="M13 17h8" />
+    </>
+  ),
+  lifeline: (
+    <>
+      <rect x="5" y="3" width="14" height="7" rx="2" />
+      <path d="M12 12v2" />
+      <path d="M12 16.5v2" />
+      <path d="M12 21v0.5" />
+    </>
+  ),
+  note: (
+    <>
+      <path d="M5 4h14v10l-5 6H5z" />
+      <path d="M14 20v-6h5" />
+    </>
+  ),
+  frame: (
+    <>
+      <rect x="3" y="5" width="18" height="15" rx="2" />
+      <path d="M3 9.5h7l1.5-4.5" />
     </>
   ),
   // ERD 캔버스의 점 격자 켜기/끄기 — 격자가 점이라 아이콘도 점 아홉 개

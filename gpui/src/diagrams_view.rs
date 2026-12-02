@@ -44,6 +44,8 @@ pub struct DiagramsState {
     pub ai: Option<crate::diagram_ai::DgmAi>,
     /// 고른 파일이 .flow 면 흐름도 편집기(flow_view.rs) — 그때는 캔버스와 편집 칸을 쓰지 않는다
     pub flow: Option<crate::flow_view::FlowEd>,
+    /// 고른 파일이 .seq 면 시퀀스 편집기(seq_view.rs)
+    pub seq: Option<crate::seq_view::SeqEd>,
 }
 
 impl std::ops::Deref for DiagramsState {
@@ -157,20 +159,18 @@ impl Spike {
     pub(crate) fn open_diagram(&mut self, rel: &str, _cx: &mut Context<Self>) {
         let tree = tree_of(&self.db, Which::Diagrams);
         let mtime = tree.mtime(rel);
-        // 같은 흐름도를 다시 누름 — 밖에서 안 바뀌었으면 보던 자리, 되돌리기를 그대로 둔다
-        if self.diagrams.selected.as_deref() == Some(rel)
-            && self
-                .diagrams
-                .flow
-                .as_ref()
-                .is_some_and(|f| f.mtime == mtime)
-        {
+        // 같은 편집기 파일을 다시 누름 — 밖에서 안 바뀌었으면 보던 자리, 되돌리기를 그대로 둔다
+        let open_mtime = (self.diagrams.flow.as_ref().map(|f| f.mtime))
+            .or_else(|| self.diagrams.seq.as_ref().map(|s| s.mtime));
+        if self.diagrams.selected.as_deref() == Some(rel) && open_mtime == Some(mtime) {
             return;
         }
         let read = tree.read_file(rel);
         let d = &mut self.diagrams;
         d.flow = None;
-        if crate::flow_view::is_flow(rel) {
+        d.seq = None;
+        let is_seq = crate::seq_view::is_seq(rel);
+        if crate::flow_view::is_flow(rel) || is_seq {
             let dir = vault::parent_of(rel).to_string();
             d.expanded.extend(vault::ancestor_paths(&dir));
             d.active_dir = dir;
@@ -178,6 +178,15 @@ impl Spike {
             d.edit = None;
             d.canvas = Default::default();
             match read {
+                Ok(body) if is_seq => {
+                    d.seq = Some(match amber_gpui::seq::parse(&body) {
+                        Ok(s) => crate::seq_view::SeqEd::new(s, mtime),
+                        Err(e) => crate::seq_view::SeqEd::broken(body.clone(), e, mtime),
+                    });
+                    d.body = body;
+                    d.mtime = mtime;
+                    d.read_error = None;
+                }
                 Ok(body) => {
                     d.flow = Some(match amber_gpui::flow::parse(&body) {
                         Ok(f) => crate::flow_view::FlowEd::new(f, mtime),
@@ -230,6 +239,7 @@ impl Spike {
         if self.diagrams.selected.is_none()
             || self.diagrams.read_error.is_some()
             || self.diagrams.flow.is_some()
+            || self.diagrams.seq.is_some()
         {
             return;
         }
@@ -275,6 +285,7 @@ impl Spike {
         let d = &mut self.diagrams;
         d.edit = None;
         d.flow = None;
+        d.seq = None;
         d.selected = None;
         d.body.clear();
         d.canvas = Default::default();
@@ -302,7 +313,8 @@ impl Spike {
         (c.fullscreen
             && self.diagrams.selected.is_some()
             && self.diagrams.read_error.is_none()
-            && self.diagrams.flow.is_none())
+            && self.diagrams.flow.is_none()
+            && self.diagrams.seq.is_none())
         .then(|| {
             div()
                 .absolute()
@@ -362,10 +374,12 @@ impl Spike {
             .collect::<Vec<_>>()
             .join(" \u{203a} ");
         let ok = d.read_error.is_none();
-        let is_flow = d.flow.is_some();
-        // 읽기 중인 Mermaid 플로우차트 — 끌어서 고치는 .flow 로 옮길 수 있다
-        let flowchart =
-            ok && !is_flow && d.edit.is_none() && amber_gpui::flow::parse_mermaid(&d.body).is_ok();
+        let (is_flow, is_seq) = (d.flow.is_some(), d.seq.is_some());
+        let editor = is_flow || is_seq;
+        // 읽기 중인 Mermaid 플로우차트, 시퀀스 다이어그램 — 끌어서 고치는 .flow, .seq 로 옮길 수 있다
+        let reading = ok && !editor && d.edit.is_none();
+        let flowchart = reading && amber_gpui::flow::parse_mermaid(&d.body).is_ok();
+        let sequence = reading && !flowchart && amber_gpui::seq::parse_mermaid(&d.body).is_ok();
         let head = div()
             .flex()
             .flex_shrink_0()
@@ -402,19 +416,24 @@ impl Spike {
             )
             .child(div().flex_1())
             .children(self.flow_actions(k, cx))
-            .when(flowchart, |d| {
+            .children(self.seq_actions(k, cx))
+            .when(flowchart || sequence, |d| {
                 d.child(
                     button("dgm-to-flow", k, false, false)
                         .child(icon("pointer", 14.).text_color(k.text_2))
                         .child(t("diagrams.flow.makeEditable"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.convert_to_flow(cx);
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if flowchart {
+                                this.convert_to_flow(cx);
+                            } else {
+                                this.convert_to_seq(cx);
+                            }
                             cx.notify();
                         })),
                 )
             })
             // DDL → ERD(AI) — 연결이 없거나 못 읽은 파일이면 막힌다. 흐름도에는 없다
-            .when(!is_flow, |d| {
+            .when(!editor, |d| {
                 d.child({
                     let on = ok && self.ai_connected();
                     button("dgm-ai", k, false, !on)
@@ -432,7 +451,7 @@ impl Spike {
                         })
                 })
             })
-            .children(if is_flow {
+            .children(if editor {
                 vec![]
             } else if d.edit.is_some() {
                 vec![
@@ -489,6 +508,7 @@ impl Spike {
                 error_note(t_with("diagrams.readError", &[("msg", e)])).into_any_element()
             }
             (None, _) if is_flow => self.flow_body(k, cx).into_any_element(),
+            (None, _) if is_seq => self.seq_body(k, cx).into_any_element(),
             (None, Some(edit)) => div()
                 .flex_1()
                 .min_h_0()
