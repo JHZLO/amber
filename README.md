@@ -33,7 +33,7 @@
 | ✅ **To-dos & timetable** | The day’s to-do card up front, with the calendar, a day summary and a time-blocking grid beside it. Per-day or per-week lists, Korean public holidays and time-off marks. |
 | 📝 **Notes** | Real markdown files in real folders. Live preview, scroll-spy TOC, inline AI Q&A, and AI edits scoped to a sentence, a section or the whole note — always as a reviewable diff. |
 | 🗄️ **ERD** | Connect MySQL and every schema you pick is drawn from a read-only snapshot, without AI. Choose what each card shows, find any table or column, and see what changed on the next sync. |
-| 📊 **Diagrams** | Mermaid `.mmd` files on a pan/zoom canvas with table search, focus mode, and angular or curved lines. Paste DDL and get a house-style ERD. |
+| 📊 **Diagrams** | Flowcharts and sequence diagrams you edit by dragging, on a whiteboard, with a Mermaid code panel that converts both ways. Plain Mermaid `.mmd` files render on a pan/zoom canvas too. |
 | 📋 **Daily & weekly reports** | The AI writes your day as “problem → fix” from your to-dos, GitHub activity and local Claude Code / Codex sessions. Weekly rolls the dailies up into Notion-ready text. |
 
 Works fully **without AI** — notes, diagrams, to-dos and database sync never need a connection.
@@ -124,7 +124,7 @@ keeps a `schema.json` snapshot per schema and draws it with [resin](https://gith
 source. Logical references (`order_id` → `orders`) are inferred from names, comments and
 suffixes, and Envers `*_aud` audit tables fold away unless you turn them on.
 
-The drawing reads top to bottom. One **View** button holds the rest: every column, keys only or
+The drawing reads top to bottom, as cards on a dotted whiteboard. One **View** button holds the rest: every column, keys only or
 names only; which parts of a row to show (key, tags, description, type, null); vertical or
 horizontal; angular or curved lines. Click a table for its columns in a side panel, click a
 column for its details, find any table or column with `⌘F`, or switch to **Overview** for the
@@ -143,21 +143,28 @@ confirmation on first connect. Connection status shows as a live green dot in th
 <tr>
 <td width="50%" valign="middle">
 
-### 📊 Mermaid diagram studio
+### 📊 Diagram studio
 
-Keep ERDs, flowcharts and sequence diagrams as plain `.mmd` files organized in folders. A pan and
-zoom canvas (wheel zoom, drag to pan, fit, full screen), live render while editing, and automatic
-recovery from common mermaid mistakes. Search tables and columns right on the canvas, click a
-table to **focus** it and read its column list in an info card, and switch between angular and
-curved lines — the choice applies to diagrams inside notes too.
+**Flowcharts you draw by hand** (`.flow`). Drag a node to move it, drag a dot on its edge to
+connect, double-click to rename, or double-click empty space for a new step. Boxes, rounded
+steps, decisions and databases sit on the toolbar (`R` `O` `D` `B`), **Tidy up** lays the graph
+out again, and lines go angular or curved. Open the **Code** panel to paste or type a Mermaid
+flowchart: it turns into nodes you can drag, and the positions you set stay when you edit the
+code again.
 
-Paste raw `CREATE TABLE` DDL and the AI turns it into a **house-style ERD** — solid lines for
-real FK constraints, dotted for logical ones, nullability, indexes and enum values carried in
-the column notes.
+**Sequence diagrams you edit by dragging** (`.seq`). Drag a participant sideways to reorder
+columns, a message up or down to change the order, or from one lifeline to another to add a
+message. Calls, replies and async messages, notes, numbered steps, and `opt` / `loop` / `alt` /
+`par` groups you move by their tab. The Code panel reads and writes Mermaid `sequenceDiagram`.
+
+Both formats are plain text that reads like the picture and diffs cleanly in git. Plain Mermaid
+`.mmd` files still render on a pan and zoom canvas, with table search and focus for ERDs, and a
+flowchart or sequence `.mmd` opens in the drag editor with one click. Paste raw `CREATE TABLE`
+DDL and the AI turns it into a **house-style ERD**.
 
 </td>
 <td width="50%">
-  <img src="docs/assets/diagrams.png" alt="ERD on the canvas with one table focused and its column card open" width="100%" />
+  <img src="docs/assets/diagrams.png" alt="A checkout flowchart on the dotted whiteboard, with the shape toolbar below and the Mermaid code panel open beside it" width="100%" />
 </td>
 </tr>
 <tr>
@@ -245,12 +252,12 @@ lives in SQLite.
 
 ```
 ~/Library/Application Support/dev.jhzlo.amber/
-├── amber.db                        # metadata — to-dos, time blocks, reports, DB connections, settings
+├── amber.db                          # metadata — to-dos, time blocks, reports, DB connections, settings
 └── vault/
-    ├── notes/**/*.md               # notes (+ *.comments.json for the questions asked on a note)
-    ├── diagrams/**/*.mmd           # mermaid sources
-    ├── erd/**/schema.json          # database snapshots the ERD tab draws from
-    └── reports/<date>.md           # daily reports (+ <week-start>-week.md weekly)
+    ├── notes/**/*.md                 # notes (+ *.comments.json for the questions asked on a note)
+    ├── diagrams/**/*.{flow,seq,mmd}  # flowcharts, sequence diagrams, mermaid sources
+    ├── erd/**/schema.json            # database snapshots the ERD tab draws from
+    └── reports/<date>.md             # daily reports (+ <week-start>-week.md weekly)
 ```
 
 Notes and diagrams don’t have to live here — the folder picker in each tree header opens any
