@@ -313,6 +313,8 @@ struct Inks {
     faint: Ink,
     ty: Ink,
     sep: Ink,
+    /// 행 사이 선 — 머리 아래, 인덱스 위 선보다 조용하다
+    row: Ink,
     head: Ink,
     pk: Ink,
     uk: Ink,
@@ -340,6 +342,7 @@ static INK_CURRENT: Inks = Inks {
     faint: (C, 0.42),
     ty: (C, 0.6),
     sep: (C, 0.09),
+    row: (C, 0.09),
     head: (C, 0.04),
     pk: (C, 1.),
     uk: (C, 0.78),
@@ -352,33 +355,35 @@ static INK_CURRENT: Inks = Inks {
 // 화이트보드의 잉크 — 중립 회색, 기본 키만 호박색, 연결선은 조용한 회색 하나
 static INK_DARK: Inks = Inks {
     text: ("#F5F5F7", 1.),
-    muted: ("#AEAEB2", 1.),
-    faint: ("#8E8E93", 1.),
-    ty: ("#8E8E93", 1.),
-    sep: ("#3A3A3C", 1.),
-    head: (WHITE, 0.035),
+    muted: ("#98989D", 1.),
+    faint: ("#7C7C80", 1.),
+    ty: ("#7C7C80", 1.),
+    sep: ("#48484A", 1.),
+    row: ("#313135", 1.),
+    head: (WHITE, 0.065),
     pk: ("#E8B45A", 1.),
-    uk: ("#AEAEB2", 1.),
-    fk: ("#AEAEB2", 1.),
+    uk: ("#98989D", 1.),
+    fk: ("#98989D", 1.),
     line: ("#8E8E93", 1.),
     tag: (WHITE, 0.07),
     tag_rim: (WHITE, 0.1),
-    tag_text: ("#AEAEB2", 1.),
+    tag_text: ("#98989D", 1.),
 };
 static INK_LIGHT: Inks = Inks {
     text: ("#1D1D1F", 1.),
-    muted: ("#6E6E73", 1.),
-    faint: ("#8E8E93", 1.),
-    ty: ("#8E8E93", 1.),
-    sep: ("#E5E5EA", 1.),
-    head: ("#000000", 0.025),
+    muted: ("#7C7C80", 1.),
+    faint: ("#A1A1A6", 1.),
+    ty: ("#A1A1A6", 1.),
+    sep: ("#D1D1D6", 1.),
+    row: ("#EEEEF2", 1.),
+    head: ("#000000", 0.045),
     pk: ("#C27A1C", 1.),
-    uk: ("#6E6E73", 1.),
-    fk: ("#6E6E73", 1.),
+    uk: ("#7C7C80", 1.),
+    fk: ("#7C7C80", 1.),
     line: ("#8E8E93", 1.),
     tag: ("#000000", 0.05),
     tag_rim: ("#000000", 0.08),
-    tag_text: ("#6E6E73", 1.),
+    tag_text: ("#7C7C80", 1.),
 };
 
 fn look_of(name: &str) -> Look {
@@ -399,8 +404,8 @@ fn look_of(name: &str) -> Look {
                 dark: true,
                 base: "#191919",
                 grid: ("#38383A", 1.),
-                panel: "#2C2C2E",
-                rim: ("#48484A", 1.),
+                panel: "#262628",
+                rim: ("#444446", 1.),
             }),
         },
         _ => Look {
@@ -793,7 +798,7 @@ fn card(v: &View, l: &Look, id: &dyn Fn(&str) -> String) -> String {
                 js(PAD),
                 js(f(cy - ROW / 2.)),
                 js(w - PAD * 2.),
-                fill(i.sep)
+                fill(i.row)
             ));
         }
         if let Some((text, ink)) = v.show(CardPart::Keys).then(|| key_label(c, v, i)).flatten() {
