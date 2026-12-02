@@ -52,9 +52,42 @@ export type IconName =
   | "eye"
   | "eye-off"
   | "star"
-  | "grid";
+  | "grid"
+  | "pointer"
+  | "square"
+  | "pill"
+  | "diamond"
+  | "cylinder"
+  | "tidy"
+  | "code";
 
 const PATHS: Record<IconName, ReactNode> = {
+  // 흐름도 편집기(다이어그램 탭 .flow)의 도구 띠 — 고르기와 도형 넷, 자동 정리, 코드 판
+  pointer: <path d="M5.5 3.5 18.5 11l-5.6 1.9-2.9 5.6Z" />,
+  square: <rect x="4" y="6" width="16" height="12" rx="2" />,
+  pill: <rect x="3" y="7" width="18" height="10" rx="5" />,
+  diamond: <path d="M12 3.5 20.5 12 12 20.5 3.5 12Z" />,
+  cylinder: (
+    <>
+      <ellipse cx="12" cy="6" rx="7" ry="2.6" />
+      <path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6" />
+    </>
+  ),
+  tidy: (
+    <>
+      <rect x="3" y="4" width="6" height="5" rx="1.2" />
+      <rect x="15" y="4" width="6" height="5" rx="1.2" />
+      <rect x="9" y="15" width="6" height="5" rx="1.2" />
+      <path d="M6 9v2.5A1.5 1.5 0 0 0 7.5 13h9a1.5 1.5 0 0 0 1.5-1.5V9" />
+      <path d="M12 13v2" />
+    </>
+  ),
+  code: (
+    <>
+      <path d="m8.5 7-5 5 5 5" />
+      <path d="m15.5 7 5 5-5 5" />
+    </>
+  ),
   // ERD 캔버스의 점 격자 켜기/끄기 — 격자가 점이라 아이콘도 점 아홉 개
   grid: (
     <>

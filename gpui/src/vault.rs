@@ -33,6 +33,9 @@ pub struct TreeConfig {
 
 pub const ASSET_DIR: &str = "_assets";
 
+/// Amber flow 파일(flow.rs) — 이름을 바꿔도 이 확장자는 지킨다(.mermaid 는 .mmd 로 모인다)
+pub const FLOW_EXT: &str = ".flow";
+
 pub const NOTES: TreeConfig = TreeConfig {
     root: "vault/notes",
     root_pref: Some("amber.root.notes"),
@@ -44,7 +47,8 @@ pub const NOTES: TreeConfig = TreeConfig {
 pub const DIAGRAMS: TreeConfig = TreeConfig {
     root: "vault/diagrams",
     root_pref: Some("amber.root.diagrams"),
-    exts: &[".mmd", ".mermaid"],
+    // .flow = 손으로 그리는 흐름도(flow.rs). 새 파일 확장자(첫 항목)는 그대로 .mmd 다 — 다이어그램 탭이 고른다
+    exts: &[".mmd", ".mermaid", FLOW_EXT],
     template: |_| {
         "erDiagram
     USER ||--o{ ORDER : places
@@ -485,19 +489,33 @@ impl<'a> Tree<'a> {
 
     /// 새 파일. 경로 입력이면 중간 폴더까지. 만든 상대경로
     pub fn create_file(&self, parent: &str, name_or_path: &str) -> Result<String> {
+        let template = self.cfg.template;
+        self.create_file_with(parent, name_or_path, self.main_ext(), |title| {
+            template(title)
+        })
+    }
+
+    /// create_file 의 확장자와 첫 본문을 부르는 쪽이 정한다(다이어그램 탭의 .flow). body 는 파일 이름(제목)을 받는다
+    pub fn create_file_with(
+        &self,
+        parent: &str,
+        name_or_path: &str,
+        ext: &str,
+        body: impl FnOnce(&str) -> String,
+    ) -> Result<String> {
         let sub = normalize_path(name_or_path);
         let prefix = if parent.is_empty() {
             String::new()
         } else {
             format!("{parent}/")
         };
-        let rel = format!("{prefix}{sub}{}", self.main_ext());
+        let rel = format!("{prefix}{sub}{ext}");
         if self.path(&rel).exists() {
             return Err("common.file.dupFile".into());
         }
         mkdir_all(&self.path(parent_of(&rel)))?;
         let title = sub.rsplit('/').next().unwrap_or_default();
-        self.write_file(&rel, &(self.cfg.template)(title))?;
+        self.write_file(&rel, &body(title))?;
         Ok(rel)
     }
 
@@ -506,6 +524,8 @@ impl<'a> Tree<'a> {
         let parent = parent_of(rel);
         let name = if is_dir {
             new_name.to_string()
+        } else if self.ext_of(rel) == Some(FLOW_EXT) {
+            format!("{new_name}{FLOW_EXT}")
         } else {
             format!("{new_name}{}", self.main_ext())
         };
@@ -890,6 +910,44 @@ mod tests {
             "---\nid: X\n끝이 없다"
         );
         assert_eq!(strip_frontmatter("---\nid: E\n---"), "");
+    }
+
+    #[test]
+    fn flow_files_list_rename_and_keep_their_extension() {
+        let dir = std::env::temp_dir().join(format!("amber-flow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(
+            dir.join("amber.db").to_str().unwrap(),
+            crate::db::Clock::System,
+        )
+        .unwrap();
+        crate::migrate::run(&db).unwrap();
+        let tree = Tree::new(&db, &DIAGRAMS);
+        let rel = tree
+            .create_file_with("흐름", "결제", FLOW_EXT, |title| {
+                format!("flow LR\n# {title}\n")
+            })
+            .unwrap();
+        assert_eq!(rel, "흐름/결제.flow");
+        assert_eq!(tree.read_file(&rel).unwrap(), "flow LR\n# 결제\n");
+        assert!(
+            tree.create_file_with("흐름", "결제", FLOW_EXT, |_| String::new())
+                .is_err()
+        );
+        // .flow 는 이름을 바꿔도 .flow, .mermaid 는 예전처럼 .mmd 로 모인다
+        assert_eq!(
+            tree.rename_entry(&rel, "주문", false).unwrap(),
+            "흐름/주문.flow"
+        );
+        let paths: Vec<String> = tree
+            .list_tree()
+            .unwrap()
+            .into_iter()
+            .flat_map(|n| n.children.unwrap_or_default().into_iter().map(|c| c.path))
+            .collect();
+        assert_eq!(paths, ["흐름/주문.flow"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

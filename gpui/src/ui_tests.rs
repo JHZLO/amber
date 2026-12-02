@@ -2347,18 +2347,30 @@ fn the_diagrams_tree_opens_creates_renames_and_moves(cx: &mut TestAppContext) {
         assert!(d.canvas.tree.is_some(), "그렸다");
     });
     assert!(ui.debug_bounds("dgm-canvas").is_some());
-    // 새 다이어그램 — 여러 단 경로, 확장자는 보관함이 붙인다
+    // 새 다이어그램 — 여러 단 경로, 끌어 그리는 .flow 가 기본이고 열면 바로 편집기다
     click(&mut ui, "dnotes-new-note");
     ui.simulate_input("New/one");
     ui.simulate_keystrokes("enter");
     ui.run_until_parked();
-    assert!(diagram_has(&db, "ERD/New/one.mmd"), "고른 폴더(ERD) 아래에");
+    assert!(
+        diagram_has(&db, "ERD/New/one.flow"),
+        "고른 폴더(ERD) 아래에"
+    );
     ui.update(|_, cx| {
+        let d = &spike().read(cx).diagrams;
+        assert_eq!(d.selected.as_deref(), Some("ERD/New/one.flow"));
         assert_eq!(
-            spike().read(cx).diagrams.selected.as_deref(),
-            Some("ERD/New/one.mmd")
+            d.flow.as_ref().map(|f| f.flow.nodes.len()),
+            Some(3),
+            "시작, 단계, 끝"
         );
     });
+    // 이름을 .mmd 로 끝내면 Mermaid 파일
+    click(&mut ui, "dnotes-new-note");
+    ui.simulate_input("two.mmd");
+    ui.simulate_keystrokes("enter");
+    ui.run_until_parked();
+    assert!(diagram_has(&db, "ERD/New/two.mmd") && !diagram_has(&db, "ERD/New/two.mmd.flow"));
     // 이름 바꾸기 — 칸에는 확장자 없는 이름
     click(&mut ui, "drow-rename-flow.mmd");
     ui.simulate_keystrokes("cmd-a");
@@ -5417,4 +5429,119 @@ fn dragging_between_the_cards_caps_the_to_do_card_and_double_click_resets(cx: &m
     );
     let h = f32::from(bounds(&mut ui, "todo-card").size.height);
     assert!((h - start).abs() < 1., "원래 높이로: {h} vs {start}");
+}
+
+/// 흐름도의 월드 점 → 창 좌표
+fn flow_at(ui: &mut VisualTestContext, p: (f32, f32)) -> Point<Pixels> {
+    ui.update(|window, _| window.refresh());
+    ui.run_until_parked();
+    ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.flow.as_ref().expect("흐름도");
+        let o = ed.viewport.get().origin;
+        point(
+            o.x + px(p.0 * ed.zoom + ed.pan.0),
+            o.y + px(p.1 * ed.zoom + ed.pan.1),
+        )
+    })
+}
+
+fn flow_node_at(ui: &mut VisualTestContext, id: &str) -> Point<Pixels> {
+    let (x, y) = ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.flow.as_ref().unwrap();
+        let n = ed.flow.node(id).unwrap();
+        (n.x, n.y)
+    });
+    flow_at(ui, (x, y))
+}
+
+fn double_click(ui: &mut VisualTestContext, at: Point<Pixels>) {
+    ui.simulate_mouse_move(at, None, Modifiers::none());
+    for click_count in 1..=2 {
+        ui.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        ui.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+        });
+    }
+    ui.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn the_flow_editor_converts_draws_renames_undoes_and_saves(cx: &mut TestAppContext) {
+    let db = seeded("flow-edit", &[]);
+    vault_diagram(&db, "flow.mmd", "flowchart LR\n  a[Start] --> b[End]\n");
+    let mut ui = open(cx, &db);
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-flow.mmd");
+    // Mermaid 플로우차트 → 같은 이름의 .flow, 원본은 남는다
+    click(&mut ui, "dgm-to-flow");
+    assert!(diagram_has(&db, "flow.flow") && diagram_has(&db, "flow.mmd"));
+    assert!(ui.debug_bounds("flow-stage").is_some());
+    assert!(
+        ui.debug_bounds("dgm-edit").is_none(),
+        "편집 단추가 없다(늘 편집 중)"
+    );
+    // 도구(상자)를 고르고 빈 곳을 누르면 그 자리에 하나, 파일에 바로 쓴다
+    click(&mut ui, "flow-tool-rect");
+    let empty = flow_at(&mut ui, (300., 500.));
+    ui.simulate_click(empty, Modifiers::none());
+    ui.run_until_parked();
+    assert!(read_diagram(&db, "flow.flow").contains("\"New step\" rect"));
+    ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.flow.as_ref().unwrap();
+        assert_eq!(ed.flow.nodes.len(), 3);
+        assert!(ed.tool.is_none(), "놓고 나면 고르기로");
+    });
+    // 지우기, ⌘Z
+    ui.simulate_keystrokes("backspace");
+    ui.run_until_parked();
+    assert!(!read_diagram(&db, "flow.flow").contains("New step"));
+    ui.simulate_keystrokes("cmd-z");
+    ui.run_until_parked();
+    assert!(read_diagram(&db, "flow.flow").contains("New step"));
+    // 노드를 두 번 누르면 이름 바꾸기
+    let b = flow_node_at(&mut ui, "b");
+    double_click(&mut ui, b);
+    ui.simulate_keystrokes("cmd-a");
+    ui.simulate_input("Ship it");
+    ui.simulate_keystrokes("enter");
+    ui.run_until_parked();
+    assert!(read_diagram(&db, "flow.flow").contains("\"Ship it\""));
+    // 끌어 옮기면 10 단위로 붙는다
+    let a = flow_node_at(&mut ui, "a");
+    drag_points(&mut ui, a, point(a.x, a.y + px(83.)), Modifiers::none());
+    ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.flow.as_ref().unwrap();
+        let n = ed.flow.node("a").unwrap();
+        assert!(n.y > 260. && n.y % 10. == 0., "{}", n.y);
+    });
+    // 코드 판의 Mermaid 에 한 줄 — 있던 자리는 그대로, 새 노드만 놓인다
+    let (ay, text) = ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.flow.as_ref().unwrap();
+        (
+            ed.flow.node("a").unwrap().y,
+            format!(
+                "{}  b --> c[Done]\n",
+                amber_gpui::flow::to_mermaid(&ed.flow)
+            ),
+        )
+    });
+    ui.update(|_, cx| {
+        spike().update(cx, |s, cx| s.flow_apply_code(text, cx));
+    });
+    ui.run_until_parked();
+    ui.update(|_, cx| {
+        let ed = spike().read(cx).diagrams.flow.as_ref().unwrap();
+        assert_eq!(ed.flow.node("a").unwrap().y, ay);
+        assert!(ed.flow.node("c").is_some());
+    });
+    assert!(read_diagram(&db, "flow.flow").contains("node c "));
 }

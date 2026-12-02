@@ -140,6 +140,18 @@ impl Spike {
                     None
                 })
             }
+            // 다이어그램 탭의 새 파일은 끌어 그리는 .flow — 이름을 .mmd 로 끝내면 Mermaid 파일
+            NameKind::NewFile if w == Which::Diagrams => {
+                let tree = tree_of(&self.db, w);
+                let lower = name.to_lowercase();
+                match [".mmd", ".mermaid"].iter().find(|e| lower.ends_with(*e)) {
+                    Some(e) => tree.create_file(&dir, &name[..name.len() - e.len()]),
+                    None => tree.create_file_with(&dir, &name, vault::FLOW_EXT, |_| {
+                        crate::flow_view::template()
+                    }),
+                }
+                .map(Some)
+            }
             NameKind::NewFile => tree_of(&self.db, w).create_file(&dir, &name).map(Some),
             NameKind::NewFolder => tree_of(&self.db, w).create_folder(&dir, &name).map(|rel| {
                 let ui = self.ui_mut(w);

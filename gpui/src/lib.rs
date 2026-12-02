@@ -9,6 +9,7 @@ pub mod diagram_graph;
 pub mod elk;
 pub mod erd_gen;
 pub mod erd_migrate;
+pub mod flow;
 pub mod i18n;
 pub mod line_diff;
 pub mod mermaid;

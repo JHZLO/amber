@@ -42,6 +42,8 @@ pub struct DiagramsState {
     pub canvas: crate::diagram_canvas::Canvas,
     /// DDL → ERD 모달 — diagram_ai.rs
     pub ai: Option<crate::diagram_ai::DgmAi>,
+    /// 고른 파일이 .flow 면 흐름도 편집기(flow_view.rs) — 그때는 캔버스와 편집 칸을 쓰지 않는다
+    pub flow: Option<crate::flow_view::FlowEd>,
 }
 
 impl std::ops::Deref for DiagramsState {
@@ -154,9 +156,45 @@ impl Spike {
 
     pub(crate) fn open_diagram(&mut self, rel: &str, _cx: &mut Context<Self>) {
         let tree = tree_of(&self.db, Which::Diagrams);
-        let read = tree.read_file(rel);
         let mtime = tree.mtime(rel);
+        // 같은 흐름도를 다시 누름 — 밖에서 안 바뀌었으면 보던 자리, 되돌리기를 그대로 둔다
+        if self.diagrams.selected.as_deref() == Some(rel)
+            && self
+                .diagrams
+                .flow
+                .as_ref()
+                .is_some_and(|f| f.mtime == mtime)
+        {
+            return;
+        }
+        let read = tree.read_file(rel);
         let d = &mut self.diagrams;
+        d.flow = None;
+        if crate::flow_view::is_flow(rel) {
+            let dir = vault::parent_of(rel).to_string();
+            d.expanded.extend(vault::ancestor_paths(&dir));
+            d.active_dir = dir;
+            d.selected = Some(rel.to_string());
+            d.edit = None;
+            d.canvas = Default::default();
+            match read {
+                Ok(body) => {
+                    d.flow = Some(match amber_gpui::flow::parse(&body) {
+                        Ok(f) => crate::flow_view::FlowEd::new(f, mtime),
+                        Err(e) => crate::flow_view::FlowEd::broken(body.clone(), e, mtime),
+                    });
+                    d.body = body;
+                    d.mtime = mtime;
+                    d.read_error = None;
+                }
+                Err(e) => {
+                    d.body.clear();
+                    d.mtime = None;
+                    d.read_error = Some(e);
+                }
+            }
+            return;
+        }
         let dir = vault::parent_of(rel).to_string();
         d.expanded.extend(vault::ancestor_paths(&dir));
         d.active_dir = dir;
@@ -188,7 +226,11 @@ impl Spike {
 
     /// 편집 시작 — 원문 | 캔버스. 타이핑은 350ms 늦춰 캔버스에 그린다(mermaid 다시 그리기가 비싸다)
     pub(crate) fn start_diagram_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.diagrams.selected.is_none() || self.diagrams.read_error.is_some() {
+        // 흐름도는 늘 편집 중이다(바로 저장)
+        if self.diagrams.selected.is_none()
+            || self.diagrams.read_error.is_some()
+            || self.diagrams.flow.is_some()
+        {
             return;
         }
         let body = self.diagrams.body.clone();
@@ -232,6 +274,7 @@ impl Spike {
     pub(crate) fn close_diagram(&mut self) {
         let d = &mut self.diagrams;
         d.edit = None;
+        d.flow = None;
         d.selected = None;
         d.body.clear();
         d.canvas = Default::default();
@@ -256,16 +299,19 @@ impl Spike {
     /// 전체 화면 캔버스 — 앱 전체를 덮는다(Esc, 단추로 닫는다)
     pub(crate) fn diagram_fullscreen(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
         let c = &self.diagrams.canvas;
-        (c.fullscreen && self.diagrams.selected.is_some() && self.diagrams.read_error.is_none())
-            .then(|| {
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .flex_col()
-                    .occlude()
-                    .child(self.diagram_canvas(k, cx))
-            })
+        (c.fullscreen
+            && self.diagrams.selected.is_some()
+            && self.diagrams.read_error.is_none()
+            && self.diagrams.flow.is_none())
+        .then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .occlude()
+                .child(self.diagram_canvas(k, cx))
+        })
     }
 
     pub(crate) fn diagrams_body(&self, body_w: f32, k: &Tokens, cx: &mut Context<Self>) -> Div {
@@ -316,6 +362,10 @@ impl Spike {
             .collect::<Vec<_>>()
             .join(" \u{203a} ");
         let ok = d.read_error.is_none();
+        let is_flow = d.flow.is_some();
+        // 읽기 중인 Mermaid 플로우차트 — 끌어서 고치는 .flow 로 옮길 수 있다
+        let flowchart =
+            ok && !is_flow && d.edit.is_none() && amber_gpui::flow::parse_mermaid(&d.body).is_ok();
         let head = div()
             .flex()
             .flex_shrink_0()
@@ -351,20 +401,40 @@ impl Spike {
                     ),
             )
             .child(div().flex_1())
-            // DDL → ERD(AI) — 연결이 없거나 못 읽은 파일이면 막힌다
-            .child({
-                let on = ok && self.ai_connected();
-                button("dgm-ai", k, false, !on)
-                    .child(icon("sparkles", 14.).text_color(if on { k.text_2 } else { k.text_3 }))
-                    .child("DDL \u{2192} ERD")
-                    .when(on, |d| {
-                        d.on_click(cx.listener(|this, _, window, cx| {
-                            this.open_diagram_ai(window, cx);
+            .children(self.flow_actions(k, cx))
+            .when(flowchart, |d| {
+                d.child(
+                    button("dgm-to-flow", k, false, false)
+                        .child(icon("pointer", 14.).text_color(k.text_2))
+                        .child(t("diagrams.flow.makeEditable"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.convert_to_flow(cx);
                             cx.notify();
-                        }))
-                    })
+                        })),
+                )
             })
-            .children(if d.edit.is_some() {
+            // DDL → ERD(AI) — 연결이 없거나 못 읽은 파일이면 막힌다. 흐름도에는 없다
+            .when(!is_flow, |d| {
+                d.child({
+                    let on = ok && self.ai_connected();
+                    button("dgm-ai", k, false, !on)
+                        .child(icon("sparkles", 14.).text_color(if on {
+                            k.text_2
+                        } else {
+                            k.text_3
+                        }))
+                        .child("DDL \u{2192} ERD")
+                        .when(on, |d| {
+                            d.on_click(cx.listener(|this, _, window, cx| {
+                                this.open_diagram_ai(window, cx);
+                                cx.notify();
+                            }))
+                        })
+                })
+            })
+            .children(if is_flow {
+                vec![]
+            } else if d.edit.is_some() {
                 vec![
                     primary_button("dgm-save", k, false)
                         .child(format!("{} (\u{2318}S)", t("common.save")))
@@ -418,6 +488,7 @@ impl Spike {
             (Some(e), _) => {
                 error_note(t_with("diagrams.readError", &[("msg", e)])).into_any_element()
             }
+            (None, _) if is_flow => self.flow_body(k, cx).into_any_element(),
             (None, Some(edit)) => div()
                 .flex_1()
                 .min_h_0()

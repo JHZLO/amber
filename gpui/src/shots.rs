@@ -47,6 +47,18 @@ fn seed(dir: &Path) -> String {
         "flowchart LR\n  A[Tag] --> B[Push] --> C[Rebuild app]\n",
     )
     .unwrap();
+    // 흐름도(.flow) — Mermaid 플로우차트를 읽어 층대로 놓은 것. 되돌아가는 선(retry), 점선, 굵은 선, 글자 붙은 선
+    let checkout = amber_gpui::flow::parse_mermaid(
+        "flowchart LR\n  cart[Cart] --> checkout[Checkout]\n  checkout --> pay{Payment?}\n  pay -->|yes| paid(Paid)\n  pay -->|no| failed[Failed]\n  paid --> shipped([Shipped])\n  failed -.-> retry[Retry card]\n  retry -.-> checkout\n  paid ==> ledger[(Ledger)]\n",
+    )
+    .unwrap();
+    let (checkout, _) =
+        amber_gpui::flow::merge_mermaid(&amber_gpui::flow::Flow::default(), checkout);
+    std::fs::write(
+        diagrams.join("Checkout.flow"),
+        amber_gpui::flow::to_text(&checkout),
+    )
+    .unwrap();
     // 키가 큰 한글 시퀀스 — 확대했을 때 글자가 선명한가, 메모 글이 상자 안에 드는가
     std::fs::write(
         diagrams.join("Checkout flow.mmd"),
@@ -354,6 +366,7 @@ pub fn run(dir: &str) {
     comments(&mut s);
     note_ai(&mut s);
     diagrams(&mut s);
+    flows(&mut s);
     erd(&mut s);
     search(&mut s);
     settings(&mut s);
@@ -1074,6 +1087,128 @@ fn diagrams(s: &mut Shots) {
 }
 
 /// ERD 탭 — 데모 스키마를 고르고(오로라 정지 그림)
+/// 흐름도 편집기 — 열기, 고르기와 잇기 점, 끌어 옮기기, 점에서 빈 곳으로 끌어 새 노드, 코드 판의 두 형식
+fn flows(s: &mut Shots) {
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            sp.section = crate::Section::Diagrams;
+            sp.reload_tree(crate::vault_pane::Which::Diagrams);
+            sp.open_diagram("Checkout.flow", cx);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("flow-open");
+    // 노드 하나의 창 좌표(가운데)
+    let at = |s: &mut Shots, id: &str| {
+        s.window
+            .update(&mut s.cx, |sp, _, _| {
+                let ed = sp.diagrams.flow.as_ref().expect("흐름도");
+                let n = ed.flow.node(id).expect("노드");
+                let o = ed.viewport.get().origin;
+                point(
+                    o.x + px(n.x * ed.zoom + ed.pan.0),
+                    o.y + px(n.y * ed.zoom + ed.pan.1),
+                )
+            })
+            .unwrap()
+    };
+    let w = s.any();
+    // 고르기(누르고 떼기) — 틀과 모서리 손잡이, 손이 머물러 잇기 점
+    let pay = at(s, "pay");
+    s.mouse(pay, false);
+    s.cx.simulate_mouse_down(w, pay, MouseButton::Left, Modifiers::none());
+    s.cx.simulate_mouse_up(w, pay, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("flow-selected");
+    // 끌어 옮기기 — Failed 를 아래로
+    let failed = at(s, "failed");
+    s.mouse(failed, false);
+    s.cx.simulate_mouse_down(w, failed, MouseButton::Left, Modifiers::none());
+    s.mouse(point(failed.x, failed.y + px(6.)), true);
+    s.mouse(point(failed.x + px(20.), failed.y + px(70.)), true);
+    s.cx.simulate_mouse_up(
+        w,
+        point(failed.x + px(20.), failed.y + px(70.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    s.settle();
+    s.shot("flow-moved");
+    // Shipped 의 위 점에서 빈 곳으로 — 새 노드가 생기고 바로 이름 칸이 열린다
+    let shipped = at(s, "shipped");
+    let half_h = s
+        .window
+        .update(&mut s.cx, |sp, _, _| {
+            let ed = sp.diagrams.flow.as_ref().unwrap();
+            amber_gpui::flow::measure(ed.flow.node("shipped").unwrap()).1 / 2. * ed.zoom
+        })
+        .unwrap();
+    let dot = point(shipped.x, shipped.y - px(half_h + 15.));
+    s.mouse(shipped, false);
+    s.mouse(dot, false);
+    s.shot("flow-dot-hover");
+    s.cx.simulate_mouse_down(w, dot, MouseButton::Left, Modifiers::none());
+    s.mouse(point(dot.x, dot.y - px(8.)), true);
+    s.mouse(point(dot.x - px(40.), dot.y - px(130.)), true);
+    s.shot("flow-connecting");
+    s.cx.simulate_mouse_up(
+        w,
+        point(dot.x - px(40.), dot.y - px(130.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    s.settle();
+    s.shot("flow-new-node-rename");
+    s.cx.simulate_input(w, "Delivered");
+    s.cx.simulate_keystrokes(w, "enter");
+    s.settle();
+    s.shot("flow-renamed");
+    // 코드 판 — Mermaid 에 한 줄을 더하면 새 노드만 자동으로 놓인다, Amber flow 탭은 자리까지
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            let ed = sp.diagrams.flow.as_ref().unwrap();
+            let text = format!(
+                "{}  ledger --> audit[Audit log]\n",
+                amber_gpui::flow::to_mermaid(&ed.flow)
+            );
+            sp.flow_apply_code(text, cx);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("flow-code-merged");
+    let amber = s
+        .window
+        .update(&mut s.cx, |sp, window, cx| {
+            sp.focus.focus(window, cx);
+            sp.flow_set_fmt(crate::flow_view::CodeFmt::Amber);
+            sp.diagrams.flow.as_mut().unwrap().sel = None;
+            cx.notify();
+        })
+        .is_ok();
+    assert!(amber);
+    s.settle();
+    s.shot("flow-amber-tab");
+    // 밝은 테마 — 흰 상자 위 회색 테, 분기는 한 단 진한 판
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            theme::apply(Some("light"), WindowAppearance::Light, cx);
+            sp.diagrams.flow.as_mut().unwrap().sel =
+                Some(crate::flow_view::FlowSel::Node("pay".into()));
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("flow-light");
+    s.window
+        .update(&mut s.cx, |_, _, cx| {
+            theme::apply(Some("dark"), WindowAppearance::Dark, cx);
+            cx.notify();
+        })
+        .unwrap();
+}
+
 fn erd(s: &mut Shots) {
     s.window
         .update(&mut s.cx, |sp, _, cx| {
