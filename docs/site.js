@@ -130,7 +130,7 @@ function makeDesk(host, opt = {}) {
       </section>
       <section class="d-pane" data-pane="dgm">
         <div class="cv-wrap d-box"><div class="cv dgm"><div class="world"><svg class="wires"></svg></div></div>
-          <div class="cv-ui2"><span class="mini-seg" data-curve><span class="on" data-c="0">Angular</span><span data-c="1">Curved</span></span><span class="d-chip" data-fit>Fit</span></div></div>
+          <div class="cv-ui2"><span class="mini-seg" data-curve><span class="on" data-c="0">Angular</span><span data-c="1">Curved</span></span><span class="d-chip" data-fit>Fit</span></div><div class="fl-tools" role="toolbar" aria-label="Shapes"><button type="button" data-tool="v" title="Select (V)" aria-label="Select"><svg viewBox="0 0 24 24"><path d="M6 3.5l12 7.2-5.6 1.3-2.6 5.5z"/></svg><small>V</small></button><button type="button" data-tool="rect" title="Box (R)" aria-label="Box"><svg viewBox="0 0 24 24"><rect x="4" y="6.5" width="16" height="11" rx="2"/></svg><small>R</small></button><button type="button" data-tool="round" title="Rounded (O)" aria-label="Rounded"><svg viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="9" rx="4.5"/></svg><small>O</small></button><button type="button" data-tool="diamond" title="Decision (D)" aria-label="Decision"><svg viewBox="0 0 24 24"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/></svg><small>D</small></button><button type="button" data-tool="db" title="Database (B)" aria-label="Database"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-11"/></svg><small>B</small></button></div></div>
       </section>
     </div>
   </div>
@@ -470,7 +470,7 @@ function makeDesk(host, opt = {}) {
       erdReady = true;
       for (const t of T) {
         const el = document.createElement("div"); el.className = "tbl"; el.dataset.n = t.n;
-        el.innerHTML = `<div class="th">${t.n}<small>${t.c}</small></div>` + t.cols.map(([k, c, ty]) => `<div class="tr"><span class="k">${k}</span><span class="c">${c}</span><span class="ty">${ty}</span></div>`).join("");
+        el.innerHTML = `<div class="th">${t.n}<small>${t.c}</small></div>` + t.cols.map(([k, c, ty]) => `<div class="tr"><span class="k ${k.toLowerCase()}">${k}</span><span class="c">${c}</span><span class="ty">${ty}</span></div>`).join("");
         el.style.left = `${t.x}px`; el.style.top = `${t.y}px`; if (t.hidden) el.style.display = "none";
         erdWorld.append(el); t.el = el;
         dragger($(".th", el), (dx, dy) => { t.x += dx; t.y += dy; el.style.left = `${t.x}px`; el.style.top = `${t.y}px`; wires(); }, () => setFocus(focusT === t ? null : t, true));
@@ -536,7 +536,7 @@ function makeDesk(host, opt = {}) {
   const zooms = new WeakMap();
   function dragger(handle, onMove, onClick) {
     let st = null;
-    handle.addEventListener("pointerdown", (e) => { e.stopPropagation(); st = { x: e.clientX, y: e.clientY, moved: 0 }; handle.setPointerCapture(e.pointerId); handle.style.cursor = "grabbing"; });
+    handle.addEventListener("pointerdown", (e) => { if (e.target.isContentEditable) return; e.stopPropagation(); st = { x: e.clientX, y: e.clientY, moved: 0 }; handle.setPointerCapture(e.pointerId); handle.style.cursor = "grabbing"; });
     handle.addEventListener("pointermove", (e) => { if (!st) return; const z = zooms.get(handle.closest(".cv"))?.z || 1; const dx = (e.clientX - st.x) / desk.scale / z, dy = (e.clientY - st.y) / desk.scale / z; st.moved += Math.abs(dx) + Math.abs(dy); st.x = e.clientX; st.y = e.clientY; onMove(dx, dy); });
     handle.addEventListener("pointerup", () => { if (st && st.moved < 4) onClick(); st = null; handle.style.cursor = ""; });
   }
@@ -553,52 +553,107 @@ function makeDesk(host, opt = {}) {
   }
   panZoom(erdCv);
 
-  /* ---------- diagrams: a flow whose lines morph between angular and curved ---------- */
+  /* ---------- diagrams: the flow editor. Drag a step, pull a dot to connect, double-click to rename, lines angular or curved ---------- */
+  const SVGNS = "http://www.w3.org/2000/svg";
   const dgmCv = $(".cv.dgm", W), dgmWorld = $(".world", dgmCv), dgmWires = $(".wires", dgmCv), dgmPZ = panZoom(dgmCv);
-  const N = [["cart", "Cart", 60, 200], ["check", "Checkout", 230, 200], ["pay", "Payment?", 420, 200, 1], ["paid", "Paid", 620, 110], ["fail", "Failed", 620, 300], ["ship", "Shipped", 800, 110], ["retry", "Retry card", 800, 300]];
-  const E = [["cart", "check"], ["check", "pay"], ["pay", "paid", "yes"], ["pay", "fail", "no"], ["paid", "ship"], ["fail", "retry"], ["retry", "check", ""]];
-  let curved = false, dgmReady = false, focusN = null;
+  // shapes as the app draws them: rect, round (a pill), diamond (a decision), db (a cylinder)
+  const N = [["cart", "Cart", 60, 200, "rect"], ["check", "Checkout", 200, 200, "rect"], ["pay", "Payment?", 370, 192, "diamond"], ["paid", "Paid", 590, 110, "round"],
+    ["fail", "Failed", 590, 300, "rect"], ["ship", "Shipped", 780, 110, "round"], ["ledger", "Ledger", 780, 196, "db"], ["retry", "Retry card", 780, 300, "rect"]]
+    .map(([id, label, x, y, shape]) => ({ id, label, x, y, shape }));
+  const E = [["cart", "check"], ["check", "pay"], ["pay", "paid", "yes"], ["pay", "fail", "no"], ["paid", "ship"], ["paid", "ledger"], ["fail", "retry", "", 1], ["retry", "check", "", 1]]
+    .map(([a, b, label, dot]) => ({ a, b, label, dot }));
+  let curved = false, dgmReady = false, focusN = null, tool = "v", made = 0;
+  const box = (id) => { const el = N.find((n) => n.id === id).el; return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; };
+  const toWorld = (e) => { const r = dgmCv.getBoundingClientRect(), st = zooms.get(dgmCv); return { x: ((e.clientX - r.left) / desk.scale - st.x) / st.z, y: ((e.clientY - r.top) / desk.scale - st.y) / st.z }; };
+  function addNode(n) {
+    const el = document.createElement("div"); el.className = `node ${n.shape}`; el.dataset.id = n.id;
+    el.innerHTML = '<span class="lb"></span>' + ["t", "r", "b", "l"].map((s) => `<i class="dot" data-s="${s}"></i>`).join("");
+    $(".lb", el).textContent = n.label; el.style.left = `${n.x}px`; el.style.top = `${n.y}px`;
+    dgmWorld.append(el); n.el = el;
+    dragger(el, (dx, dy) => { n.x += dx; n.y += dy; el.style.left = `${n.x}px`; el.style.top = `${n.y}px`; dgmCv.classList.add("dragging"); paintDgm(); emit("move"); },
+      () => { focusN = focusN === n.id ? null : n.id; paintDgm(); emit("node"); });
+    el.addEventListener("pointerup", () => dgmCv.classList.remove("dragging"));
+    el.addEventListener("dblclick", (e) => { e.stopPropagation(); rename(n); });
+    $$(".dot", el).forEach((d) => d.addEventListener("pointerdown", (e) => connect(e, n)));
+  }
+  function rename(n) {
+    const lb = $(".lb", n.el); lb.contentEditable = "true"; lb.focus();
+    const r = document.createRange(); r.selectNodeContents(lb); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    lb.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); lb.blur(); } };
+    lb.onblur = () => { lb.contentEditable = "false"; n.label = lb.textContent.trim() || n.label; lb.textContent = n.label; paintDgm(); };
+  }
+  // drag from a dot on a step's edge to another step to add an arrow
+  function connect(e, n) {
+    e.stopPropagation(); e.preventDefault();
+    const B = box(n.id), at = { t: [B.x + B.w / 2, B.y], r: [B.x + B.w, B.y + B.h / 2], b: [B.x + B.w / 2, B.y + B.h], l: [B.x, B.y + B.h / 2] }[e.target.dataset.s];
+    const ghost = document.createElementNS(SVGNS, "path"); ghost.setAttribute("class", "ghost"); dgmWires.append(ghost);
+    const move = (ev) => { const p = toWorld(ev); ghost.setAttribute("d", `M${at[0]} ${at[1]} L${p.x} ${p.y}`); };
+    const up = (ev) => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); ghost.remove();
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".node"), to = hit && N.find((x) => x.el === hit);
+      if (to && to !== n && !E.some((x) => x.a === n.id && x.b === to.id)) { E.push({ a: n.id, b: to.id }); paintDgm(); emit("connect"); }
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); move(e);
+  }
+  function place(shape, p) {
+    const n = { id: `new${++made}`, label: "New step", x: Math.round(p.x - 38), y: Math.round(p.y - 16), shape };
+    N.push(n); addNode(n); paintDgm(); rename(n);
+  }
+  // forward goes right side to left side, a step far behind loops under both, the rest leave by the top or bottom.
+  // Each kind keeps the same commands in both line styles, so the browser can morph angular into curved
+  function route(A, B) {
+    const acx = A.x + A.w / 2, acy = A.y + A.h / 2, bcx = B.x + B.w / 2, bcy = B.y + B.h / 2;
+    if (B.x >= A.x + A.w + 12) {
+      const x1 = A.x + A.w, y1 = acy, x2 = B.x, y2 = bcy, mx = (x1 + x2) / 2, ym = (y1 + y2) / 2;
+      return { d: curved ? `M${x1} ${y1} C${mx} ${y1} ${mx} ${y1 + (y2 - y1) * .25} ${mx} ${ym} C${mx} ${y1 + (y2 - y1) * .75} ${mx} ${y2} ${x2} ${y2}` : `M${x1} ${y1} C${mx} ${y1} ${mx} ${y1} ${mx} ${ym} C${mx} ${y2} ${mx} ${y2} ${x2} ${y2}`, lx: mx + 6, ly: ym - 6 };
+    }
+    if (bcx < acx - 60 && acx - bcx > Math.abs(bcy - acy)) {
+      const x1 = acx, y1 = A.y + A.h, x2 = bcx, y2 = B.y + B.h, low = Math.max(y1, y2) + 46;
+      return { d: curved ? `M${x1} ${y1} C${x1} ${low + 40} ${x2} ${low + 40} ${x2} ${y2} L${x2} ${y2} L${x2} ${y2}` : `M${x1} ${y1} C${x1} ${low} ${x1} ${low} ${x1} ${low} L${x2} ${low} L${x2} ${y2}`, lx: (x1 + x2) / 2, ly: low - 6 };
+    }
+    const down = bcy >= acy, x1 = acx, y1 = down ? A.y + A.h : A.y, x2 = bcx, y2 = down ? B.y : B.y + B.h, my = (y1 + y2) / 2, xm = (x1 + x2) / 2;
+    return { d: curved ? `M${x1} ${y1} C${x1} ${my} ${x1 + (x2 - x1) * .25} ${my} ${xm} ${my} C${x1 + (x2 - x1) * .75} ${my} ${x2} ${my} ${x2} ${y2}` : `M${x1} ${y1} C${x1} ${my} ${x1} ${my} ${xm} ${my} C${x2} ${my} ${x2} ${my} ${x2} ${y2}`, lx: xm + 6, ly: my - 6 };
+  }
   function drawDgm() {
     if (!dgmReady) {
       dgmReady = true;
-      for (const [id, label, x, y, dia] of N) {
-        const el = document.createElement("div"); el.className = "node" + (dia ? " diamond" : ""); el.textContent = label; el.dataset.id = id;
-        el.style.left = `${x}px`; el.style.top = `${y}px`; dgmWorld.append(el);
-        el.addEventListener("click", () => { focusN = focusN === id ? null : id; paintDgm(); emit("node"); });
-      }
-      dgmWires.innerHTML = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>` + E.map(([, , lab]) => `<path marker-end="url(#arr)"/>${lab ? "<text></text>" : ""}`).join("");
+      dgmWires.innerHTML = '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>';
       dgmWires.style.color = "var(--text-3)";
+      N.forEach(addNode);
     }
     paintDgm();
   }
-  const box = (id) => { const el = $(`.node[data-id="${id}"]`, dgmWorld); return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; };
   function paintDgm() {
-    if (!dgmReady || !box("cart").w) return;
-    const paths = $$("path:not(marker path)", dgmWires), texts = $$("text", dgmWires);
-    let ti = 0;
-    E.forEach(([a, b, lab], i) => {
-      const A = box(a), B = box(b);
-      let d, lx, ly;
-      if (a === "retry") {
-        const x1 = A.x + A.w / 2, y1 = A.y + A.h, x2 = B.x + B.w / 2, y2 = B.y + B.h;
-        // same commands in both shapes (M C L L) so the browser can morph one into the other
-        d = curved ? `M${x1} ${y1} C${x1} ${y1 + 90} ${x2} ${y2 + 160} ${x2} ${y2} L${x2} ${y2} L${x2} ${y2}` : `M${x1} ${y1} C${x1} ${y1 + 50} ${x1} ${y1 + 50} ${x1} ${y1 + 50} L${x2} ${y1 + 50} L${x2} ${y2}`;
-      } else {
-        const x1 = A.x + A.w, y1 = A.y + A.h / 2, x2 = B.x, y2 = B.y + B.h / 2, mx = (x1 + x2) / 2;
-        const ym = y1 + (y2 - y1) / 2;
-        d = curved ? `M${x1} ${y1} C${mx} ${y1} ${mx} ${y1 + (y2 - y1) * .25} ${mx} ${ym} C${mx} ${y1 + (y2 - y1) * .75} ${mx} ${y2} ${x2} ${y2}` : `M${x1} ${y1} C${mx} ${y1} ${mx} ${y1} ${mx} ${ym} C${mx} ${y2} ${mx} ${y2} ${x2} ${y2}`;
-        lx = mx + 6; ly = (y1 + y2) / 2 - 6;
+    if (!dgmReady || !N[0].el.offsetWidth) return;
+    for (const e of E) {
+      if (!e.p) {
+        e.p = document.createElementNS(SVGNS, "path"); e.p.setAttribute("marker-end", "url(#arr)"); dgmWires.append(e.p);
+        if (e.label) { e.t = document.createElementNS(SVGNS, "text"); dgmWires.append(e.t); }
       }
-      const hot = focusN && (a === focusN || b === focusN);
-      paths[i].setAttribute("d", d);
-      paths[i].setAttribute("class", hot ? "hot" : focusN ? "cold" : "");
-      if (lab) { const t = texts[ti++]; t.setAttribute("x", lx); t.setAttribute("y", ly); t.textContent = lab; }
-    });
-    $$(".node", dgmWorld).forEach((el) => { const id = el.dataset.id; const rel = focusN && (id === focusN || E.some(([a, b]) => (a === focusN && b === id) || (b === focusN && a === id))); el.classList.toggle("hot", focusN === id); el.classList.toggle("cold", !!focusN && !rel); });
+      const r = route(box(e.a), box(e.b)), hot = focusN && (e.a === focusN || e.b === focusN);
+      e.p.setAttribute("d", r.d);
+      e.p.setAttribute("class", `${hot ? "hot" : focusN ? "cold" : ""}${e.dot ? " dot" : ""}`.trim());
+      if (e.t) { e.t.setAttribute("x", r.lx); e.t.setAttribute("y", r.ly); e.t.textContent = e.label; }
+    }
+    for (const n of N) {
+      const rel = focusN && (n.id === focusN || E.some((e) => (e.a === focusN && e.b === n.id) || (e.b === focusN && e.a === n.id)));
+      n.el.classList.toggle("hot", focusN === n.id); n.el.classList.toggle("cold", !!focusN && !rel);
+    }
     $$("[data-curve] span", W).forEach((x) => x.classList.toggle("on", (x.dataset.c === "1") === curved));
+    $$("[data-tool]", W).forEach((x) => x.classList.toggle("on", x.dataset.tool === tool));
+    dgmCv.classList.toggle("placing", tool !== "v");
   }
   $("[data-curve]", W).addEventListener("click", (e) => { const s = e.target.closest("[data-c]"); if (!s) return; curved = s.dataset.c === "1"; paintDgm(); emit("curve"); });
   $("[data-fit]", W).addEventListener("click", () => dgmPZ.reset());
+  $(".fl-tools", W).addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (!b) return; tool = b.dataset.tool; paintDgm(); });
+  // with a shape picked, a click on the board places it; a double-click on empty board adds a box
+  let downAt = null;
+  dgmCv.addEventListener("pointerdown", (e) => { downAt = e.target.closest(".node") ? null : { x: e.clientX, y: e.clientY }; });
+  dgmCv.addEventListener("click", (e) => {
+    if (!downAt || tool === "v" || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return;
+    const shape = tool; tool = "v"; place(shape, toWorld(e));
+  });
+  dgmCv.addEventListener("dblclick", (e) => { if (!e.target.closest(".node")) place("rect", toWorld(e)); });
   desk.scriptDgm = (p) => { drawDgm(); const c = p >= .5, f = p >= .2 && p < .85 ? "pay" : null; if (c !== curved || f !== focusN) { curved = c; focusN = f; paintDgm(); } };
 
   /* ---------- ⌘K quick search ---------- */
@@ -632,7 +687,7 @@ const MOMENTS = [
   [660, "Ask the note", "Stuck on a sentence? Select it and ask. The answer stays beside the text, not in the note."],
   [750, "Lunch", "A block for that too. The planned total keeps count."],
   [810, "Read the schema", "Amber draws the database from a read-only snapshot, without AI. A sync shows what changed."],
-  [900, "Sketch the flow", "Mermaid on a canvas. Click a step to focus it, switch to curved lines."],
+  [900, "Sketch the flow", "Drag the steps around, pull a dot to connect them, and paste Mermaid in when you have it."],
   [960, "Ship it", "Changelog, tag, push. The release group fills up."],
   [1065, "Write it up", "One click under the card. The AI reads the day, GitHub and your agent sessions."],
   [1110, "Lamp on", "The sun is down. The desk goes dark and the report is done."],
@@ -716,7 +771,7 @@ function frameDay() {
 }
 
 /* ================= your turn ================= */
-const TRY = [["check", "Check off a to-do"], ["block", "Drag a block on the timetable"], ["report", "Generate the daily report"], ["ask", "Select a sentence in Notes and ask"], ["table", "Click a table in the ERD"], ["sync", "Sync the database"], ["search", "Press ⌘K"]];
+const TRY = [["check", "Check off a to-do"], ["block", "Drag a block on the timetable"], ["report", "Generate the daily report"], ["ask", "Select a sentence in Notes and ask"], ["table", "Click a table in the ERD"], ["sync", "Sync the database"], ["connect", "Connect two steps in Diagrams"], ["search", "Press ⌘K"]];
 const tried = new Set(), tryList = $("#try-list");
 tryList.innerHTML = TRY.map(([k, s]) => `<li data-k="${k}"><span class="ck"><svg viewBox="0 0 12 12"><path d="M2.5 6.3l2.3 2.3 4.7-4.9"/></svg></span><span>${esc(s)}</span></li>`).join("");
 const tryDesk = makeDesk($("#desk-try"), { on: (ev) => {
@@ -731,8 +786,8 @@ const tryDesk = makeDesk($("#desk-try"), { on: (ev) => {
 tryList.addEventListener("click", (e) => {
   const li = e.target.closest("li"); if (!li) return;
   const k = li.dataset.k, W = tryDesk.W;
-  tryDesk.tab({ check: "todo", block: "todo", report: "todo", ask: "notes", table: "erd", sync: "erd" }[k] || tryDesk.S.tab);
-  const target = { check: ".t-row:not(.done) .ck", block: ".grid", report: ".t-rep .icons", ask: ".n-body .s", table: ".tbl .th", sync: "[data-sync]", search: "[data-qs]" }[k];
+  tryDesk.tab({ check: "todo", block: "todo", report: "todo", ask: "notes", table: "erd", sync: "erd", connect: "dgm" }[k] || tryDesk.S.tab);
+  const target = { check: ".t-row:not(.done) .ck", block: ".grid", report: ".t-rep .icons", ask: ".n-body .s", table: ".tbl .th", sync: "[data-sync]", connect: ".node", search: "[data-qs]" }[k];
   setTimeout(() => { const el = $(target, W); el && el.animate([{ boxShadow: "0 0 0 0 var(--amber)" }, { boxShadow: "0 0 0 8px transparent" }], { duration: 900, iterations: 2 }); }, 120);
 });
 let tryInView = false;
