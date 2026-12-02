@@ -201,6 +201,11 @@ pub fn line_ink(look: &str) -> (&'static str, f64) {
     look_of(look).ink.line
 }
 
+/// 무대 색과 점 색(resin 의 stageOf) — stage: false 로 그린 그림 밑을 화면이 칠한다. graphite 는 None
+pub fn stage_ink(look: &str) -> Option<(&'static str, (&'static str, f64))> {
+    look_of(look).stage.map(|s| (s.base, s.grid))
+}
+
 // ---- JS 숫자 ----
 
 /// JS 의 String(number)
@@ -350,7 +355,7 @@ static INK_DARK: Inks = Inks {
     muted: ("#AEAEB2", 1.),
     faint: ("#8E8E93", 1.),
     ty: ("#8E8E93", 1.),
-    sep: ("#2C2C2E", 1.),
+    sep: ("#3A3A3C", 1.),
     head: (WHITE, 0.035),
     pk: ("#E8B45A", 1.),
     uk: ("#AEAEB2", 1.),
@@ -382,8 +387,8 @@ fn look_of(name: &str) -> Look {
             ink: &INK_LIGHT,
             stage: Some(Stage {
                 dark: false,
-                base: "#FFFFFF",
-                grid: ("#D1D1D6", 1.),
+                base: "#F2F2F7",
+                grid: ("#C7C7CC", 1.),
                 panel: "#FFFFFF",
                 rim: ("#D1D1D6", 1.),
             }),
@@ -394,8 +399,8 @@ fn look_of(name: &str) -> Look {
                 dark: true,
                 base: "#191919",
                 grid: ("#38383A", 1.),
-                panel: "#191919",
-                rim: ("#38383A", 1.),
+                panel: "#2C2C2E",
+                rim: ("#48484A", 1.),
             }),
         },
         _ => Look {

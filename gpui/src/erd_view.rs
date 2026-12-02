@@ -1,5 +1,5 @@
 // ERD 탭 — 지금 앱 ErdView.tsx(연결 → 스키마 → 표 트리, 머리, 캔버스)와 resin/viewer 의 PanZoom(view.ts).
-// 그림은 resin 의 light/dark 룩(화이트보드: 불투명한 카드와 회색 테)을 stage: false 로 — 판과 점 격자는 여기서 칠한다.
+// 그림은 resin 의 light/dark 룩(화이트보드: 판보다 한 단계 뜬 불투명한 카드와 회색 테)을 stage: false 로 — 판과 점 격자는 resin 무대 색으로 여기서 칠한다.
 // 스냅샷(vault/erd/<연결>/<스키마>/schema.json) → erd_gen → resin::compile → svg::to_svg → usvg 를 뒤에서 돌리고,
 // 같은 그림(키)이면 다시 그리지 않는다. 이동/확대는 resin 과 같다: 휠 = 포인터 자리, 끌기 = 이동, 더블클릭 = 맞춤.
 // 누르기는 지금 앱 ErdCanvas.tsx 와 같다: 표 이름 = 오른쪽 패널, 컬럼 = 정보창, 표 몸통 = 초점만, 빈 곳 = 정보창 닫고
@@ -2598,9 +2598,20 @@ impl Spike {
     fn erd_canvas(&self, k: &Tokens, window: &Window, cx: &mut Context<Self>) -> Div {
         let c = &self.erd.canvas;
         let (viewport, dpr) = (c.viewport.clone(), c.dpr.clone());
-        // 판은 흐름도와 같다 — 상자 색 위에 점 격자(보기의 격자 켜기를 따른다)
-        let bg = k.box_fill;
-        let grid = self.erd.view.grid.then_some(k.border_strong);
+        // 판과 점은 resin 무대 색 그대로(카드가 판보다 한 단계 떠 보이게), 점은 보기의 격자 켜기를 따른다
+        let hsla = |(hex, alpha): (&str, f64)| {
+            u32::from_str_radix(hex.trim_start_matches('#'), 16)
+                .map(|v| Hsla::from(rgb(v)).opacity(alpha as f32))
+                .ok()
+        };
+        let stage_ink = amber_gpui::resin::svg::stage_ink(if k.dark { "dark" } else { "light" });
+        let bg = stage_ink
+            .and_then(|(base, _)| hsla((base, 1.)))
+            .unwrap_or(k.box_fill);
+        let dot = stage_ink
+            .and_then(|(_, grid)| hsla(grid))
+            .unwrap_or(k.border_strong);
+        let grid = self.erd.view.grid.then_some(dot);
         let (sx, sy, ss) = c.shown();
         // 머리글은 잡아서 옮긴다(resin 의 grab), 행과 몸통은 누른다
         let over_card = matches!(c.over, Some(Over::Row(..) | Over::Body(_)));
