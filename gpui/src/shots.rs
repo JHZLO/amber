@@ -1348,25 +1348,6 @@ fn erd(s: &mut Shots) {
     s.settle();
     s.settle();
     s.shot("erd-open");
-    // 다른 무대 둘 — 비단, 물빛(라이브 유리)
-    for stage in ["silk", "caustic"] {
-        s.window
-            .update(&mut s.cx, |sp, _, cx| {
-                sp.set_erd_stage(stage);
-                cx.notify();
-            })
-            .unwrap();
-        s.settle();
-        s.settle();
-        s.shot(&format!("erd-glass-{stage}"));
-    }
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.set_erd_stage("aurora");
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
     // 한 표를 크게 — 멈추고 보이는 곳을 화면 배율로 다시 굽는다(찍기의 실행기 시계는 밀어야 간다)
     s.window
         .update(&mut s.cx, |sp, _, cx| {

@@ -23,16 +23,16 @@ const hub = ["table users {\n  id  bigint  pk\n}\n"]
 
 // 옮기기는 차례로: [카드 순번, dx, dy] — 순번은 처음 배치의 boxes 자리
 const cases = [
-  ["order.erd", example("order.erd"), { direction: "right", look: "aurora-dark", stage: false, idPrefix: "erd-" }, [[1, 0, 420]]],
-  ["order.erd", example("order.erd"), { direction: "right", look: "aurora-light", stage: false, edges: "curved", idPrefix: "erd-" }, [[0, 900, 300]]],
-  ["order.erd", example("order.erd"), { direction: "down", look: "silk-light", stage: true, idPrefix: "erd-" }, [[2, -400, -600]]],
-  ["order.erd", example("order.erd"), { direction: "right", look: "caustic-dark", stage: true, idPrefix: "erd-" }, [[1, 300, 0], [2, -200, 260]]],
-  ["shop.erd", example("shop.erd"), { direction: "right", look: "aurora-dark", stage: false, idPrefix: "erd-" }, [[3, 500, 700]]],
-  ["shop.erd", example("shop.erd"), { direction: "down", look: "aurora-light", stage: false, edges: "curved", idPrefix: "erd-" }, [[0, 40, 900]]],
+  ["order.erd", example("order.erd"), { direction: "right", look: "dark", stage: false, idPrefix: "erd-" }, [[1, 0, 420]]],
+  ["order.erd", example("order.erd"), { direction: "right", look: "light", stage: false, edges: "curved", idPrefix: "erd-" }, [[0, 900, 300]]],
+  ["order.erd", example("order.erd"), { direction: "down", look: "light", stage: true, idPrefix: "erd-" }, [[2, -400, -600]]],
+  ["order.erd", example("order.erd"), { direction: "right", look: "dark", stage: true, idPrefix: "erd-" }, [[1, 300, 0], [2, -200, 260]]],
+  ["shop.erd", example("shop.erd"), { direction: "right", look: "dark", stage: false, idPrefix: "erd-" }, [[3, 500, 700]]],
+  ["shop.erd", example("shop.erd"), { direction: "down", look: "light", stage: false, edges: "curved", idPrefix: "erd-" }, [[0, 40, 900]]],
   ["composite.erd", example("composite.erd"), { direction: "right", look: "graphite", columns: "keys" }, [[0, 600, 200], [0, -100, 0]]],
-  ["self.erd", selfRef, { direction: "down", look: "aurora-dark", stage: false, idPrefix: "erd-" }, [[0, 300, 200]]],
-  ["self.erd", selfRef, { direction: "right", look: "aurora-dark", stage: false, idPrefix: "erd-" }, [[1, -300, 300]]],
-  ["hub.erd", hub, { direction: "right", look: "aurora-dark", stage: false, idPrefix: "erd-", columns: "none" }, [[0, 2000, 400]]],
+  ["self.erd", selfRef, { direction: "down", look: "dark", stage: false, idPrefix: "erd-" }, [[0, 300, 200]]],
+  ["self.erd", selfRef, { direction: "right", look: "dark", stage: false, idPrefix: "erd-" }, [[1, -300, 300]]],
+  ["hub.erd", hub, { direction: "right", look: "dark", stage: false, idPrefix: "erd-", columns: "none" }, [[0, 2000, 400]]],
 ];
 
 const out = [];

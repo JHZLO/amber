@@ -31,10 +31,11 @@ pub struct Ink {
 impl Ink {
     pub fn of(k: &Tokens) -> Ink {
         let c = |v: u32| -> Hsla { rgb(v).into() };
-        let (accent, soft, pk, uk, fk) = if k.dark {
-            (0xe2a64d, rgba(0xe2a64d24), 0xf6c76b, 0xc8bbff, 0x86e1ec)
+        // resin 의 화이트보드와 같은 색 — 기본 키와 강조만 호박색, UK/FK 는 중립 회색
+        let (accent, soft) = if k.dark {
+            (0xe8b45a, rgba(0xe8b45a29))
         } else {
-            (0x9a5a0c, rgba(0xcd8a1e24), 0xb26a00, 0x6d4fd8, 0x0b7a90)
+            (0xc27a1c, rgba(0xc27a1c24))
         };
         Ink {
             ink: k.text,
@@ -45,15 +46,15 @@ impl Ink {
             accent: c(accent),
             accent_soft: soft.into(),
             active_line: k.text.opacity(0.04),
-            pk: c(pk),
-            uk: c(uk),
-            fk: c(fk),
+            pk: c(accent),
+            uk: k.text_2,
+            fk: k.text_2,
         }
     }
 
     /// 초점 CSS 에 넣을 강조색
     pub fn accent_hex(dark: bool) -> &'static str {
-        if dark { "#e2a64d" } else { "#9a5a0c" }
+        if dark { "#e8b45a" } else { "#c27a1c" }
     }
 }
 

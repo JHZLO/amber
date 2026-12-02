@@ -1,5 +1,5 @@
 // ERD 탭 — 지금 앱 ErdView.tsx(연결 → 스키마 → 표 트리, 머리, 캔버스)와 resin/viewer 의 PanZoom(view.ts).
-// 그림은 resin 이 WebGL2 없이 그리는 정지 SVG(stage: true, `<무대>-<어둠>` 룩) — 유리 배경은 D4g.
+// 그림은 resin 의 light/dark 룩(화이트보드: 불투명한 카드와 회색 테)을 stage: false 로 — 판과 점 격자는 여기서 칠한다.
 // 스냅샷(vault/erd/<연결>/<스키마>/schema.json) → erd_gen → resin::compile → svg::to_svg → usvg 를 뒤에서 돌리고,
 // 같은 그림(키)이면 다시 그리지 않는다. 이동/확대는 resin 과 같다: 휠 = 포인터 자리, 끌기 = 이동, 더블클릭 = 맞춤.
 // 누르기는 지금 앱 ErdCanvas.tsx 와 같다: 표 이름 = 오른쪽 패널, 컬럼 = 정보창, 표 몸통 = 초점만, 빈 곳 = 정보창 닫고
@@ -45,7 +45,6 @@ const SELECTED_KEY: &str = "amber.erd.selected";
 const VIEW_KEY: &str = "amber.erd.view";
 const PANEL_KEY: &str = "amber.erd.panel";
 const PANEL_MIN: f32 = 360.;
-const STAGES: [&str; 3] = ["aurora", "silk", "caustic"];
 
 // resin/viewer/view.ts 의 PanZoom
 const MIN: f32 = 0.1;
@@ -84,7 +83,6 @@ pub struct ViewPrefs {
     pub direction: Direction,
     pub hide: Vec<CardPart>,
     pub grid: bool,
-    pub stage: String,
 }
 
 impl Default for ViewPrefs {
@@ -96,7 +94,6 @@ impl Default for ViewPrefs {
             direction: Direction::Down,
             hide: Vec::new(),
             grid: true,
-            stage: "aurora".into(),
         }
     }
 }
@@ -152,9 +149,6 @@ impl ViewPrefs {
                 })
                 .unwrap_or_default(),
             grid: v.get("grid").and_then(|g| g.as_bool()).unwrap_or(true),
-            stage: Some(s("stage"))
-                .filter(|x| STAGES.contains(&x.as_str()))
-                .unwrap_or(d.stage),
         }
     }
 
@@ -166,7 +160,6 @@ impl ViewPrefs {
             "direction": if self.direction == Direction::Right { "right" } else { "down" },
             "hide": self.hide,
             "grid": self.grid,
-            "stage": self.stage,
         });
         amber_gpui::prefs::set(db, VIEW_KEY, &v.to_string());
     }
@@ -285,9 +278,6 @@ pub struct ErdCanvas {
     panel_grab: Option<(f32, f32)>,
     /// 정보창의 잰 크기 — 다음 그리기에서 자리를 잡는다
     pop_size: Rc<Cell<(f32, f32)>>,
-    /// 라이브 유리(Metal) — 없으면(Metal 이 없거나 시험) 정지 그림. 웹의 WebGL2 있음/없음과 같다
-    pub live: Option<crate::glass::Live>,
-    live_failed: bool,
     /// 지금 보이는 그림의 키(모델과 보기를 함께 말한다)
     pub key: String,
     /// 그리는 중인 키
@@ -766,37 +756,13 @@ impl Spike {
         }
     }
 
-    pub(crate) fn set_erd_stage(&mut self, stage: &str) {
-        self.erd.view.stage = stage.to_string();
-        self.erd.view.save(&self.db);
-    }
-
     /// render 에서 — 처음이면 읽고, 그릴 키가 바뀌었으면 뒤에서 그리고, 판을 재서 맞추고 굽는다
     pub(crate) fn prepare_erd(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.erd.connections.is_none() {
             self.erd_enter(cx);
         }
-        // 시험은 정지 그림으로(GPU 프레임을 돌리지 않는다)
-        #[cfg(not(test))]
-        if self.erd.canvas.live.is_none() && !self.erd.canvas.live_failed {
-            match crate::glass::Live::new() {
-                Ok(l) => self.erd.canvas.live = Some(l),
-                Err(e) => {
-                    eprintln!("라이브 유리를 끈다: {e}");
-                    self.erd.canvas.live_failed = true;
-                }
-            }
-        }
         let dark = Tokens::get(cx).dark;
         self.draw_erd(dark, cx);
-        let still = cx.reduce_motion();
-        let grid = self.erd.view.grid;
-        let look = format!(
-            "{}-{}",
-            self.erd.view.stage,
-            if dark { "dark" } else { "light" }
-        );
-        let lift_box = self.lift_box();
         let c = &mut self.erd.canvas;
         // 놓은 카드 — 다시 그린 그림이 구워지면 띄워 둔 카드와 선을 걷는다
         if c.lift.as_ref().is_some_and(|l| l.landed) && !c.raster.stale {
@@ -825,47 +791,6 @@ impl Spike {
             };
             crate::raster::schedule(&mut c.raster, tree, g, |s| &mut s.erd.canvas.raster, cx);
         }
-        // 유리 한 프레임 — 카드 자리와 초점(흐릴 표)을 넘긴다
-        let (shown, moving, dpr) = (c.shown(), c.anim.is_some(), c.dpr.get());
-        if let (Some(live), Some(drawn)) = (c.live.as_mut(), c.drawn.clone())
-            && !c.fit_pending
-            && v.0 > 0.
-        {
-            let lifted = lift_box.as_ref();
-            let cards: Vec<[f32; 4]> = drawn
-                .cards
-                .iter()
-                .map(|k| match lifted.filter(|b| b.table == k.table) {
-                    Some(b) => [b.x as f32, b.y as f32, b.w as f32, b.h as f32],
-                    None => [k.x as f32, k.y as f32, k.w as f32, k.h as f32],
-                })
-                .collect();
-            let dimmed: Option<Vec<bool>> = c
-                .focus
-                .as_ref()
-                .and_then(|(t, col)| drawn.focus(t, col.as_deref()))
-                .map(|f| {
-                    drawn
-                        .cards
-                        .iter()
-                        .map(|k| !f.tables.contains(&k.table))
-                        .collect()
-                });
-            let more = live.tick(&crate::glass::Scene {
-                size: v,
-                dpr,
-                view: shown,
-                moving,
-                look: &look,
-                grid,
-                cards: &cards,
-                dimmed: dimmed.as_deref(),
-                still,
-            });
-            if more {
-                window.request_animation_frame();
-            }
-        }
     }
 
     /// 스냅샷 → resin → SVG → 트리. 같은 키면 다시 그리지 않는다
@@ -880,22 +805,15 @@ impl Spike {
         let audit = pref_audit(pref);
         let drawing_id = format!("{}/{}/{}/{}", conn.ulid, pref.name, snap.fingerprint, audit);
         let view = self.erd.view.clone();
-        let live = self.erd.canvas.live.is_some();
-        let look = if live {
-            if dark { "aurora-dark" } else { "aurora-light" }.to_string()
-        } else {
-            format!("{}-{}", view.stage, if dark { "dark" } else { "light" })
-        };
-        // 유리 위에선 배경을 바꿔도 SVG 는 같다 — 무대는 키에서 뺀다
-        let key_view = ViewPrefs {
-            stage: if live {
-                String::new()
-            } else {
-                view.stage.clone()
-            },
-            ..view.clone()
-        };
-        let key = format!("{drawing_id}|{key_view:?}|{look}|{live}");
+        let look = if dark { "dark" } else { "light" }.to_string();
+        // 점 격자는 캔버스가 칠한다 — 격자를 켜고 꺼도 그림은 같다
+        let key = format!(
+            "{drawing_id}|{:?}|{look}",
+            ViewPrefs {
+                grid: true,
+                ..view.clone()
+            }
+        );
         let c = &mut self.erd.canvas;
         // 다른 스키마(또는 구조) — 그 표가 거기엔 없으니 패널과 정보창을 닫는다
         if c.drawing_id != drawing_id {
@@ -912,7 +830,8 @@ impl Spike {
             columns: view.columns,
             audit: view.audit,
             look,
-            stage: Some(!live),
+            // 판과 점 격자는 캔버스가 칠한다(흐름도와 같은 판) — SVG 엔 카드와 연결선만
+            stage: Some(false),
             edges: view.edges,
             direction: view.direction,
             hide: view.hide.clone(),
@@ -1029,9 +948,6 @@ impl Spike {
         }
         c.auto = false;
         c.anim = None;
-        if let Some(l) = c.live.as_mut() {
-            l.touched();
-        }
         c.over = None;
         c.x = x0 + dx;
         c.y = y0 + dy;
@@ -1298,16 +1214,11 @@ impl Spike {
 
     /// 그림에 얹을 CSS — 격자 끄기, 초점, 찾기. 바뀌었으면 뒤에서 다시 읽는다(없으면 칠하지 않은 그림으로)
     fn erd_restyle(&mut self, cx: &mut Context<Self>) {
-        let grid = self.erd.view.grid;
         let c = &mut self.erd.canvas;
         let Some(drawn) = c.drawn.clone() else {
             return;
         };
         let mut css: Vec<String> = Vec::new();
-        // .rz-viewer:not(.is-grid) .rz-grid { display: none }
-        if !grid {
-            css.push(".rz-grid { display: none; }".into());
-        }
         if let Some((t, col)) = &c.focus
             && let Some(f) = drawn.focus(t, col.as_deref())
         {
@@ -1754,13 +1665,9 @@ impl Spike {
     }
 
     /// [보기] 판 — 보기를 바꾸면 기억하고 다시 그린다
-    fn set_erd_view(&mut self, f: impl FnOnce(&mut ViewPrefs), cx: &mut Context<Self>) {
-        let before = self.erd.view.grid;
+    fn set_erd_view(&mut self, f: impl FnOnce(&mut ViewPrefs), _cx: &mut Context<Self>) {
         f(&mut self.erd.view);
         self.erd.view.save(&self.db);
-        if self.erd.view.grid != before {
-            self.erd_restyle(cx);
-        }
     }
 
     /// 트리에서 표를 골랐다 — 그림이 이 스키마의 것이면 바로, 아니면 그린 다음에(그림에 없는 표도 패널은 연다)
@@ -2691,26 +2598,9 @@ impl Spike {
     fn erd_canvas(&self, k: &Tokens, window: &Window, cx: &mut Context<Self>) -> Div {
         let c = &self.erd.canvas;
         let (viewport, dpr) = (c.viewport.clone(), c.dpr.clone());
-        // 유리 위에선 무대의 바탕색(첫 프레임 전에 번쩍이지 않게, --rz-stage)
-        let live_base = c.live.as_ref().and_then(|_| {
-            let look = format!(
-                "{}-{}",
-                self.erd.view.stage,
-                if k.dark { "dark" } else { "light" }
-            );
-            amber_gpui::resin::svg::live_of(&look).map(|(st, _)| {
-                let [r, g, b] = st.base;
-                Hsla::from(Rgba { r, g, b, a: 1. })
-            })
-        });
-        let bg = live_base.unwrap_or_else(|| {
-            c.background
-                .as_deref()
-                .and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok())
-                .map(|v| rgb(v).into())
-                .unwrap_or(k.surface)
-        });
-        let surface = c.live.as_ref().and_then(|l| l.buffer.clone());
+        // 판은 흐름도와 같다 — 상자 색 위에 점 격자(보기의 격자 켜기를 따른다)
+        let bg = k.box_fill;
+        let grid = self.erd.view.grid.then_some(k.border_strong);
         let (sx, sy, ss) = c.shown();
         // 머리글은 잡아서 옮긴다(resin 의 grab), 행과 몸통은 누른다
         let over_card = matches!(c.over, Some(Over::Row(..) | Over::Body(_)));
@@ -2738,10 +2628,36 @@ impl Spike {
                         }
                         dpr.set(window.scale_factor());
                     },
-                    // 유리 — 그림 층 밑에
+                    // 점 격자 — 그림의 0,0 에서 GRID_STEP 마다(resin 의 무대와 같은 자리), 너무 촘촘하면 두 배씩 성기게
                     move |b, _, window, _| {
-                        if let Some(buf) = surface {
-                            window.paint_surface(b, buf);
+                        let Some(dot) = grid else { return };
+                        let mut step = amber_gpui::resin::svg::GRID_STEP as f32 * ss;
+                        // 맞추기 전(배율 0)에는 간격이 없다 — 두 배씩 늘려도 0 이라 멈추지 않는다
+                        if !(step > 0.) {
+                            return;
+                        }
+                        while step < 12. {
+                            step *= 2.;
+                        }
+                        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+                        let mut y = sy.rem_euclid(step);
+                        while y < h {
+                            let mut x = sx.rem_euclid(step);
+                            while x < w {
+                                window.paint_quad(quad(
+                                    Bounds::new(
+                                        point(b.origin.x + px(x - 1.), b.origin.y + px(y - 1.)),
+                                        size(px(2.), px(2.)),
+                                    ),
+                                    Corners::all(px(1.)),
+                                    dot,
+                                    px(0.),
+                                    transparent_black(),
+                                    BorderStyle::default(),
+                                ));
+                                x += step;
+                            }
+                            y += step;
                         }
                     },
                 )
@@ -2835,11 +2751,7 @@ impl Spike {
                         )
                     })
                     .collect();
-                let look = if k.dark {
-                    "aurora-dark"
-                } else {
-                    "aurora-light"
-                };
+                let look = if k.dark { "dark" } else { "light" };
                 let (hex, alpha) = amber_gpui::resin::svg::line_ink(look);
                 let ink = u32::from_str_radix(hex.trim_start_matches('#'), 16)
                     .map(|v| Hsla::from(rgb(v)).opacity(alpha as f32))
@@ -2893,9 +2805,6 @@ impl Spike {
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
                 let c = &mut this.erd.canvas;
                 c.anim = None;
-                if let Some(l) = c.live.as_mut() {
-                    l.touched();
-                }
                 c.wheel(e);
                 cx.stop_propagation();
                 cx.notify();
@@ -2904,9 +2813,6 @@ impl Spike {
                 let c = &mut this.erd.canvas;
                 let o = c.viewport.get().origin;
                 let p = (f32::from(e.position.x - o.x), f32::from(e.position.y - o.y));
-                if let Some(l) = c.live.as_mut() {
-                    l.point(p.0, p.1);
-                }
                 let over = if c.grab.is_some() || e.pressed_button.is_some() {
                     None
                 } else {
@@ -2919,9 +2825,6 @@ impl Spike {
             }))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if !hovered {
-                    if let Some(l) = this.erd.canvas.live.as_mut() {
-                        l.rest();
-                    }
                     this.erd.canvas.over = None;
                     cx.notify();
                 }
@@ -2969,17 +2872,6 @@ impl Spike {
                 if !tap {
                     return;
                 }
-                // 누른 자리에서 무대로 고리가 퍼진다
-                let still = cx.reduce_motion();
-                let c = &mut this.erd.canvas;
-                let o = c.viewport.get().origin;
-                if let Some(l) = c.live.as_mut() {
-                    l.ripple(
-                        f32::from(e.position().x - o.x),
-                        f32::from(e.position().y - o.y),
-                        still,
-                    );
-                }
                 this.erd_tap(e.position(), cx);
                 if e.click_count() == 2 {
                     this.erd.canvas.fit(true);
@@ -3026,9 +2918,8 @@ impl Spike {
                         .hover(move |s| s.bg(hov).text_color(t1))
                 })
         };
-        // 패널이 열리면 오른쪽 아래 조작은 패널 왼쪽으로 비켜서고, 남은 폭이 좁으면 배경 고르기는 견본만, 더 좁으면 숨는다
+        // 패널이 열리면 오른쪽 아래 조작은 패널 왼쪽으로 비켜선다
         let covered = c.covered();
-        let free = c.view().0 - covered;
         let sep = || div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(k.border_strong);
         let grid = self.erd.view.grid;
         let zoom = float()
@@ -3081,21 +2972,6 @@ impl Spike {
                         cx.notify();
                     })),
             );
-        let cur = self.erd.view.stage.clone();
-        let labels = free >= 560.;
-        let stages = float()
-            .left(px(10.))
-            .bottom(px(10.))
-            .children(STAGES.map(|s| {
-                btn(&format!("erd-stage-{s}"), cur == s)
-                    .tooltip(tip(t(&format!("erd.canvas.stage.{s}"))))
-                    .children(stage_swatch(s).map(|i| img(i).w(px(14.)).h(px(10.)).flex_none()))
-                    .when(labels, |d| d.child(t(&format!("erd.canvas.stage.{s}"))))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_erd_stage(s);
-                        cx.notify();
-                    }))
-            }));
         let busy = c.pending.is_some() || (c.tree.is_none() && c.error.is_none());
         div()
             .relative()
@@ -3106,7 +2982,6 @@ impl Spike {
             .child(stage)
             .child(self.erd_view_float(k, cx))
             .child(zoom)
-            .when(free >= 350., |d| d.child(stages))
             .children(self.erd_find_bar(covered, k, cx))
             .when(busy, |d| {
                 d.child(
@@ -4021,91 +3896,6 @@ fn direction_key(d: Direction) -> &'static str {
         Direction::Down => "erd.canvas.direction.down",
         Direction::Right => "erd.canvas.direction.right",
     }
-}
-
-/// 배경 견본(.erd-swatch-*) — 14x10, 모서리 2, 안쪽 회색 테. CSS 그라디언트를 같은 기하로 SVG 에 옮겨 한 번 굽는다
-fn stage_swatch(stage: &str) -> Option<Arc<RenderImage>> {
-    thread_local! {
-        static CACHE: std::cell::RefCell<HashMap<String, Arc<RenderImage>>> = Default::default();
-    }
-    if let Some(i) = CACHE.with(|c| c.borrow().get(stage).cloned()) {
-        return Some(i);
-    }
-    // 각도 a 의 선형 그라디언트: 중심을 지나고 길이는 |w sin a| + |h cos a|
-    let line = |deg: f32| {
-        let a = deg.to_radians();
-        let (dx, dy) = (a.sin(), -a.cos());
-        let half = (14. * a.sin().abs() + 10. * a.cos().abs()) / 2.;
-        (
-            7. - dx * half,
-            5. - dy * half,
-            7. + dx * half,
-            5. + dy * half,
-        )
-    };
-    let lin = |id: &str, deg: f32, stops: &str| {
-        let (x1, y1, x2, y2) = line(deg);
-        format!(
-            "<linearGradient id='{id}' gradientUnits='userSpaceOnUse' x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}'>{stops}</linearGradient>"
-        )
-    };
-    let stop = |o: f32, c: &str| format!("<stop offset='{o}' stop-color='{c}'/>");
-    let (defs, fills) = match stage {
-        "aurora" => (
-            lin(
-                "a",
-                180.,
-                &[
-                    stop(0., "#05060c"),
-                    stop(0.45, "#5a5ff0"),
-                    stop(0.75, "#22c7a9"),
-                    stop(1., "#05060c"),
-                ]
-                .concat(),
-            ),
-            vec!["url(#a)"],
-        ),
-        "silk" => (
-            lin(
-                "a",
-                135.,
-                &[
-                    stop(0., "#0a0708"),
-                    stop(0.4, "#5b2c7a"),
-                    stop(0.75, "#d9893a"),
-                    stop(1., "#f1b6c4"),
-                ]
-                .concat(),
-            ),
-            vec!["url(#a)"],
-        ),
-        _ => {
-            // radial-gradient(circle at 35% 30%, #9fe7f2 0, transparent 35%) 위에 linear-gradient(160deg, #0e5e70, #031018)
-            let (cx_, cy_) = (14_f32 * 0.35, 10_f32 * 0.3);
-            let r = ((14. - cx_).powi(2) + (10. - cy_).powi(2)).sqrt();
-            (
-                lin(
-                    "a",
-                    160.,
-                    &[stop(0., "#0e5e70"), stop(1., "#031018")].concat(),
-                ) + &format!(
-                    "<radialGradient id='b' gradientUnits='userSpaceOnUse' cx='{cx_}' cy='{cy_}' r='{r}'><stop offset='0' stop-color='#9fe7f2'/><stop offset='0.35' stop-color='#9fe7f2' stop-opacity='0'/></radialGradient>"
-                ),
-                vec!["url(#a)", "url(#b)"],
-            )
-        }
-    };
-    let rects: String = fills
-        .iter()
-        .map(|f| format!("<rect width='14' height='10' rx='2' fill='{f}'/>"))
-        .collect();
-    let svg = format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10'><defs>{defs}</defs>{rects}<rect x='0.5' y='0.5' width='13' height='9' rx='1.5' fill='none' stroke='rgb(128,128,128)' stroke-opacity='0.4'/></svg>"
-    );
-    let tree = crate::figure::parse(&svg, "#000").ok()?;
-    let image = crate::figure::raster(&tree, (0., 0., 14., 10.), 4., false).ok()?;
-    CACHE.with(|c| c.borrow_mut().insert(stage.to_string(), image.clone()));
-    Some(image)
 }
 
 /// 표 패널 폭(amber.erd.panel) — 360 보다 작거나 없으면 560

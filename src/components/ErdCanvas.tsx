@@ -9,13 +9,11 @@
 import { useEffect, useRef, useState } from "react";
 import { CARD_PARTS, type CardPart, type Model } from "@jhzlo/resin";
 import {
-  CANVAS_STAGES,
   Canvas,
   cardParts,
   columnDetails,
   tableDetails,
   type CanvasHit,
-  type CanvasStage,
   type MountedDrawing,
 } from "@jhzlo/resin/viewer";
 import "@jhzlo/resin/viewer.css";
@@ -37,13 +35,12 @@ interface ViewPrefs {
   /** 카드 행에서 뺄 부분(키 라벨, 태그, 설명, 타입, NULL). 그리기는 resin 이 한다 */
   hide: CardPart[];
   grid: boolean;
-  stage: CanvasStage;
 }
 
 const VIEW_KEY = "amber.erd.view";
 const PANEL_KEY = "amber.erd.panel";
 const PANEL_MIN = 360;
-const DEFAULT_VIEW: ViewPrefs = { columns: "all", audit: "collapse", edges: "angular", direction: "down", hide: [], grid: true, stage: "aurora" };
+const DEFAULT_VIEW: ViewPrefs = { columns: "all", audit: "collapse", edges: "angular", direction: "down", hide: [], grid: true };
 /** 다시 그리지 않고 되살릴 그림 — 스키마를 오갈 때. 개수와 DOM 노드 수 둘 다로 묶는다(플레이그라운드와 같은 값) */
 const KEEP_DRAWINGS = 4;
 const KEEP_NODES = 100_000;
@@ -58,7 +55,6 @@ function loadView(): ViewPrefs {
       direction: v.direction === "right" ? "right" : "down",
       hide: Array.isArray(v.hide) ? CARD_PARTS.filter((p) => v.hide!.includes(p)) : [],
       grid: v.grid !== false,
-      stage: v.stage && CANVAS_STAGES.includes(v.stage) ? v.stage : DEFAULT_VIEW.stage,
     };
   } catch {
     return DEFAULT_VIEW;
@@ -179,7 +175,6 @@ export function ErdCanvas({
     setPopped(null);
     setInspected(name);
     c.focusTable(name);
-    c.refresh();
     // 패널이 열린 다음(폭이 정해진 다음)에 그 표가 패널에 가렸는지 본다
     requestAnimationFrame(() => c.reveal(name, covered(), onlyIfCovered));
   }
@@ -201,7 +196,6 @@ export function ErdCanvas({
       return;
     }
     c.focus?.row(table, column);
-    c.refresh();
     setPopped({ table, column });
     requestAnimationFrame(() => c.revealElement(c.row(table, column), covered()));
   }
@@ -238,7 +232,6 @@ export function ErdCanvas({
   function liftFocus() {
     const c = canvasRef.current;
     c?.focus?.clear();
-    c?.refresh(true);
     findCleared.current = true;
   }
 
@@ -248,7 +241,6 @@ export function ErdCanvas({
     const pop = live.current.popped;
     if (pop && c?.row(pop.table, pop.column)) c.focus?.row(pop.table, pop.column);
     else settleFocus();
-    c?.refresh(true);
   }
 
   /** 키보드(입력, Enter)로 옮길 때는 움직이지 않고 바로 간다(DESIGN: 키보드 동작에 애니메이션 없음) */
@@ -311,10 +303,6 @@ export function ErdCanvas({
   }, []);
 
   useEffect(() => {
-    canvasRef.current?.pause(!active);
-  }, [active]);
-
-  useEffect(() => {
     const h = () => setDark(resolvedTheme() === "dark");
     window.addEventListener(THEME_EVENT, h);
     return () => window.removeEventListener(THEME_EVENT, h);
@@ -339,11 +327,11 @@ export function ErdCanvas({
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
-    c.setLook(view.stage, dark);
+    c.setLook(dark);
     c.setGrid(view.grid);
     const seq = ++renderSeq.current;
     if (!model) {
-      c.show({ svg: "", width: 0, height: 0, background: null, boxes: [] });
+      c.show({ svg: "", width: 0, height: 0, background: null, boxes: [], scene: { look: c.look(), edges: "angular", direction: "down", idPrefix: "rz-", width: 0, height: 0, boxes: [], links: [], areas: [] } });
       shownKey.current = "";
       shownDrawing.current = null;
       setBusy(false);
@@ -404,7 +392,6 @@ export function ErdCanvas({
         }
         // 찾기를 새 그림에 다시 칠한다(찾는 중이면 위의 초점을 다시 걷는다). 되살린 그림에 남은 지난 칠도 여기서 걷힌다
         runFind(live.current.find, false);
-        c.refresh(true);
         const next = afterDraw.current;
         afterDraw.current = null;
         next?.();
@@ -499,7 +486,6 @@ export function ErdCanvas({
         setInspected(null);
         canvasRef.current?.focus?.clear();
       } else return;
-      canvasRef.current?.refresh(true);
       e.preventDefault();
     };
     window.addEventListener("keydown", h);
@@ -694,22 +680,6 @@ export function ErdCanvas({
         </Tooltip>
       </div>
 
-      {/* 좌하단 — 배경. 테마의 밝고 어두움은 앱을 따른다 */}
-      <div className="erd-float erd-float-bl" role="group" aria-label={t("erd.canvas.background")}>
-        {CANVAS_STAGES.map((s) => (
-          <button
-            key={s}
-            className={`erd-float-btn ${view.stage === s ? "on" : ""}`}
-            aria-pressed={view.stage === s}
-            aria-label={t(`erd.canvas.stage.${s}`)}
-            onClick={() => set({ stage: s })}
-          >
-            <span className={`erd-swatch erd-swatch-${s}`} aria-hidden="true" />
-            <span className="erd-float-label">{t(`erd.canvas.stage.${s}`)}</span>
-          </button>
-        ))}
-      </div>
-
       {/* 우상단 — 찾기(⌘F). 본문 검색 바와 같은 구성이고, 패널이 열리면 패널 왼쪽으로 비켜선다 */}
       {findOpen && (
         <div
@@ -800,7 +770,6 @@ export function ErdCanvas({
                   setInspected(null);
                   setPopped(null);
                   canvasRef.current?.focus?.clear();
-                  canvasRef.current?.refresh();
                 }}
               >
                 <Icon name="x" size={15} />

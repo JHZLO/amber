@@ -70,7 +70,7 @@ pub const CARD_PARTS: [CardPart; 5] = [
 pub struct SvgOptions {
     pub columns: Columns,
     pub audit: AuditView,
-    /// graphite(기본), aurora-dark, aurora-light, silk-dark, silk-light, caustic-dark, caustic-light
+    /// graphite(기본), light, dark
     pub look: String,
     pub standalone: bool,
     /// 유리 룩: 무대와 유리를 SVG 에 그린다(기본 true). 라이브 캔버스는 false
@@ -293,28 +293,13 @@ fn esc(s: &str) -> String {
 
 type Ink = (&'static str, f64);
 
+/// light, dark 의 무대 — 평평한 색과 점 격자, 그 위의 불투명한 카드와 고른 테
 struct Stage {
-    style: &'static str,
     dark: bool,
     base: &'static str,
-    colors: [Ink; 3],
-    spots: [(f64, f64, f64); 3],
     grid: Ink,
-    stars: Option<Ink>,
-    grain: f64,
-    vignette: f64,
-    /// 손을 따라가는 빛(라이브 유리만) — 색, 세기, 반지름
-    light: (&'static str, f64, f64),
-}
-
-struct Glass {
-    frost: f64,
-    veil: Ink,
-    tint: Ink,
+    panel: &'static str,
     rim: Ink,
-    /// 테두리 띠가 뒤를 휘는 정도(라이브 유리만)
-    lens: f64,
-    shadow: Ink,
 }
 
 struct Inks {
@@ -336,7 +321,6 @@ struct Inks {
 struct Look {
     ink: &'static Inks,
     stage: Option<Stage>,
-    glass: Option<&'static Glass>,
 }
 
 pub const GRID_STEP: f64 = 24.;
@@ -360,226 +344,65 @@ static INK_CURRENT: Inks = Inks {
     tag_rim: (C, 0.18),
     tag_text: (C, 0.7),
 };
+// 화이트보드의 잉크 — 중립 회색, 기본 키만 호박색, 연결선은 조용한 회색 하나
 static INK_DARK: Inks = Inks {
-    text: ("#F6F7FB", 1.),
-    muted: ("#DDE2F0", 0.62),
-    faint: ("#DDE2F0", 0.42),
-    ty: ("#DDE2F0", 0.66),
-    sep: (WHITE, 0.09),
+    text: ("#F5F5F7", 1.),
+    muted: ("#AEAEB2", 1.),
+    faint: ("#8E8E93", 1.),
+    ty: ("#8E8E93", 1.),
+    sep: ("#2C2C2E", 1.),
     head: (WHITE, 0.035),
-    pk: ("#F6C76B", 1.),
-    uk: ("#C8BBFF", 1.),
-    fk: ("#86E1EC", 1.),
-    line: ("#E9ECF8", 0.62),
+    pk: ("#E8B45A", 1.),
+    uk: ("#AEAEB2", 1.),
+    fk: ("#AEAEB2", 1.),
+    line: ("#8E8E93", 1.),
     tag: (WHITE, 0.07),
-    tag_rim: (WHITE, 0.16),
-    tag_text: ("#E6EAF6", 0.8),
+    tag_rim: (WHITE, 0.1),
+    tag_text: ("#AEAEB2", 1.),
 };
 static INK_LIGHT: Inks = Inks {
-    text: ("#0B1020", 1.),
-    muted: ("#0B1020", 0.56),
-    faint: ("#0B1020", 0.4),
-    ty: ("#0B1020", 0.6),
-    sep: ("#0F172A", 0.08),
-    head: (WHITE, 0.3),
-    pk: ("#B26A00", 1.),
-    uk: ("#6D4FD8", 1.),
-    fk: ("#0B7A90", 1.),
-    line: ("#1E293B", 0.52),
-    tag: (WHITE, 0.6),
-    tag_rim: ("#0F172A", 0.12),
-    tag_text: ("#0B1020", 0.64),
-};
-static DARK_GLASS: Glass = Glass {
-    frost: 22.,
-    veil: ("#0F121C", 0.74),
-    tint: (WHITE, 0.07),
-    rim: (WHITE, 0.16),
-    lens: 7.,
-    shadow: ("#000000", 0.55),
-};
-static LIGHT_GLASS: Glass = Glass {
-    frost: 22.,
-    veil: ("#FAFBFD", 0.8),
-    tint: (WHITE, 0.4),
-    rim: ("#0F172A", 0.12),
-    lens: 7.,
-    shadow: ("#1B2140", 0.18),
+    text: ("#1D1D1F", 1.),
+    muted: ("#6E6E73", 1.),
+    faint: ("#8E8E93", 1.),
+    ty: ("#8E8E93", 1.),
+    sep: ("#E5E5EA", 1.),
+    head: ("#000000", 0.025),
+    pk: ("#C27A1C", 1.),
+    uk: ("#6E6E73", 1.),
+    fk: ("#6E6E73", 1.),
+    line: ("#8E8E93", 1.),
+    tag: ("#000000", 0.05),
+    tag_rim: ("#000000", 0.08),
+    tag_text: ("#6E6E73", 1.),
 };
 
 fn look_of(name: &str) -> Look {
-    let glass = |dark: bool, stage: Stage| Look {
-        ink: if dark { &INK_DARK } else { &INK_LIGHT },
-        glass: Some(if dark { &DARK_GLASS } else { &LIGHT_GLASS }),
-        stage: Some(stage),
-    };
     match name {
-        "aurora-dark" => glass(
-            true,
-            Stage {
-                style: "aurora",
-                dark: true,
-                base: "#05060C",
-                colors: [("#5A5FF0", 0.55), ("#22C7A9", 0.62), ("#E8A04A", 0.3)],
-                spots: [(0.12, 0.12, 0.6), (0.92, 0.2, 0.55), (0.62, 1.0, 0.6)],
-                grid: (WHITE, 0.1),
-                stars: Some((WHITE, 0.95)),
-                grain: 0.025,
-                vignette: 0.35,
-                light: ("#FFFFFF", 0.1, 420.),
-            },
-        ),
-        "aurora-light" => glass(
-            false,
-            Stage {
-                style: "aurora",
+        "light" => Look {
+            ink: &INK_LIGHT,
+            stage: Some(Stage {
                 dark: false,
-                base: "#E9EBF1",
-                colors: [("#A9B1F7", 0.75), ("#8FD8CC", 0.7), ("#F7C893", 0.5)],
-                spots: [(0.08, 0.1, 0.6), (0.95, 0.15, 0.55), (0.7, 1.0, 0.6)],
-                grid: ("#1E2433", 0.1),
-                stars: Some(("#6E74DA", 0.45)),
-                grain: 0.02,
-                vignette: 0.06,
-                light: ("#FFFFFF", 0.22, 420.),
-            },
-        ),
-        "silk-dark" => glass(
-            true,
-            Stage {
-                style: "silk",
+                base: "#FFFFFF",
+                grid: ("#D1D1D6", 1.),
+                panel: "#FFFFFF",
+                rim: ("#D1D1D6", 1.),
+            }),
+        },
+        "dark" => Look {
+            ink: &INK_DARK,
+            stage: Some(Stage {
                 dark: true,
-                base: "#0A0708",
-                colors: [("#D9893A", 0.5), ("#5B2C7A", 0.55), ("#F1B6C4", 0.32)],
-                spots: [(0.85, 0.85, 0.65), (0.15, 0.2, 0.6), (0.55, 0.45, 0.35)],
-                grid: ("#FFF1E6", 0.09),
-                stars: None,
-                grain: 0.025,
-                vignette: 0.4,
-                light: ("#FFE3C2", 0.1, 420.),
-            },
-        ),
-        "silk-light" => glass(
-            false,
-            Stage {
-                style: "silk",
-                dark: false,
-                base: "#F2ECE6",
-                colors: [("#F2C28E", 0.62), ("#C9B8EE", 0.58), ("#FFFFFF", 0.55)],
-                spots: [(0.85, 0.9, 0.65), (0.12, 0.15, 0.6), (0.5, 0.45, 0.35)],
-                grid: ("#3A2A1C", 0.1),
-                stars: None,
-                grain: 0.02,
-                vignette: 0.06,
-                light: ("#FFF8F0", 0.22, 420.),
-            },
-        ),
-        "caustic-dark" => glass(
-            true,
-            Stage {
-                style: "caustic",
-                dark: true,
-                base: "#031018",
-                colors: [("#0E5E70", 0.6), ("#9FE7F2", 0.3), ("#F3D49A", 0.2)],
-                spots: [(0.2, 0.25, 0.7), (0.75, 0.4, 0.5), (0.5, 1.05, 0.5)],
-                grid: ("#DFF7FF", 0.09),
-                stars: None,
-                grain: 0.025,
-                vignette: 0.4,
-                light: ("#CFF6FF", 0.1, 420.),
-            },
-        ),
-        "caustic-light" => glass(
-            false,
-            Stage {
-                style: "caustic",
-                dark: false,
-                base: "#E4F1F4",
-                colors: [("#9FD6E0", 0.6), ("#FFFFFF", 0.5), ("#F4E2C4", 0.45)],
-                spots: [(0.2, 0.2, 0.65), (0.7, 0.45, 0.5), (0.55, 1.05, 0.5)],
-                grid: ("#123A44", 0.1),
-                stars: None,
-                grain: 0.02,
-                vignette: 0.06,
-                light: ("#FFFFFF", 0.22, 420.),
-            },
-        ),
+                base: "#191919",
+                grid: ("#38383A", 1.),
+                panel: "#191919",
+                rim: ("#38383A", 1.),
+            }),
+        },
         _ => Look {
             ink: &INK_CURRENT,
             stage: None,
-            glass: None,
         },
     }
-}
-
-// ---- 라이브 유리(viewer/glass.ts 가 stageOf, glassOf 로 읽는 것) ----
-
-/// 셰이더에 넘길 색 — JS 의 rgb(hex): 0..1
-fn rgb3(hex: &str) -> [f32; 3] {
-    let n = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
-    [
-        (n >> 16) as f32 / 255.,
-        ((n >> 8) & 255) as f32 / 255.,
-        (n & 255) as f32 / 255.,
-    ]
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LiveStage {
-    /// aurora 0, silk 1, caustic 2
-    pub style: i32,
-    pub dark: bool,
-    pub base: [f32; 3],
-    pub colors: [([f32; 3], f32); 3],
-    pub spots: [[f32; 3]; 3],
-    pub light: ([f32; 3], f32, f32),
-    pub grid: ([f32; 3], f32),
-    pub stars: Option<([f32; 3], f32)>,
-    pub grain: f32,
-    pub vignette: f32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LiveGlass {
-    pub frost: f32,
-    pub veil: ([f32; 3], f32),
-    pub tint: ([f32; 3], f32),
-    pub rim: ([f32; 3], f32),
-    pub lens: f32,
-    pub shadow: ([f32; 3], f32),
-}
-
-/// stageOf(look), glassOf(look) — 무대가 있는 룩(`<무대>-<어둠>`)만
-pub fn live_of(look: &str) -> Option<(LiveStage, LiveGlass)> {
-    let l = look_of(look);
-    let (st, g) = (l.stage?, l.glass?);
-    let ink = |(c, a): Ink| (rgb3(c), a as f32);
-    Some((
-        LiveStage {
-            style: match st.style {
-                "aurora" => 0,
-                "silk" => 1,
-                _ => 2,
-            },
-            dark: st.dark,
-            base: rgb3(st.base),
-            colors: st.colors.map(ink),
-            spots: st.spots.map(|(x, y, r)| [x as f32, y as f32, r as f32]),
-            light: (rgb3(st.light.0), st.light.1 as f32, st.light.2 as f32),
-            grid: ink(st.grid),
-            stars: st.stars.map(ink),
-            grain: st.grain as f32,
-            vignette: st.vignette as f32,
-        },
-        LiveGlass {
-            frost: g.frost as f32,
-            veil: ink(g.veil),
-            tint: ink(g.tint),
-            rim: ink(g.rim),
-            lens: g.lens as f32,
-            shadow: ink(g.shadow),
-        },
-    ))
 }
 
 fn fill((c, a): Ink) -> String {
@@ -849,43 +672,24 @@ fn key_label(c: &ModelColumn, v: &View, i: &Inks) -> Option<(&'static str, Ink)>
     }
 }
 
-/// 판 — 파일 속 유리는 베일, 씻김, 고른 테. graphite 는 잉크만. 라이브 캔버스는 페이지가 칠하니 여기선 비운다
-fn panel(v: &View, l: &Look, id: &dyn Fn(&str) -> String, painted: bool) -> String {
+/// 판 — 무대 위면 불투명한 카드와 고른 테, graphite 는 옅은 잉크 씻김
+fn panel(v: &View, l: &Look, id: &dyn Fn(&str) -> String) -> String {
     let (w, h) = (v.w, v.h);
     let dash = if v.table.origin == TableOrigin::External {
         " stroke-dasharray=\"5 4\""
     } else {
         ""
     };
-    if !painted {
-        return if dash.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "<rect x=\"0.5\" y=\"0.5\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"none\" {}{dash}/>",
-                js(w - 1.),
-                js(h - 1.),
-                js(RX - 0.5),
-                stroke(l.ink.sep)
-            )
-        };
-    }
     let mut s = String::new();
-    if let Some(g) = l.glass {
-        s += &format!(
-            "<rect width=\"{}\" height=\"{}\" rx=\"{}\" {}/>",
-            js(w),
-            js(h),
-            js(RX),
-            fill(g.veil)
-        );
-    }
     s += &format!(
-        "<rect width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"url(#{})\"/>",
+        "<rect width=\"{}\" height=\"{}\" rx=\"{}\" {}/>",
         js(w),
         js(h),
         js(RX),
-        id("wash")
+        match &l.stage {
+            Some(st) => format!("fill=\"{}\"", st.panel),
+            None => format!("fill=\"url(#{})\"", id("wash")),
+        }
     );
     s += &if v.bare() {
         format!(
@@ -898,7 +702,7 @@ fn panel(v: &View, l: &Look, id: &dyn Fn(&str) -> String, painted: bool) -> Stri
     } else {
         format!("<path d=\"{}\" {}/>", cap_path(w), fill(l.ink.head))
     };
-    let rim = l.glass.map_or((C, 0.25), |g| g.rim);
+    let rim = l.stage.as_ref().map_or((C, 0.25), |st| st.rim);
     s += &format!(
         "<rect x=\"0.5\" y=\"0.5\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"none\" {}{dash}/>",
         js(w - 1.),
@@ -909,11 +713,11 @@ fn panel(v: &View, l: &Look, id: &dyn Fn(&str) -> String, painted: bool) -> Stri
     s
 }
 
-fn card(v: &View, l: &Look, id: &dyn Fn(&str) -> String, painted: bool) -> String {
+fn card(v: &View, l: &Look, id: &dyn Fn(&str) -> String) -> String {
     let t = v.table;
     let i = l.ink;
     let w = v.w;
-    let mut s = vec![panel(v, l, id, painted)];
+    let mut s = vec![panel(v, l, id)];
     // 머리 — 한 묶음에 제 누를 자리를 둔다(이름, 설명, 꼬리표 어디를 눌러도)
     let hit = if v.bare() {
         format!(
@@ -1522,32 +1326,19 @@ fn views<'a>(
 const STANDALONE_STYLE: &str =
     "<style>.rz{color:#1f2328}@media (prefers-color-scheme:dark){.rz{color:#e6edf3}}</style>";
 
-fn rgb01(hex: &str) -> [f64; 3] {
-    [1, 3, 5].map(|i| f3(u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0) as f64 / 255.))
-}
-
+/// graphite 의 씻김과 그림자 — 무대 룩의 카드는 불투명하고 평평해 둘 다 없다
 fn card_defs(l: &Look, id: &dyn Fn(&str) -> String) -> String {
-    let mut s = String::new();
-    match l.glass {
-        Some(g) => {
-            s += &format!(
-                "<linearGradient id=\"{}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">{}{}</linearGradient>",
-                id("wash"),
-                stop(0., g.tint),
-                stop(1., (g.tint.0, 0.))
-            )
-        }
-        None => {
-            s += &format!(
-                "<linearGradient id=\"{}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">{}{}</linearGradient>",
-                id("wash"),
-                stop(0., (C, 0.07)),
-                stop(1., (C, 0.025))
-            )
-        }
+    if l.stage.is_some() {
+        return String::new();
     }
-    // 그림자 둘(넓게 깔리는 것, 붙은 것) 뒤 카드 모양을 도려낸다 — 반투명 유리로 제 그림자가 비치지 않게
-    let (sc, sa) = l.glass.map_or(("#000000", 0.16), |g| g.shadow);
+    let mut s = format!(
+        "<linearGradient id=\"{}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">{}{}</linearGradient>",
+        id("wash"),
+        stop(0., (C, 0.07)),
+        stop(1., (C, 0.025))
+    );
+    // 그림자 둘(넓게 깔리는 것, 붙은 것) 뒤 카드 모양을 도려낸다
+    let (sc, sa) = ("#000000", 0.16);
     s += &format!(
         "<filter id=\"{}\" x=\"-30%\" y=\"-30%\" width=\"160%\" height=\"180%\"><feGaussianBlur in=\"SourceAlpha\" stdDeviation=\"18\"/><feOffset dy=\"16\" result=\"a\"/><feFlood flood-color=\"{sc}\" flood-opacity=\"{}\"/><feComposite in2=\"a\" operator=\"in\" result=\"ambient\"/><feGaussianBlur in=\"SourceAlpha\" stdDeviation=\"1.5\"/><feOffset dy=\"1\" result=\"c\"/><feFlood flood-color=\"{sc}\" flood-opacity=\"{}\"/><feComposite in2=\"c\" operator=\"in\" result=\"contact\"/><feMerge><feMergeNode in=\"ambient\"/><feMergeNode in=\"contact\"/></feMerge><feComposite in2=\"SourceAlpha\" operator=\"out\"/></filter>",
         id("shadow"),
@@ -1557,244 +1348,30 @@ fn card_defs(l: &Look, id: &dyn Fn(&str) -> String) -> String {
     s
 }
 
-/// 고정 난수(mulberry32) — 그린 하늘이 매번 같게
-fn random(seed: u32) -> impl FnMut() -> f64 {
-    let mut s = seed as i32;
-    move || {
-        s = s.wrapping_add(0x6d2b79f5u32 as i32);
-        let mut t = (s ^ ((s as u32) >> 15) as i32).wrapping_mul(s | 1);
-        t ^= t.wrapping_add((t ^ ((t as u32) >> 7) as i32).wrapping_mul(t | 61));
-        ((t ^ ((t as u32) >> 14) as i32) as u32) as f64 / 4294967296.
-    }
-}
-
-/// 그린 오로라 — 빛의 띠 둘(흔들리는 밝은 가장자리와 그 위로 오르는 빛)을 함께 흐리고, 별 하늘
-fn aurora_svg(st: &Stage, id: &dyn Fn(&str) -> String, w: f64, h: f64) -> (String, String) {
-    let mut d = Vec::new();
-    let mut b = Vec::new();
-    struct Ribbon {
-        ink: (&'static str, f64),
-        y: f64,
-        amp: f64,
-        freq: f64,
-        phase: f64,
-        rise: f64,
-    }
-    let ribbons = [
-        Ribbon {
-            ink: st.colors[1],
-            y: 0.46,
-            amp: 0.08,
-            freq: 1.2,
-            phase: 0.6,
-            rise: 0.32,
-        },
-        Ribbon {
-            ink: (st.colors[0].0, st.colors[0].1 * 0.8),
-            y: 0.28,
-            amp: 0.07,
-            freq: 0.8,
-            phase: 2.1,
-            rise: 0.24,
-        },
-    ];
-    d.push(format!(
-        "<filter id=\"{}\" x=\"-10%\" y=\"-30%\" width=\"120%\" height=\"160%\"><feGaussianBlur stdDeviation=\"{}\"/></filter>",
-        id("ribbons"),
-        js(f(w.max(h) / 110.))
-    ));
-    for (i, r) in ribbons.iter().enumerate() {
-        let (color, k) = r.ink;
-        d.push(format!(
-            "<linearGradient id=\"{}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">{}{}{}</linearGradient>",
-            id(&format!("ribbon{i}")),
-            stop(0., (color, 0.)),
-            stop(0.75, (color, f3(k * 0.3))),
-            stop(1., (color, f3(k * 0.55)))
-        ));
-        let mut edge = Vec::new();
-        let mut top = Vec::new();
-        let mut x = -48.;
-        while x <= w + 48. {
-            let u = (x / w) * std::f64::consts::PI * 2.;
-            let y = h * (r.y + r.amp * (u * r.freq + r.phase).sin());
-            let rise = h * r.rise * (0.75 + 0.25 * (u * r.freq * 2.3 + r.phase * 1.7).sin());
-            edge.push(format!("{},{}", js(f(x)), js(f(y))));
-            top.push(format!("{},{}", js(f(x)), js(f(y - rise))));
-            x += 24.;
-        }
-        let poly: Vec<String> = top
-            .iter()
-            .cloned()
-            .chain(edge.iter().rev().cloned())
-            .collect();
-        b.push(format!(
-            "<polygon points=\"{}\" fill=\"url(#{})\"/>",
-            poly.join(" "),
-            id(&format!("ribbon{i}"))
-        ));
-        b.push(format!(
-            "<polyline points=\"{}\" fill=\"none\" stroke=\"{color}\" stroke-opacity=\"{}\" stroke-width=\"{}\"/>",
-            edge.join(" "),
-            js(k),
-            js(f(h / 90.))
-        ));
-    }
-    let mut sky = Vec::new();
-    if let Some((sc, sk)) = st.stars {
-        let mut rand = random(7);
-        let mut y = 0.;
-        while y < h {
-            let mut x = 0.;
-            while x < w {
-                if rand() > 0.2 {
-                    x += 28.;
-                    continue;
-                }
-                let sx = x + 6. + rand() * 16.;
-                let sy = y + 6. + rand() * 16.;
-                let bright = rand();
-                sky.push(format!(
-                    "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{sc}\" fill-opacity=\"{}\"/>",
-                    js(f(sx)),
-                    js(f(sy)),
-                    js(f(0.45 + bright * 0.8)),
-                    js(f3(sk * (0.3 + 0.7 * bright)))
-                ));
-                if bright > 0.9 {
-                    sky.push(format!(
-                        "<path d=\"M{},{}H{}M{},{}V{}\" stroke=\"{sc}\" stroke-opacity=\"{}\" stroke-width=\"0.6\"/>",
-                        js(f(sx - 5.)),
-                        js(f(sy)),
-                        js(f(sx + 5.)),
-                        js(f(sx)),
-                        js(f(sy - 5.)),
-                        js(f(sy + 5.)),
-                        js(f3(sk * 0.35))
-                    ));
-                }
-                x += 28.;
-            }
-            y += 28.;
-        }
-    }
-    (
-        d.concat(),
-        format!(
-            "<g filter=\"url(#{})\">{}</g>{}",
-            id("ribbons"),
-            b.concat(),
-            sky.concat()
-        ),
-    )
-}
-
-/// 파일의 무대 — 바탕과 멈춘 빛, 점 격자, 결, 비네트. 유리는 그 사본(격자, 결 없이)을 카드마다 흐려 비춘다
-fn stage_svg(
-    st: &Stage,
-    g: &Glass,
-    id: &dyn Fn(&str) -> String,
-    w: f64,
-    h: f64,
-    cards: &str,
-) -> (String, String, String) {
-    let mut d = Vec::new();
-    let r_ = w.max(h);
-    let mut light = vec![format!(
-        "<rect width=\"{}\" height=\"{}\" fill=\"{}\"/>",
-        js(w),
-        js(h),
-        st.base
-    )];
-    // 오로라 띠 아래의 색 덩어리는 희미한 빛일 뿐
-    let field = if st.style == "aurora" { 0.35 } else { 1. };
-    for (i, (color, strength)) in st.colors.iter().enumerate() {
-        let (cx, cy, r) = st.spots[i];
-        d.push(format!(
-            "<radialGradient id=\"{}\" gradientUnits=\"userSpaceOnUse\" cx=\"{}\" cy=\"{}\" r=\"{}\"><stop offset=\"0\" stop-color=\"{color}\" stop-opacity=\"{}\"/><stop offset=\"1\" stop-color=\"{color}\" stop-opacity=\"0\"/></radialGradient>",
-            id(&format!("spot{i}")),
-            js(f(cx * w)),
-            js(f(cy * h)),
-            js(f(r * r_)),
-            js(f3(strength * field))
-        ));
-        light.push(format!(
-            "<rect width=\"{}\" height=\"{}\" fill=\"url(#{})\"/>",
-            js(w),
-            js(h),
-            id(&format!("spot{i}"))
-        ));
-    }
-    if st.style == "aurora" {
-        let (defs, body) = aurora_svg(st, id, w, h);
-        d.push(defs);
-        light.push(body);
-    }
-    d.push(format!(
-        "<g id=\"{}\">{}</g>",
-        id("backdrop"),
-        light.concat()
-    ));
+/// 파일의 무대 — 색과 점 격자, 그림 크기만큼
+fn stage_svg(st: &Stage, id: &dyn Fn(&str) -> String, w: f64, h: f64) -> (String, String) {
     let step = GRID_STEP;
-    d.push(format!(
-        "<pattern id=\"{}\" width=\"{}\" height=\"{}\" x=\"{}\" y=\"{}\" patternUnits=\"userSpaceOnUse\"><rect x=\"{}\" y=\"{}\" width=\"1.2\" height=\"1.2\" {}/></pattern>",
+    let defs = format!(
+        "<pattern id=\"{}\" width=\"{}\" height=\"{}\" x=\"{}\" y=\"{}\" patternUnits=\"userSpaceOnUse\"><circle cx=\"{}\" cy=\"{}\" r=\"1\" {}/></pattern>",
         id("grid"),
         js(step),
         js(step),
         js(-step / 2.),
         js(-step / 2.),
-        js(step / 2. - 0.6),
-        js(step / 2. - 0.6),
+        js(step / 2.),
+        js(step / 2.),
         fill(st.grid)
-    ));
-    let [gr, gg, gb] = rgb01(if st.dark { WHITE } else { "#000000" });
-    d.push(format!(
-        "<filter id=\"{}\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" color-interpolation-filters=\"sRGB\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"1.1\" numOctaves=\"2\" seed=\"7\" stitchTiles=\"stitch\"/><feColorMatrix type=\"matrix\" values=\"0 0 0 0 {} 0 0 0 0 {} 0 0 0 0 {} {} 0 0 0 {}\"/></filter>",
-        id("grain"),
-        js(gr),
-        js(gg),
-        js(gb),
-        js(f3(st.grain * 4.)),
-        js(f3(-st.grain * 1.6))
-    ));
-    d.push(format!(
-        "<radialGradient id=\"{}\" cx=\"0.5\" cy=\"0.45\" r=\"0.75\"><stop offset=\"0.55\" stop-color=\"#000000\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000000\" stop-opacity=\"{}\"/></radialGradient>",
-        id("vignette"),
-        js(st.vignette)
-    ));
-    d.push(format!(
-        "<filter id=\"{}\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" color-interpolation-filters=\"sRGB\"><feGaussianBlur stdDeviation=\"{}\" edgeMode=\"duplicate\"/><feColorMatrix type=\"saturate\" values=\"1.35\"/></filter>",
-        id("frost"),
-        js(g.frost)
-    ));
-    d.push(format!(
-        "<mask id=\"{}\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"{}\" height=\"{}\"><rect width=\"{}\" height=\"{}\" fill=\"black\"/>{cards}</mask>",
-        id("cards"),
-        js(w),
-        js(h),
-        js(w),
-        js(h)
-    ));
+    );
     let under = format!(
-        "<g class=\"rz-stage\"><use href=\"#{}\"/><rect class=\"rz-grid\" width=\"{}\" height=\"{}\" fill=\"url(#{})\"/><rect width=\"{}\" height=\"{}\" fill=\"#000000\" filter=\"url(#{})\"/><rect width=\"{}\" height=\"{}\" fill=\"url(#{})\"/></g>",
-        id("backdrop"),
+        "<g class=\"rz-stage\"><rect width=\"{}\" height=\"{}\" fill=\"{}\"/><rect class=\"rz-grid\" width=\"{}\" height=\"{}\" fill=\"url(#{})\"/></g>",
         js(w),
         js(h),
-        id("grid"),
+        st.base,
         js(w),
         js(h),
-        id("grain"),
-        js(w),
-        js(h),
-        id("vignette")
+        id("grid")
     );
-    let frost = format!(
-        "<g mask=\"url(#{})\"><use href=\"#{}\" filter=\"url(#{})\"/></g>",
-        id("cards"),
-        id("backdrop"),
-        id("frost")
-    );
-    (d.concat(), under, frost)
+    (defs, under)
 }
 
 // ---- 서비스 ----
@@ -1804,27 +1381,6 @@ const SERVICE: &str = "\u{0}service:";
 const SERVICE_PAD: f64 = 24.;
 const SERVICE_HEAD: f64 = 52.;
 const SERVICE_RX: f64 = 12.;
-const HUES_DARK: [&str; 6] = [
-    "#5EEAD4", "#C4B5FD", "#FCD34D", "#FDA4AF", "#7DD3FC", "#BEF264",
-];
-const HUES_LIGHT: [&str; 6] = [
-    "#0F766E", "#6D28D9", "#B45309", "#BE123C", "#0369A1", "#4D7C0F",
-];
-
-fn service_hue(l: &Look, index: usize) -> Option<&'static str> {
-    let hues = l
-        .stage
-        .as_ref()
-        .map(|s| if s.dark { HUES_DARK } else { HUES_LIGHT })?;
-    Some(hues[index % hues.len()])
-}
-fn service_edge(l: &Look) -> f64 {
-    if l.stage.as_ref().is_some_and(|s| s.dark) {
-        0.42
-    } else {
-        0.38
-    }
-}
 fn service_label_w(sv: &ModelService) -> f64 {
     sans_w(&sv.name, 13.) * 1.04
         + sv.description
@@ -1835,7 +1391,6 @@ fn service_label_w(sv: &ModelService) -> f64 {
 
 struct Area<'a> {
     service: &'a ModelService,
-    hue: usize,
     x: f64,
     y: f64,
     w: f64,
@@ -1889,25 +1444,35 @@ fn service_areas(
         ));
     }
     s.push("<g class=\"rz-services\">".into());
+    // 무대 위면 씻김은 글자색을 옅게, 테는 카드의 테
+    let wash: Ink = match &l.stage {
+        Some(st) => (l.ink.text.0, if st.dark { 0.04 } else { 0.03 }),
+        None => (C, 0.035),
+    };
+    let edge: Ink = l.stage.as_ref().map_or((C, 0.22), |st| st.rim);
     for a in areas {
-        let hue = service_hue(l, a.hue);
-        let (fill_a, line_a) = if hue.is_some() {
-            (0.07, service_edge(l))
-        } else {
-            (0.035, 0.22)
-        };
-        let color = hue.unwrap_or(C);
         s.push(format!(
             "<g class=\"rz-svc\" data-svc=\"{}\">",
             esc(&a.service.name)
         ));
         s.push(format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"{color}\" fill-opacity=\"{}\" mask=\"url(#{})\"/>",
-            js(a.x), js(a.y), js(a.w), js(a.h), js(SERVICE_RX), js(fill_a), id("areas")
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" {} mask=\"url(#{})\"/>",
+            js(a.x),
+            js(a.y),
+            js(a.w),
+            js(a.h),
+            js(SERVICE_RX),
+            fill(wash),
+            id("areas")
         ));
         s.push(format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"none\" stroke=\"{color}\" stroke-opacity=\"{}\"/>",
-            js(f(a.x + 0.5)), js(f(a.y + 0.5)), js(f(a.w - 1.)), js(f(a.h - 1.)), js(SERVICE_RX - 0.5), js(line_a)
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"none\" {}/>",
+            js(f(a.x + 0.5)),
+            js(f(a.y + 0.5)),
+            js(f(a.w - 1.)),
+            js(f(a.h - 1.)),
+            js(SERVICE_RX - 0.5),
+            stroke(edge)
         ));
         s.push(format!(
             "<g class=\"rz-svc-head\"><rect class=\"rz-hit\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"26\" rx=\"4\" fill=\"currentColor\" fill-opacity=\"0\"/>",
@@ -1919,10 +1484,7 @@ fn service_areas(
             "<text x=\"{}\" y=\"{}\" font-size=\"13\" font-weight=\"600\" letter-spacing=\"-0.01em\" {}>{}{}</text>",
             js(f(a.x + SERVICE_PAD)),
             js(f(a.y + 31.)),
-            match hue {
-                Some(hh) => format!("fill=\"{hh}\""),
-                None => fill(l.ink.text),
-            },
+            fill(l.ink.text),
             esc(&a.service.name),
             a.service
                 .description
@@ -2160,11 +1722,6 @@ pub fn to_svg_with(
             .expect("그린 서비스");
         areas.push(Area {
             service: sv,
-            hue: model
-                .services
-                .iter()
-                .position(|x| std::ptr::eq(x, sv))
-                .unwrap_or(0),
             x: f(at.x),
             y: f(at.y),
             w: f(n64(n, "width")),
@@ -2251,23 +1808,9 @@ pub fn to_svg_with(
         w_ = w_.max(max_of(boxes.iter().map(|b| b.x + b.w + 40.), 0.).ceil());
         h_ = h_.max(max_of(boxes.iter().map(|b| b.y + b.h + 40.), 0.).ceil());
     }
-    // 라이브 캔버스는 무대와 판을 제가 칠한다 — SVG 엔 그 위의 것만
-    let painted = !(l.stage.is_some() && options.stage == Some(false));
-    let card_rects: String = boxes
-        .iter()
-        .map(|b| {
-            format!(
-                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"white\"/>",
-                js(b.x),
-                js(b.y),
-                js(b.w),
-                js(b.h),
-                js(RX)
-            )
-        })
-        .collect();
-    let stage = match (&l.stage, l.glass) {
-        (Some(st), Some(gl)) if painted => Some(stage_svg(st, gl, &id, w_, h_, &card_rects)),
+    // 라이브 캔버스는 무대를 제가 칠한다 — SVG 엔 카드와 연결선
+    let stage = match &l.stage {
+        Some(st) if options.stage != Some(false) => Some(stage_svg(st, &id, w_, h_)),
         _ => None,
     };
 
@@ -2294,11 +1837,11 @@ pub fn to_svg_with(
         card_defs(&l, &id),
         stage.as_ref().map_or("", |x| x.0.as_str())
     ));
-    if let Some((_, under, _)) = &stage {
+    if let Some((_, under)) = &stage {
         s.push(under.clone());
     }
-    if painted {
-        // 그림자 먼저, 유리 아래에. data-t 로 뷰어가 카드와 함께 흐리게 한다
+    if l.stage.is_none() {
+        // graphite 의 그림자, 카드 아래에. data-t 로 뷰어가 카드와 함께 흐리게 한다
         s.push("<g class=\"rz-shadows\">".into());
         for b in &boxes {
             s.push(format!(
@@ -2307,9 +1850,6 @@ pub fn to_svg_with(
             ));
         }
         s.push("</g>".into());
-    }
-    if let Some((_, _, frost)) = &stage {
-        s.push(frost.clone());
     }
     if !areas.is_empty() {
         s.push(service_areas(&areas, &boxes, &l, &id, down));
@@ -2435,7 +1975,7 @@ pub fn to_svg_with(
             esc(&v.table.name),
             js(b.x),
             js(b.y),
-            card(v, &l, &id, painted)
+            card(v, &l, &id)
         ));
     }
     s.push("</g></svg>".into());

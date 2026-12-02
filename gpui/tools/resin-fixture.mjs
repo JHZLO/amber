@@ -169,15 +169,15 @@ fixtures[0].types = [
 writeFileSync(new URL("../tests/resin_from_schema.json", import.meta.url), JSON.stringify(fixtures, null, 1) + "\n");
 console.log(`${fixtures.length} schemas, ${fixtures[0].types.length} types`);
 
-// toSvg — amber 의 정지 그림(stage: true, `<무대>-<어둠>` 룩, idPrefix erd-)을 중심으로 보기 조합을 돈다
+// toSvg — amber 의 정지 그림(stage: true, light/dark 룩, idPrefix erd-)을 중심으로 보기 조합을 돈다
 const svgOptions = [
-  { direction: "down", look: "aurora-dark", stage: true, idPrefix: "erd-" },
-  { direction: "right", look: "aurora-light", stage: true, edges: "curved", idPrefix: "erd-" },
-  { direction: "down", look: "silk-dark", stage: true, columns: "keys", hide: ["descriptions", "nulls"], idPrefix: "erd-" },
-  { direction: "right", look: "caustic-light", stage: true, columns: "none", audit: "expand", idPrefix: "erd-" },
+  { direction: "down", look: "dark", stage: true, idPrefix: "erd-" },
+  { direction: "right", look: "light", stage: true, edges: "curved", idPrefix: "erd-" },
+  { direction: "down", look: "dark", stage: true, columns: "keys", hide: ["descriptions", "nulls"], idPrefix: "erd-" },
+  { direction: "right", look: "light", stage: true, columns: "none", audit: "expand", idPrefix: "erd-" },
   { direction: "down", look: "graphite", standalone: true, edges: "curved", hide: ["keys", "tags", "types"] },
-  { direction: "right", look: "silk-light", stage: false },
-  { direction: "down", look: "caustic-dark", stage: true, audit: "expand", columns: "keys", edges: "curved", idPrefix: "erd-" },
+  { direction: "right", look: "light", stage: false },
+  { direction: "down", look: "dark", stage: true, audit: "expand", columns: "keys", edges: "curved", idPrefix: "erd-" },
 ];
 const svgCases = [];
 for (const [file, source] of sources) {
@@ -246,8 +246,8 @@ if (process.env.AMBER_REAL_ERD && process.env.AMBER_REAL_SVG_OUT) {
     seen.add(source);
     const { model } = compile(source);
     for (const options of [
-      { direction: "down", look: "aurora-dark", stage: true, idPrefix: "erd-" },
-      { direction: "right", look: "silk-light", stage: true, edges: "curved", idPrefix: "erd-" },
+      { direction: "down", look: "dark", stage: true, idPrefix: "erd-" },
+      { direction: "right", look: "light", stage: true, edges: "curved", idPrefix: "erd-" },
     ]) {
       const r = await toSvg(model, elk, options);
       real.push({ source, options, svg: r.svg, width: r.width, height: r.height });

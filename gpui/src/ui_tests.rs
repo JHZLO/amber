@@ -3493,15 +3493,17 @@ fn the_erd_tab_lists_schemas_and_draws_the_snapshot(cx: &mut TestAppContext) {
         (erd_canvas(&mut ui).1 - scale * (50f32 * 0.0018).exp()).abs() < 1e-3,
         "위로 굴리면 커진다"
     );
-    // 배경을 바꾸면 다시 그리고 기억한다
-    click(&mut ui, "erd-stage-silk");
+    // 보기를 바꾸면 다시 그리고 기억한다 — 격자는 캔버스가 칠하니 다시 그리지 않는다
+    let before = ui.update(|_, cx| spike().read(cx).erd.canvas.key.clone());
+    click(&mut ui, "erd-grid");
     erd_canvas(&mut ui);
-    ui.update(|_, cx| assert!(spike().read(cx).erd.canvas.key.contains("silk-")));
-    assert!(
-        amber_gpui::prefs::get(&saved, "amber.erd.view")
-            .unwrap()
-            .contains("\"silk\"")
-    );
+    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.canvas.key, before));
+    click(&mut ui, "erd-view");
+    click(&mut ui, "erd-view-edges-curved");
+    erd_canvas(&mut ui);
+    ui.update(|_, cx| assert!(spike().read(cx).erd.canvas.key.contains("Curved")));
+    let saved_view = amber_gpui::prefs::get(&saved, "amber.erd.view").unwrap();
+    assert!(saved_view.contains("\"curved\"") && saved_view.contains("\"grid\":false"));
 }
 
 #[gpui_kit::test]
@@ -3560,7 +3562,8 @@ fn dragging_an_erd_header_moves_the_card_and_its_body_pans(cx: &mut TestAppConte
     );
     assert_eq!(card(&mut ui, "orders"), (x1, y1));
     // 다시 그리면(보기를 바꾸면) 처음 배치로
-    click(&mut ui, "erd-stage-silk");
+    click(&mut ui, "erd-view");
+    click(&mut ui, "erd-view-edges-curved");
     erd_canvas(&mut ui);
     assert_eq!(card(&mut ui, "orders"), (x0, y0));
 }
@@ -3780,13 +3783,14 @@ fn the_erd_view_menu_grid_and_find(cx: &mut TestAppContext) {
     click(&mut ui, "erd-view");
     click(&mut ui, "erd-view-dir-down");
     ui.simulate_keystrokes("escape");
-    // 격자를 끄면 그림에 CSS 를 얹는다
+    // 격자는 캔버스가 칠한다 — 꺼도 그림(트리)은 그대로, 보기만 기억한다
     erd_canvas(&mut ui);
     click(&mut ui, "erd-grid");
     erd_canvas(&mut ui);
     ui.update(|_, cx| {
         let c = &spike().read(cx).erd.canvas;
-        assert!(!std::sync::Arc::ptr_eq(
+        assert!(!spike().read(cx).erd.view.grid);
+        assert!(std::sync::Arc::ptr_eq(
             c.tree.as_ref().unwrap(),
             &c.plain_tree().unwrap()
         ));
