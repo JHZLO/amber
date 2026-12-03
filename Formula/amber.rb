@@ -14,18 +14,14 @@ class Amber < Formula
     # The repo pins its own rustc through rustup; Homebrew builds with the formula's rust instead.
     system "node", "scripts/build-app.mjs"
     prefix.install "gpui/target/release/bundle/Amber.app"
-  end
-
-  def caveats
-    <<~EOS
-      Amber.app was installed to:
-        #{opt_prefix}/Amber.app
-      Copy it to Applications to open it from Spotlight or Launchpad:
-        ditto #{opt_prefix}/Amber.app /Applications/Amber.app
-    EOS
+    (bin/"amber").write <<~SH
+      #!/bin/bash
+      exec open "#{opt_prefix}/Amber.app" "$@"
+    SH
   end
 
   test do
     assert_path_exists prefix/"Amber.app/Contents/MacOS/amber"
+    assert_path_exists bin/"amber"
   end
 end
