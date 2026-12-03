@@ -1739,6 +1739,7 @@ impl Spike {
                     cx.notify();
                 }),
             )
+            .on_hover(keep_cursor)
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
                 if this.flow_hover(e.position) {
                     cx.notify();
@@ -2115,6 +2116,16 @@ pub(crate) fn gesture_card(
         .flex()
         .justify_center()
         .child(card)
+}
+
+/// 판 위에서는 치는 키로 커서를 숨기지 않는다(흐름도, 시퀀스) — 스페이스를 누르고 있으면 반복 입력마다
+/// 숨었다가 손이 움직이면 나타나 손바닥이 깜빡였다. 판을 벗어나면 기본(글을 칠 때 숨김)으로
+pub(crate) fn keep_cursor(hovered: &bool, _: &mut Window, cx: &mut App) {
+    cx.set_cursor_hide_mode(if *hovered {
+        CursorHideMode::Never
+    } else {
+        CursorHideMode::default()
+    });
 }
 
 /// 빈 판 가운데의 시작 안내 — 그린 게 있으면 띄우지 않는다(그림을 가리지 않게). 누르기는 판이 받는다

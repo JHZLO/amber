@@ -20,8 +20,8 @@ use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::{Tag, button};
 use crate::flow_view::{
-    CodeStatus, bottom_center, code_panel, empty_hint, gesture_card, rename_box, tool_bar,
-    tool_button, tool_sep, zoom_chip, zoom_row,
+    CodeStatus, bottom_center, code_panel, empty_hint, gesture_card, keep_cursor, rename_box,
+    tool_bar, tool_button, tool_sep, zoom_chip, zoom_row,
 };
 use crate::theme::Tokens;
 use crate::vault_pane::{Which, tree_of};
@@ -2165,6 +2165,7 @@ impl Spike {
                     cx.notify();
                 }),
             )
+            .on_hover(keep_cursor)
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
                 if this.seq_hover(e.position) {
                     cx.notify();

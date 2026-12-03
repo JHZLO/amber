@@ -5669,6 +5669,17 @@ fn holding_space_pans_the_flow_editor_without_touching_nodes(cx: &mut TestAppCon
     ui.update(|window, _| window.refresh());
     ui.run_until_parked();
     assert!(ui.debug_bounds("gesture-card").is_none());
+    // 판 위에서는 치는 키로 커서를 숨기지 않는다(스페이스 반복 입력마다 손바닥이 깜빡였다), 벗어나면 기본으로
+    let stage = bounds(&mut ui, "flow-stage");
+    ui.simulate_mouse_move(stage.center(), None, Modifiers::none());
+    ui.run_until_parked();
+    let mode = ui.update(|_, cx| cx.cursor_hide_mode());
+    assert_eq!(mode, gpui_kit::CursorHideMode::Never);
+    let off = point(stage.left() - px(40.), stage.center().y);
+    ui.simulate_mouse_move(off, None, Modifiers::none());
+    ui.run_until_parked();
+    let mode = ui.update(|_, cx| cx.cursor_hide_mode());
+    assert_eq!(mode, gpui_kit::CursorHideMode::default());
 }
 
 #[gpui_kit::test]
