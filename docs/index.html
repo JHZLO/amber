@@ -68,7 +68,7 @@
     <p class="lede">Plan the day in to-dos and time blocks, think it through in markdown notes, read every schema as an ERD synced from your database, and let AI write the day up. Local-first, on the Claude Code and Codex CLIs you already pay for.</p>
     <div class="cta">
       <a class="pill ink mag" data-tarball href="https://github.com/JHZLO/amber/archive/refs/tags/v0.25.10.tar.gz">Get the source <span class="v" data-latest>v0.25.10</span></a>
-      <a class="pill chip mag" href="#install">How to build</a>
+      <a class="pill chip mag" href="#install">Install with Homebrew</a>
     </div>
     <a class="cue mono" href="#day">Scroll through one day <span aria-hidden="true">↓</span></a>
   </section>
@@ -132,14 +132,13 @@
   <section class="install wrap" id="install">
     <div class="install-copy">
       <p class="eyebrow mono">Install</p>
-      <h2>Distributed as source. Built in one sitting.</h2>
+      <h2>Distributed as source. Brewed on your Mac.</h2>
       <ul class="reqs">
-        <li>macOS with the Xcode Command Line Tools</li>
-        <li>Rust via rustup (the repo pins its toolchain)</li>
-        <li>Node.js 20+ for the build script</li>
+        <li>macOS with <a href="https://brew.sh" target="_blank" rel="noopener">Homebrew</a></li>
+        <li>Homebrew brings Rust and Node.js along as build tools</li>
         <li class="opt">Optional: Claude Code or Codex CLI for AI features, <code>gh</code> for reports, a MySQL account for database sync</li>
       </ul>
-      <p class="dim">The first build takes a few minutes. The app doesn't update itself: after a new release, <code>git pull</code>, build again, quit Amber and swap the app. Your data lives outside the app and stays put.</p>
+      <p class="dim">Homebrew builds the tagged source on your Mac, so the first install takes a few minutes. To update, run <code>brew update &amp;&amp; brew upgrade amber</code>. Your data lives outside the app and stays put. Rather build it yourself? The <a href="https://github.com/JHZLO/amber#install" target="_blank" rel="noopener">README</a> has the steps.</p>
     </div>
     <div class="terminal">
       <div class="term-bar"><i></i><i></i><i></i><span class="mono">zsh — amber</span><button class="copy-all" type="button" id="copyall">Copy all</button></div>

@@ -808,9 +808,9 @@ function confetti() {
 }
 
 /* ================= install: the commands type themselves out ================= */
-const CMDS = ["xcode-select --install", "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", "git clone https://github.com/JHZLO/amber && cd amber", "node scripts/build-app.mjs", "ditto gpui/target/release/bundle/Amber.app /Applications/Amber.app"];
+const CMDS = ["brew tap JHZLO/amber https://github.com/JHZLO/amber", "brew install JHZLO/amber/amber", "amber"];
 const term = $("#term");
-term.innerHTML = CMDS.map(() => '<div class="row"><span class="p">❯</span><code></code><button class="copy" type="button">copy</button></div>').join("") + '<div class="row done" hidden><span class="p ok">✓</span><code>/Applications/Amber.app</code></div>';
+term.innerHTML = CMDS.map(() => '<div class="row"><span class="p">❯</span><code></code><button class="copy" type="button">copy</button></div>').join("") + '<div class="row done" hidden><span class="p ok">✓</span><code>Amber is open</code></div>';
 const copyText = async (btn, text, node) => {
   try { await navigator.clipboard.writeText(text); btn.textContent = "copied"; }
   catch { const r = document.createRange(); r.selectNodeContents(node); getSelection().removeAllRanges(); getSelection().addRange(r); btn.textContent = "selected"; }
