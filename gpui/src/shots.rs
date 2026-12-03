@@ -1106,6 +1106,19 @@ fn flows(s: &mut Shots) {
         .unwrap();
     s.settle();
     s.shot("flow-open");
+    // 도구 띠의 ? — 띠 위에 뜨는 조작 카드
+    let help = |s: &mut Shots, on: bool| {
+        s.window
+            .update(&mut s.cx, |sp, _, cx| {
+                sp.diagrams.flow.as_mut().expect("흐름도").help = on;
+                cx.notify();
+            })
+            .unwrap();
+        s.settle();
+    };
+    help(s, true);
+    s.shot("flow-help");
+    help(s, false);
     // 노드 하나의 창 좌표(가운데)
     let at = |s: &mut Shots, id: &str| {
         s.window

@@ -235,6 +235,9 @@ impl Spike {
         // 창으로 돌아오면(Finder, 다른 편집기에서 고치고 복귀) 노트 탭일 때 트리와 열린 노트를 맞춘다 —
         // 파일 이벤트가 주력이고 이건 안전망이다(잠자기나 감시 실패로 이벤트를 놓쳐도 돌아오는 순간 따라잡는다)
         cx.observe_window_activation(window, |this: &mut Spike, window, cx| {
+            if !window.is_window_active() && this.release_space() {
+                cx.notify();
+            }
             if window.is_window_active() && this.section == Section::Notes {
                 this.reload_notes();
                 this.sync_from_disk(cx);
@@ -882,6 +885,12 @@ impl Render for Spike {
                     }
                 }),
             )
+            // 다이어그램 편집기의 손바닥은 스페이스를 누르는 동안만(누르기는 flow_key, seq_key)
+            .on_key_up(cx.listener(|this, e: &KeyUpEvent, _, cx| {
+                if e.keystroke.key == "space" && this.release_space() {
+                    cx.notify();
+                }
+            }))
             // ⌥⌘C — 노트 탭에서 지금 노트의 경로 복사(NoteCrumb)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 let m = &e.keystroke.modifiers;

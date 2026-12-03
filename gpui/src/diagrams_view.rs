@@ -79,6 +79,17 @@ impl Spike {
             .map(|e| e.state.read(cx).value().to_string())
     }
 
+    /// 스페이스를 뗐다(누른 채 창을 떠나도) — 흐름도, 시퀀스의 손바닥을 푼다. 풀었으면 true
+    pub(crate) fn release_space(&mut self) -> bool {
+        let d = &mut self.diagrams;
+        let flow = d
+            .flow
+            .as_mut()
+            .is_some_and(|e| std::mem::take(&mut e.space));
+        let seq = d.seq.as_mut().is_some_and(|e| std::mem::take(&mut e.space));
+        flow || seq
+    }
+
     /// 트리에서 다른 파일을 누름 — 저장 안 한 변경이 있으면 먼저 묻는다
     pub(crate) fn request_open_diagram(&mut self, rel: &str, cx: &mut Context<Self>) {
         if self.diagram_dirty(cx) {

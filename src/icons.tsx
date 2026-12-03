@@ -42,6 +42,7 @@ export type IconName =
   | "clock"
   | "arrow-right"
   | "info"
+  | "help"
   | "lightbulb"
   | "alert-triangle"
   | "alert-octagon"
@@ -372,6 +373,14 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="10" />
       <path d="M12 16v-4" />
       <path d="M12 8h.01" />
+    </>
+  ),
+  // 다이어그램 편집기 도구 띠의 ? — 조작 카드
+  help: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 2.6-2.9 4" />
+      <path d="M12 17.5h.01" />
     </>
   ),
   lightbulb: (

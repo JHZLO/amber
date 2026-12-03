@@ -5607,3 +5607,107 @@ fn the_sequence_editor_converts_reorders_deletes_and_saves(cx: &mut TestAppConte
     ui.run_until_parked();
     assert!(read_diagram(&db, "call.seq").contains("box   b    \"Server\""));
 }
+
+/// 스페이스를 누르는 동안(손바닥) — 노드든 메시지든 눌러 끌면 판만 움직인다, 떼면 다시 옮겨진다
+fn space(ui: &mut VisualTestContext, down: bool) {
+    use gpui_kit::test::TestEventExt;
+    ui.update(|window, cx| {
+        if down {
+            window.key_down("space", false, cx);
+        } else {
+            window.key_up("space", cx);
+        }
+    });
+    ui.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn holding_space_pans_the_flow_editor_without_touching_nodes(cx: &mut TestAppContext) {
+    let db = seeded("flow-space", &[]);
+    vault_diagram(&db, "flow.mmd", "flowchart LR\n  a[Start] --> b[End]\n");
+    let mut ui = open(cx, &db);
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-flow.mmd");
+    click(&mut ui, "dgm-to-flow");
+    let empty = flow_at(&mut ui, (300., 500.));
+    ui.simulate_click(empty, Modifiers::none());
+    ui.run_until_parked();
+    space(&mut ui, true);
+    let read = |ui: &mut VisualTestContext| {
+        ui.update(|_, cx| {
+            let ed = spike().read(cx).diagrams.flow.as_ref().unwrap();
+            let n = ed.flow.node("a").unwrap();
+            ((n.x, n.y), ed.pan, ed.flow.nodes.len(), ed.space)
+        })
+    };
+    let (at0, pan0, count, held) = read(&mut ui);
+    assert!(held);
+    let a = flow_node_at(&mut ui, "a");
+    drag_points(&mut ui, a, point(a.x, a.y + px(80.)), Modifiers::none());
+    let empty = flow_at(&mut ui, (300., 500.));
+    double_click(&mut ui, empty);
+    let (at, pan, n, _) = read(&mut ui);
+    assert_eq!((at, n), (at0, count), "노드는 그대로, 새 노드도 없다");
+    assert!(
+        (pan.1 - pan0.1 - 80.).abs() < 1.,
+        "판만 끌렸다: {pan:?} vs {pan0:?}"
+    );
+    space(&mut ui, false);
+    let (_, _, _, held) = read(&mut ui);
+    assert!(!held);
+    let a = flow_node_at(&mut ui, "a");
+    drag_points(&mut ui, a, point(a.x, a.y + px(80.)), Modifiers::none());
+    let (at, _, _, _) = read(&mut ui);
+    assert!(at.1 > at0.1, "떼면 다시 노드가 옮겨진다");
+    // 안내는 판에 없고 도구 띠의 ? 가 조작 카드를 연다 — ? 나 Esc 로 닫힌다
+    click(&mut ui, "flow-help");
+    assert!(ui.debug_bounds("gesture-card").is_some());
+    click(&mut ui, "flow-help");
+    assert!(ui.debug_bounds("gesture-card").is_none());
+    click(&mut ui, "flow-help");
+    ui.simulate_keystrokes("escape");
+    ui.update(|window, _| window.refresh());
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("gesture-card").is_none());
+}
+
+#[gpui_kit::test]
+fn holding_space_pans_the_sequence_editor_without_moving_messages(cx: &mut TestAppContext) {
+    let db = seeded("seq-space", &[]);
+    vault_diagram(
+        &db,
+        "call.mmd",
+        "sequenceDiagram\n  participant a as A\n  participant b as B\n  a->>b: one\n  b-->>a: two\n",
+    );
+    let mut ui = open(cx, &db);
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-call.mmd");
+    click(&mut ui, "dgm-to-flow");
+    let lay = ui.update(|_, cx| spike().read(cx).diagrams.seq.as_ref().unwrap().lay.clone());
+    let mid = (lay.xs[0] + lay.xs[1]) / 2.;
+    let r0 = lay.rows[0].clone();
+    let row = seq_at(&mut ui, (mid, r0.y + r0.h - 12.));
+    ui.simulate_click(row, Modifiers::none());
+    ui.run_until_parked();
+    space(&mut ui, true);
+    let pan0 = ui.update(|_, cx| spike().read(cx).diagrams.seq.as_ref().unwrap().pan);
+    let from = seq_at(&mut ui, (mid, r0.y + r0.h - 12.));
+    drag_points(
+        &mut ui,
+        from,
+        point(from.x, from.y + px(120.)),
+        Modifiers::none(),
+    );
+    let text = read_diagram(&db, "call.seq");
+    assert!(
+        text.find("\"one\"").unwrap() < text.find("\"two\"").unwrap(),
+        "순서 그대로: {text}"
+    );
+    let pan = ui.update(|_, cx| spike().read(cx).diagrams.seq.as_ref().unwrap().pan);
+    assert!(
+        (pan.1 - pan0.1 - 120.).abs() < 1.,
+        "판만 끌렸다: {pan:?} vs {pan0:?}"
+    );
+    space(&mut ui, false);
+    assert!(ui.update(|_, cx| !spike().read(cx).diagrams.seq.as_ref().unwrap().space));
+}

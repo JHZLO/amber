@@ -132,6 +132,10 @@ pub struct FlowEd {
     hover_dot: Option<(String, char)>,
     /// 고른 도형 도구 — 빈 곳을 누르면 그 자리에 하나 놓고 고르기로 돌아간다
     pub tool: Option<Shape>,
+    /// 스페이스를 누르고 있다 — 손바닥: 무엇을 누르든 판만 끌린다(Figma)
+    pub space: bool,
+    /// 도구 띠의 ? 로 연 조작 카드
+    pub help: bool,
     pub curved: bool,
     press: Option<(Point<Pixels>, Hit)>,
     down: Option<Point<Pixels>>,
@@ -197,6 +201,8 @@ impl FlowEd {
             hover: None,
             hover_dot: None,
             tool: None,
+            space: false,
+            help: false,
             curved: true,
             press: None,
             down: None,
@@ -960,9 +966,13 @@ impl Spike {
     /// 판을 눌렀다 — 고르기는 바로, 옮기기, 크기, 잇기, 판 끌기는 끌기가 시작될 때(flow_drag_start)
     fn flow_press(&mut self, pos: Point<Pixels>) {
         let Some(ed) = self.fed() else { return };
+        ed.down = Some(pos);
+        if ed.space {
+            ed.press = Some((pos, Hit::Empty));
+            return;
+        }
         let s = ed.local(pos);
         let hit = ed.hit(s);
-        ed.down = Some(pos);
         match &hit {
             Hit::Node(id) => ed.sel = Some(FlowSel::Node(id.clone())),
             Hit::Edge(i) => ed.sel = Some(FlowSel::Edge(*i)),
@@ -1156,7 +1166,9 @@ impl Spike {
 
     /// 두 번 누르기 — 노드, 선은 이름 바꾸기, 빈 곳은 새 노드(바로 이름 입력)
     fn flow_double(&mut self, pos: Point<Pixels>) {
-        let Some(ed) = self.fed() else { return };
+        let Some(ed) = self.fed().filter(|ed| !ed.space) else {
+            return;
+        };
         let s = ed.local(pos);
         match ed.hit(s) {
             Hit::Node(id) => {
@@ -1203,11 +1215,17 @@ impl Spike {
                 Some(FlowSel::Edge(i)) => ed.pending_rename = Some(RenameTarget::Edge(i)),
                 None => return false,
             },
+            "space" => {
+                ed.space = true;
+                ed.hover = None;
+                ed.hover_dot = None;
+            }
             "v" => ed.tool = None,
             "r" => ed.tool = Some(Shape::Rect),
             "o" => ed.tool = Some(Shape::Round),
             "d" => ed.tool = Some(Shape::Diamond),
             "b" => ed.tool = Some(Shape::Db),
+            "escape" if ed.help => ed.help = false,
             "escape" if ed.sel.is_some() || ed.tool.is_some() => {
                 ed.sel = None;
                 ed.tool = None;
@@ -1253,7 +1271,7 @@ impl Spike {
     /// 손이 노드 근처를 지나면 잇기 점을 띄운다
     fn flow_hover(&mut self, pos: Point<Pixels>) -> bool {
         let Some(ed) = self.fed() else { return false };
-        if ed.drag.is_some() {
+        if ed.drag.is_some() || ed.space {
             return false;
         }
         let (node, dot) = ed.hover_at(ed.local(pos));
@@ -1449,6 +1467,11 @@ impl Spike {
         };
         let viewport = ed.viewport.clone();
         let panning = matches!(ed.drag, Some(FlowDrag::Pan { .. }));
+        let hand = if panning {
+            Some(CursorStyle::ClosedHand)
+        } else {
+            ed.space.then_some(CursorStyle::OpenHand)
+        };
         let mut stage = div()
             .id("flow-stage")
             .tag("flow-stage")
@@ -1458,8 +1481,8 @@ impl Spike {
             .h_full()
             .overflow_hidden()
             .bg(k.box_fill)
-            .cursor(if panning {
-                CursorStyle::ClosedHand
+            .cursor(if let Some(hand) = hand {
+                hand
             } else if ed.tool.is_some() {
                 CursorStyle::Crosshair
             } else {
@@ -1581,7 +1604,9 @@ impl Spike {
                         .bg(k.box_fill)
                         .border(px(1.5))
                         .border_color(accent)
-                        .cursor(if matches!(c, Corner::NW | Corner::SE) {
+                        .cursor(if let Some(hand) = hand {
+                            hand
+                        } else if matches!(c, Corner::NW | Corner::SE) {
                             CursorStyle::ResizeUpLeftDownRight
                         } else {
                             CursorStyle::ResizeUpRightDownLeft
@@ -1633,19 +1658,8 @@ impl Spike {
                     .child(rename_box(&r.input, (x, y), w, fs, pill, true, k).tag("flow-rename"));
             }
         }
-        // 첫 손질 전까지만 보이는 안내
-        if ed.undo.is_empty() && ed.rename.is_none() {
-            stage = stage.child(
-                div()
-                    .absolute()
-                    .left(px(14.))
-                    .top(px(12.))
-                    .max_w(px(340.))
-                    .text_size(px(11.5))
-                    .line_height(relative(1.5))
-                    .text_color(k.text_3)
-                    .child(t("diagrams.flow.hint")),
-            );
+        if ed.flow.nodes.is_empty() && ed.raw.is_none() {
+            stage = stage.child(empty_hint(t("diagrams.flow.hint"), k));
         }
         if let Some(msg) = &ed.toast {
             stage = stage.child(
@@ -1675,6 +1689,32 @@ impl Spike {
         }
         stage
             .child(self.flow_tools(ed, k, cx))
+            .when(ed.help, |s| {
+                s.child(gesture_card(
+                    &[
+                        ("diagrams.gesture.pan", "diagrams.gesture.panDoes"),
+                        (
+                            "diagrams.flow.gesture.move",
+                            "diagrams.flow.gesture.moveDoes",
+                        ),
+                        (
+                            "diagrams.flow.gesture.connect",
+                            "diagrams.flow.gesture.connectDoes",
+                        ),
+                        ("diagrams.gesture.rename", "diagrams.gesture.renameDoes"),
+                        ("diagrams.flow.gesture.add", "diagrams.flow.gesture.addDoes"),
+                        ("diagrams.gesture.zoom", "diagrams.gesture.zoomDoes"),
+                    ],
+                    "flow-help-close",
+                    cx.listener(|this, _, _, cx| {
+                        if let Some(ed) = this.fed() {
+                            ed.help = false;
+                        }
+                        cx.notify();
+                    }),
+                    k,
+                ))
+            })
             .child(self.flow_zoom(ed, k, cx))
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
                 this.flow_wheel(e);
@@ -1762,6 +1802,18 @@ impl Spike {
                     this.flow_undo();
                     cx.notify();
                 })),
+            );
+        bar = bar
+            .child(sep())
+            .child(
+                tool_btn("flow-help", "help", "", ed.help).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        if let Some(ed) = this.fed() {
+                            ed.help = !ed.help;
+                        }
+                        cx.notify();
+                    },
+                )),
             );
         bottom_center(bar)
     }
@@ -1984,6 +2036,104 @@ pub(crate) fn tool_button(
                     .child(key),
             )
         })
+}
+
+/// 도구 띠의 ? 가 여는 조작 카드(흐름도, 시퀀스) — 띠 바로 위 가운데. ?, X, Esc 로만 닫힌다
+pub(crate) fn gesture_card(
+    rows: &[(&'static str, &'static str)],
+    close_id: &'static str,
+    on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    k: &Tokens,
+) -> Div {
+    let card = div()
+        .tag("gesture-card")
+        .w(px(380.))
+        .flex()
+        .flex_col()
+        .gap(px(7.))
+        .px(px(16.))
+        .pt(px(10.))
+        .pb(px(14.))
+        .rounded(px(14.))
+        .bg(k.box_fill)
+        .border_1()
+        .border_color(k.border)
+        .shadow(vec![BoxShadow {
+            color: k.shadow_sm,
+            offset: point(px(0.), px(12.)),
+            blur_radius: px(30.),
+            spread_radius: px(-12.),
+            inset: false,
+        }])
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(k.text)
+                        .child(t("diagrams.gesture.title")),
+                )
+                .child(
+                    div()
+                        .id(close_id)
+                        .tag(close_id)
+                        .size(px(22.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(k.glass_fill_hover.0))
+                        .child(icon("x", 12.).text_color(k.text_3))
+                        .on_click(on_close),
+                ),
+        )
+        .children(rows.iter().map(|(gesture, does)| {
+            div()
+                .flex()
+                .gap(px(14.))
+                .text_size(px(12.))
+                .child(
+                    div()
+                        .w(px(180.))
+                        .flex_none()
+                        .text_color(k.text_2)
+                        .child(t(gesture)),
+                )
+                .child(div().text_color(k.text).child(t(does)))
+        }));
+    div()
+        .absolute()
+        .bottom(px(74.))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(card)
+}
+
+/// 빈 판 가운데의 시작 안내 — 그린 게 있으면 띄우지 않는다(그림을 가리지 않게). 누르기는 판이 받는다
+pub(crate) fn empty_hint(text: String, k: &Tokens) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .max_w(px(340.))
+                .text_center()
+                .text_size(px(12.))
+                .line_height(relative(1.6))
+                .text_color(k.text_3)
+                .child(text),
+        )
 }
 
 /// 판 아래 가운데에 놓는다 — 감싼 줄 자체는 누르기를 받지 않는다

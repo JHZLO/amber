@@ -20,8 +20,8 @@ use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::{Tag, button};
 use crate::flow_view::{
-    CodeStatus, bottom_center, code_panel, rename_box, tool_bar, tool_button, tool_sep, zoom_chip,
-    zoom_row,
+    CodeStatus, bottom_center, code_panel, empty_hint, gesture_card, rename_box, tool_bar,
+    tool_button, tool_sep, zoom_chip, zoom_row,
 };
 use crate::theme::Tokens;
 use crate::vault_pane::{Which, tree_of};
@@ -133,6 +133,10 @@ pub struct SeqEd {
     pub viewport: Rc<Cell<Bounds<Pixels>>>,
     pub sel: Option<SeqSel>,
     pub tool: SeqTool,
+    /// 스페이스를 누르고 있다 — 손바닥: 무엇을 누르든 판만 끌린다(Figma)
+    pub space: bool,
+    /// 도구 띠의 ? 로 연 조작 카드
+    pub help: bool,
     hover_lane: Option<String>,
     press: Option<(Point<Pixels>, Hit)>,
     down: Option<Point<Pixels>>,
@@ -187,6 +191,8 @@ impl SeqEd {
             viewport: Rc::default(),
             sel: None,
             tool: SeqTool::Select,
+            space: false,
+            help: false,
             hover_lane: None,
             press: None,
             down: None,
@@ -1127,6 +1133,10 @@ impl Spike {
         let s = ed.local(pos);
         let p = ed.w(s);
         ed.down = Some(pos);
+        if ed.space {
+            ed.press = Some((pos, Hit::Empty));
+            return;
+        }
         match ed.tool {
             SeqTool::Part => {
                 ed.tool = SeqTool::Select;
@@ -1176,7 +1186,7 @@ impl Spike {
             return;
         };
         let p = ed.w(ed.local(start));
-        if ed.tool == SeqTool::Group {
+        if ed.tool == SeqTool::Group && !ed.space {
             ed.drag = Some(SeqDrag::GroupDraw { y0: p.1, y1: p.1 });
             return;
         }
@@ -1424,7 +1434,7 @@ impl Spike {
         let Some((pos, _)) = ed.press.take() else {
             return;
         };
-        if ed.tool == SeqTool::Group && ed.drag.is_none() {
+        if ed.tool == SeqTool::Group && ed.drag.is_none() && !ed.space {
             let y = ed.w(ed.local(pos)).1;
             ed.drag = Some(SeqDrag::GroupDraw { y0: y, y1: y });
             self.seq_drop(cx);
@@ -1433,7 +1443,9 @@ impl Spike {
 
     /// 두 번 누르기 — 글자는 이름 바꾸기, 머리줄 빈 곳은 새 참여자, 수명선은 옆 수명선으로 가는 새 메시지
     fn seq_double(&mut self, pos: Point<Pixels>) {
-        let Some(ed) = self.sed() else { return };
+        let Some(ed) = self.sed().filter(|ed| !ed.space) else {
+            return;
+        };
         let s = ed.local(pos);
         let p = ed.w(s);
         match ed.hit(s) {
@@ -1523,10 +1535,15 @@ impl Spike {
                 Some(SeqSel::Group(i)) => ed.pending_rename = Some(RenameTarget::Group(i)),
                 None => return false,
             },
+            "space" => {
+                ed.space = true;
+                ed.hover_lane = None;
+            }
             "v" => ed.tool = SeqTool::Select,
             "p" => ed.tool = SeqTool::Part,
             "n" => ed.tool = SeqTool::Note,
             "g" => ed.tool = SeqTool::Group,
+            "escape" if ed.help => ed.help = false,
             "escape" if ed.sel.is_some() || ed.tool != SeqTool::Select => {
                 ed.sel = None;
                 ed.tool = SeqTool::Select;
@@ -1554,7 +1571,7 @@ impl Spike {
     /// 손이 수명선 위에 있으면 그 선을 강조한다(끌면 메시지가 생긴다는 표시)
     fn seq_hover(&mut self, pos: Point<Pixels>) -> bool {
         let Some(ed) = self.sed() else { return false };
-        if ed.drag.is_some() {
+        if ed.drag.is_some() || ed.space {
             return false;
         }
         let lane = match ed.hit(ed.local(pos)) {
@@ -1942,6 +1959,8 @@ impl Spike {
             .bg(k.box_fill)
             .cursor(if panning {
                 CursorStyle::ClosedHand
+            } else if ed.space {
+                CursorStyle::OpenHand
             } else if ed.tool != SeqTool::Select || ed.hover_lane.is_some() {
                 CursorStyle::Crosshair
             } else {
@@ -2069,18 +2088,8 @@ impl Spike {
                     stage.child(rename_box(input, at, w, fs, pill, strong, k).tag("seq-rename"));
             }
         }
-        if ed.undo.is_empty() && ed.rename.is_none() && ed.sel.is_none() {
-            stage = stage.child(
-                div()
-                    .absolute()
-                    .left(px(14.))
-                    .top(px(12.))
-                    .max_w(px(360.))
-                    .text_size(px(11.5))
-                    .line_height(relative(1.5))
-                    .text_color(k.text_3)
-                    .child(t("diagrams.seq.hint")),
-            );
+        if ed.seq.parts.is_empty() && ed.raw.is_none() {
+            stage = stage.child(empty_hint(t("diagrams.seq.hint"), k));
         }
         if let Some(msg) = &ed.toast {
             stage = stage.child(
@@ -2111,6 +2120,30 @@ impl Spike {
         stage
             .children(self.seq_ctx(ed, k, cx))
             .child(self.seq_tools(ed, k, cx))
+            .when(ed.help, |s| {
+                s.child(gesture_card(
+                    &[
+                        ("diagrams.gesture.pan", "diagrams.gesture.panDoes"),
+                        ("diagrams.seq.gesture.cols", "diagrams.seq.gesture.colsDoes"),
+                        ("diagrams.seq.gesture.rows", "diagrams.seq.gesture.rowsDoes"),
+                        ("diagrams.seq.gesture.msg", "diagrams.seq.gesture.msgDoes"),
+                        ("diagrams.gesture.rename", "diagrams.gesture.renameDoes"),
+                        (
+                            "diagrams.seq.gesture.group",
+                            "diagrams.seq.gesture.groupDoes",
+                        ),
+                        ("diagrams.gesture.zoom", "diagrams.gesture.zoomDoes"),
+                    ],
+                    "seq-help-close",
+                    cx.listener(|this, _, _, cx| {
+                        if let Some(ed) = this.sed() {
+                            ed.help = false;
+                        }
+                        cx.notify();
+                    }),
+                    k,
+                ))
+            })
             .child(self.seq_zoom(ed, k, cx))
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
                 this.seq_wheel(e);
@@ -2445,6 +2478,17 @@ impl Spike {
                 tool_button("seq-undo", "undo", "", false, k).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.seq_undo();
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(tool_sep(k))
+            .child(
+                tool_button("seq-help", "help", "", ed.help, k).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        if let Some(ed) = this.sed() {
+                            ed.help = !ed.help;
+                        }
                         cx.notify();
                     },
                 )),
