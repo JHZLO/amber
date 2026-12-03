@@ -1,8 +1,8 @@
 class Amber < Formula
   desc "Local-first macOS desk app: to-dos, notes, ERDs and AI-written daily reports"
   homepage "https://github.com/JHZLO/amber"
-  url "https://github.com/JHZLO/amber/archive/refs/tags/v0.25.7.tar.gz"
-  sha256 "082854e5c2b6ccab760d89c53366ba19868a88633bcab0a8b68ee0060547b443"
+  url "https://github.com/JHZLO/amber/archive/refs/tags/v0.25.10.tar.gz"
+  sha256 "ec263d428e8de63638e0410fa2957c1469516756f97a6c299b74345da9183c62"
   license "MIT"
   head "https://github.com/JHZLO/amber.git", branch: "main"
 
