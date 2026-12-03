@@ -1322,6 +1322,12 @@ fn seqs(s: &mut Shots) {
     s.cx.simulate_mouse_up(w, tab, MouseButton::Left, Modifiers::none());
     s.settle();
     s.shot("seq-group-selected");
+    // Enter — 탭 글자 자리에 같은 크기로 이름 칸(확대 배율을 따른다), Esc 로 그대로 닫는다
+    s.cx.simulate_keystrokes(w, "enter");
+    s.settle();
+    s.shot("seq-group-rename");
+    s.cx.simulate_keystrokes(w, "escape");
+    s.settle();
     // Mermaid 탭
     s.window
         .update(&mut s.cx, |sp, window, cx| {

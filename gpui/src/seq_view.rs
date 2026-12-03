@@ -2053,13 +2053,22 @@ impl Spike {
                             false,
                         )
                     }),
-                    Some(Row::Else { .. }) => l
+                    // 갈래, 그룹 탭의 글자는 왼쪽 정렬 — 칸을 글자 가운데에 두면 처음 글자 자리가 그대로 맞는다
+                    Some(Row::Else { text }) => l
                         .groups
                         .iter()
                         .find(|g| g.elses.iter().any(|e| e.0 == *i))
                         .map(|g| {
                             let ey = g.elses.iter().find(|e| e.0 == *i).map_or(0., |e| e.1);
-                            (ed.s((g.x0 + 80., ey + 21.)), 150., 11., true, false)
+                            let shown = if text.is_empty() { "else" } else { text };
+                            let tw = seq::text_w(&format!("[{shown}]"), 11.);
+                            (
+                                ed.s((g.x0 + 10. + tw / 2., ey + 21.)),
+                                (tw.max(60.) + 60.) * z,
+                                11. * z,
+                                false,
+                                false,
+                            )
                         }),
                     _ => None,
                 },
@@ -2070,12 +2079,12 @@ impl Spike {
                         .and_then(|g| match &ed.seq.rows[*i] {
                             Row::Open { kind, text } => {
                                 let (kw, _) = SeqEd::tab_w(*kind, text);
-                                let w = seq::text_w(text, 11.5).max(90.) + 40.;
+                                let tw = seq::text_w(text, 11.5);
                                 Some((
-                                    ed.s((g.x0 + kw + w / 2. + 4., g.y0 + 17.)),
-                                    w * z.max(0.8),
-                                    11.,
-                                    true,
+                                    ed.s((g.x0 + kw + 8. + tw / 2., g.y0 + 17.)),
+                                    (tw.max(60.) + 60.) * z,
+                                    11.5 * z,
+                                    false,
                                     false,
                                 ))
                             }
