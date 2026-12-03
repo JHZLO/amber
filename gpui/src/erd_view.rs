@@ -1900,17 +1900,9 @@ impl Spike {
                 d.hover(move |s| s.bg(bg))
             })
             .when(selected, |d| {
-                let mut shadow = k.glass_shadow(true)[..1].to_vec();
-                shadow.push(BoxShadow {
-                    color: k.text,
-                    offset: point(px(2.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(0.),
-                    inset: true,
-                });
                 d.bg(fill(k.glass_fill_accent))
                     .border_color(k.glass_edge_accent)
-                    .shadow(shadow)
+                    .shadow(k.glass_shadow(true)[..1].to_vec())
             })
     }
 

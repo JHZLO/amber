@@ -577,13 +577,6 @@ impl Spike {
             )
         };
         // 왼쪽 바(§3 '너 여기 있다') — inset 2px 0 0
-        let bar = |color| BoxShadow {
-            color,
-            offset: point(px(2.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        };
         let path = n.path.clone();
         let is_dir = n.is_dir;
         let tag = w.tag(&format!("tree-{}", n.path));
@@ -630,16 +623,13 @@ impl Spike {
             // 들린 원본은 자리에 흐리게 남는다
             .when(lifted, |d| d.opacity(0.4))
             .when(active, |d| {
-                let mut shadow = k.glass_shadow(false);
-                shadow.push(bar(k.border_strong));
                 d.bg(fill(k.glass_fill))
                     .border_color(k.glass_edge)
-                    .shadow(shadow)
+                    .shadow(k.glass_shadow(false))
             })
             .when(selected, |d| {
                 let mut shadow = k.glass_shadow(true)[..1].to_vec();
                 shadow.extend(k.glass_shadow(false)[1..].iter().cloned());
-                shadow.push(bar(k.text));
                 d.bg(fill(k.glass_fill_accent))
                     .border_color(k.glass_edge_accent)
                     .shadow(shadow)
