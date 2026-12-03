@@ -269,6 +269,20 @@ passwords are in the macOS Keychain, not in any of these files.
 Amber is distributed as source — clone and build it yourself. Tags are the releases; GitHub
 serves a tarball for each one.
 
+**With Homebrew**
+
+```bash
+brew tap JHZLO/amber https://github.com/JHZLO/amber
+brew install JHZLO/amber/amber
+ditto "$(brew --prefix)/opt/amber/Amber.app" /Applications/Amber.app
+```
+
+Homebrew builds the tagged source on your Mac, so the first install takes a few minutes. It brings
+Rust and Node.js along as build tools, so you can skip the requirements below. To update, run
+`brew update && brew upgrade amber`, quit Amber (`⌘Q`) and run the `ditto` line again.
+
+Or build it yourself:
+
 **Requirements**
 
 - macOS with the Xcode Command Line Tools
