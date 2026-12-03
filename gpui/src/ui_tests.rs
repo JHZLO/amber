@@ -1558,6 +1558,7 @@ fn the_question_panel_docks_between_the_body_and_the_toc(cx: &mut TestAppContext
     );
     // 넓은 창 — 본문 오른쪽 끝 + 24 에, 폭은 여백만큼(최대 380)
     let mut ui = open_at(cx, &db, Clock::System, size(px(2400.), px(1000.)));
+    still(&mut ui);
     click(&mut ui, "app.rail.notes");
     click(&mut ui, "tree-Q.md");
     let (col, toc) = ui.update(|_, cx| {

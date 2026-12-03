@@ -633,6 +633,8 @@ fn comments(s: &mut Shots) {
             cx.notify();
         })
         .unwrap();
+    // 카드는 오른쪽에서 미끄러져 들어온다 — 다 들어온 뒤에 찍는다
+    s.settle();
     s.shot("cmt-list");
     s.window
         .update(&mut s.cx, |sp, _, cx| {
@@ -698,6 +700,7 @@ fn comments(s: &mut Shots) {
                 cx.notify();
             })
             .unwrap();
+        s.settle();
         s.shot("cmt-ask");
         // 답을 기다리는 동안 — 물은 자리에 빛이 지나간다(틴트 + 무지개 한 줄기)
         s.window

@@ -924,6 +924,13 @@ impl Spike {
 
     pub(crate) fn comment_layer(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
         let c = &self.notes.cmts;
+        // 카드가 뜬 뒤 흐른 초 — 열고 닫을 때만 시계가 다시 돈다(가만히 있다 다시 그려져도 들어오는 움직임을 되풀이하지 않는다)
+        let shown = crate::motion::since(
+            "cmt-pop",
+            self.notes.edit.is_none()
+                && self.notes.selected.is_some()
+                && (c.pop.is_some() || c.list_open),
+        );
         if self.notes.edit.is_some() || self.notes.selected.is_none() {
             return None;
         }
@@ -986,6 +993,37 @@ impl Spike {
             Some(Pop::Ask { anchor, .. }) => self.cmt_ask(&anchor, k, cx),
             Some(Pop::View { id, from_list }) => self.cmt_thread(&id, from_list, k, cx)?,
         };
+        // 떠 있는 카드(랜딩 데모와 같은 결)
+        let card = div()
+            .id("cmt-pop")
+            .tag("cmt-pop")
+            .relative()
+            .flex()
+            .flex_col()
+            .max_h_full()
+            .p(px(14.))
+            .rounded(px(16.))
+            .border_1()
+            .border_color(k.border)
+            .bg(k.surface)
+            .shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.4),
+                offset: point(px(0.), px(20.)),
+                blur_radius: px(40.),
+                spread_radius: px(-20.),
+                inset: false,
+            }])
+            .occlude()
+            .child(body);
+        // 열 때마다 오른쪽에서 살짝 넘치며 들어온다(데모의 threadIn, 0.45s) — 목록 → 문답처럼 안만 바뀌면 그대로
+        let t = if cx.reduce_motion() {
+            1.
+        } else {
+            (shown / 0.45).min(1.)
+        };
+        let (c1, u) = (1.2, t - 1.);
+        let x = 1. + (c1 + 1.) * u.powi(3) + c1 * u.powi(2);
+        let card = card.left(px((1. - x) * 24.)).opacity(x.clamp(0., 1.));
         Some(
             div()
                 .absolute()
@@ -996,22 +1034,8 @@ impl Spike {
                 })
                 .flex()
                 .flex_col()
-                .child(
-                    div()
-                        .id("cmt-pop")
-                        .tag("cmt-pop")
-                        .flex()
-                        .flex_col()
-                        .max_h_full()
-                        .p(px(12.))
-                        .rounded(px(10.))
-                        .border_1()
-                        .border_color(k.border_strong)
-                        .bg(k.surface)
-                        .shadow(k.shadow())
-                        .occlude()
-                        .child(body),
-                )
+                .child(card)
+                .children(crate::motion::frames(t < 1.))
                 .into_any_element(),
         )
     }
@@ -1051,7 +1075,7 @@ impl Spike {
             .min_w_0()
             .pl(px(8.))
             .border_l(px(2.))
-            .border_color(k.border_strong)
+            .border_color(if k.dark { rgb(0xe8b45a) } else { rgb(0xc27a1c) })
             .text_size(px(11.5))
             .text_color(k.text_3)
             .line_clamp(lines)
@@ -1348,7 +1372,7 @@ impl Spike {
                         .tag("cmt-thread")
                         .flex()
                         .flex_col()
-                        .gap(px(24.))
+                        .gap(px(16.))
                         .min_h_0()
                         .overflow_y_scroll()
                         .children(turns.into_iter().enumerate().map(|(i, (q, a, _))| {
@@ -1359,7 +1383,7 @@ impl Spike {
                                 .group(group.clone())
                                 .flex()
                                 .flex_col()
-                                .gap(px(11.))
+                                .gap(px(8.))
                                 .child(Self::cmt_msg(true, div().child(q), k))
                                 .child(Self::cmt_msg(
                                     false,
@@ -1385,7 +1409,7 @@ impl Spike {
                             div()
                                 .flex()
                                 .flex_col()
-                                .gap(px(11.))
+                                .gap(px(8.))
                                 .child(Self::cmt_msg(true, div().child(q), k))
                                 .child(Self::cmt_msg(
                                     false,
@@ -1409,6 +1433,7 @@ impl Spike {
                             primary_button("cmt-send", k, !can)
                                 .h(px(34.))
                                 .w(px(34.))
+                                .rounded_full()
                                 .px_0()
                                 .justify_center()
                                 .flex_shrink_0()
@@ -1443,67 +1468,25 @@ impl Spike {
         )
     }
 
-    /// 말풍선 — 내 말은 오른쪽 강조 유리, 답은 왼쪽 면 유리. 아바타에서 뻗어 나오고 꼬리는 위 모서리
+    /// 말풍선 — 내 말은 오른쪽 한 단 진한 칩, 답은 왼쪽 칩. 아바타 없이 자리가 화자를 말한다(랜딩 데모와 같은 결)
     fn cmt_msg(me: bool, content: Div, k: &Tokens) -> Div {
-        let (fill, edge) = if me {
-            (k.glass_fill_accent, k.glass_edge_accent)
-        } else {
-            (k.glass_fill, k.glass_edge)
-        };
-        let bg = linear_gradient(
-            150.,
-            linear_color_stop(fill.0, 0.),
-            linear_color_stop(fill.1, 1.),
-        );
-        let avatar = div()
-            .flex_none()
-            .size(px(24.))
-            .mt(px(2.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .border_1()
-            .border_color(edge)
-            .bg(bg.clone())
-            .shadow(k.glass_shadow(false))
-            .child(
-                icon(if me { "user" } else { "sparkles" }, 12.).text_color(if me {
-                    k.text_2
+        div().flex().when(me, |d| d.justify_end()).child(
+            div()
+                .min_w_0()
+                .max_w(relative(0.88))
+                .px(px(12.))
+                .py(px(9.))
+                .rounded(px(14.))
+                .text_size(px(13.))
+                .line_height(relative(1.6))
+                .text_color(k.text)
+                .bg(if me {
+                    k.glass_fill_hover.0
                 } else {
-                    k.text_3
-                }),
-            );
-        let bubble = div()
-            .min_w_0()
-            // 두 아바타가 각자 차선을 갖는다 — 제 아바타(24+8)도, 건너편 아바타 자리(32)도 넘지 않는다
-            .max_w(px(380. - 24. - 2. - 64.))
-            .px(px(14.))
-            .py(px(11.))
-            .text_size(px(13.))
-            .line_height(relative(1.68))
-            .text_color(k.text)
-            .border_1()
-            .border_color(edge)
-            .bg(bg)
-            .shadow(k.glass_shadow(false))
-            .when(me, |d| {
-                d.rounded_tl(px(14.))
-                    .rounded_tr(px(4.))
-                    .rounded_b(px(14.))
-                    .font_weight(FontWeight::MEDIUM)
-            })
-            .when(!me, |d| {
-                d.rounded_tl(px(4.)).rounded_tr(px(14.)).rounded_b(px(14.))
-            })
-            .child(content);
-        div()
-            .flex()
-            .items_start()
-            .gap(px(8.))
-            .when(me, |d| d.flex_row_reverse())
-            .child(avatar)
-            .child(bubble)
+                    k.glass_fill.0
+                })
+                .child(content),
+        )
     }
 
     fn cmt_input_box(&self, k: &Tokens) -> Div {
@@ -1592,7 +1575,7 @@ impl Spike {
     fn input_box(input: &Entity<TextareaState>, k: &Tokens) -> Div {
         // 여러 줄 입력은 제 안쪽 여백(small = 위아래 2, 옆 8)을 가진다 — 바깥 상자는 나머지만(.textarea: 6 11, 34px)
         div()
-            .rounded(px(6.))
+            .rounded(px(10.))
             .border_1()
             .border_color(k.border_strong)
             .bg(k.surface)
