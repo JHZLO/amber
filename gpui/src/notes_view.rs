@@ -26,8 +26,10 @@ pub const LIST_PANE: PaneGrab = PaneGrab {
     on_right: false,
 };
 pub const LIST_DEFAULT: f32 = 340.;
-/// 본문 그림의 최대 폭 — .md-svg 처럼 본문 폭(720 - 안쪽 여백)을 넘지 않는다
-const FIGURE_MAX: f32 = 688.0;
+/// 목차가 있을 때 본문 폭의 상한 — 넓은 창에서 줄이 너무 길어지지 않게. 넓혀도 목차 사이 여백에 질문 패널이 붙을 자리는 남긴다
+const READ_MAX: f32 = 880.;
+/// 본문 그림의 최대 폭 — .md-svg 처럼 본문 폭(안쪽 여백 뺀)을 넘지 않는다
+const FIGURE_MAX: f32 = READ_MAX - 32.;
 
 pub enum Block {
     /// 글 덩어리 — 상태를 직접 들어야 노트 안 찾기가 그려진 글자에서 찾고 칠하고 그 자리로 굴린다
@@ -751,8 +753,7 @@ impl Spike {
             .min_w_0()
             .flex()
             .flex_col()
-            // 목차가 있으면 본문은 720px 까지(넓은 창에서 줄이 너무 길어지지 않게)
-            .when(wide, |d| d.max_w(px(720.)))
+            .when(wide, |d| d.max_w(px(READ_MAX)))
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_up(MouseButton::Left, release)
             .children(body)
