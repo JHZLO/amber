@@ -1004,9 +1004,15 @@ impl Spike {
             .into_any_element()
     }
 
+    /// 본문을 굴린 거리 — 휠은 끝을 넘겨 더해 두고 다음 레이아웃에서야 자른다. 그 사이에 그리는 목차와 질문 패널은
+    /// 잘린 값을 써야 한다(끝에서 계속 굴리면 글은 멈췄는데 목차만 위아래로 튀었다)
+    pub(crate) fn note_scroll_y(&self) -> f32 {
+        (-f32::from(self.scroll.offset().y)).clamp(0., f32::from(self.scroll.max_offset().y))
+    }
+
     /// 오른쪽 목차(.note-toc) — 본문을 굴려도 판 위 4px 에 머문다(sticky). 지금 절은 굵게
     fn note_toc(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let sy = -f32::from(self.scroll.offset().y);
+        let sy = self.note_scroll_y();
         let wrap_top = DETAIL_PAD_T + f32::from(self.notes.head_h.get());
         let dy = (sy + 4. - wrap_top).max(0.);
         let active = self.active_heading();

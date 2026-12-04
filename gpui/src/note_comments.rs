@@ -910,10 +910,8 @@ impl Spike {
         let top_limit = s.top() + px(PAD_TOP);
         let bottom_limit = s.bottom() - px(PAD_BOTTOM);
         // 읽기 줄의 지금 위(굴린 만큼) — 지난 그림의 자리 대신 스크롤 값으로(목차와 같은 셈)
-        let wrap_top = s.top()
-            + px(crate::notes_view::DETAIL_PAD_T)
-            + self.notes.head_h.get()
-            + self.scroll.offset().y;
+        let wrap_top = s.top() + px(crate::notes_view::DETAIL_PAD_T) + self.notes.head_h.get()
+            - px(self.note_scroll_y());
         let floor = (wrap_top + wrap.size.height).min(bottom_limit);
         let top = wrap_top
             .max(top_limit)

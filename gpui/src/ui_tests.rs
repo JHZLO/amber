@@ -744,6 +744,44 @@ fn the_contents_list_jumps_to_a_heading(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_contents_list_stops_at_the_bottom_of_the_note(cx: &mut TestAppContext) {
+    let db = seeded("notes-toc-end", &[]);
+    let mut long = String::from("# Top\n\nintro\n\n");
+    for i in 1..=4 {
+        long.push_str(&format!("## {i}. Part\n\n"));
+        long.push_str(&"line\n\n".repeat(30));
+    }
+    vault_note(&db, "Long.md", &long);
+    let mut ui = open_at(cx, &db, Clock::System, size(px(2400.), px(1000.)));
+    click(&mut ui, "app.rail.notes");
+    click(&mut ui, "tree-Long.md");
+    let at = bounds(&mut ui, "note-scroll").center();
+    // 휠 한 번 — 다시 그리기를 따로 부르지 않는다: 휠 뒤 첫 그림에서 목차가 튀던 버그라서
+    let wheel = |ui: &mut VisualTestContext| {
+        ui.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-400.))),
+            ..Default::default()
+        });
+        ui.run_until_parked();
+    };
+    let toc_top = |ui: &mut VisualTestContext| {
+        ui.update(|_, cx| spike().read(cx).notes.dock_geo.toc.get().top())
+    };
+    for _ in 0..30 {
+        wheel(&mut ui);
+    }
+    ui.update(|window, _| window.refresh());
+    ui.run_until_parked();
+    let rest = toc_top(&mut ui);
+    assert!(rest > px(0.), "목차가 보인다");
+    // 끝에서 더 굴려도 목차는 제자리다(휠은 끝을 넘겨 더해 두고 레이아웃에서야 자른다)
+    wheel(&mut ui);
+    let after = toc_top(&mut ui);
+    assert!((after - rest).abs() < px(1.), "{rest:?} -> {after:?}");
+}
+
+#[gpui_kit::test]
 fn a_details_toggle_opens_and_closes(cx: &mut TestAppContext) {
     let db = seeded("notes-toggle", &[]);
     vault_note(
