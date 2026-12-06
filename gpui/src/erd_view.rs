@@ -579,6 +579,9 @@ pub struct ErdState {
     pub connections: Option<Vec<DbConnection>>,
     /// 스키마 폴더 → 스냅샷(없으면 None)
     pub snaps: HashMap<String, Option<Arc<SchemaSnapshot>>>,
+    /// 스키마 폴더 → 마지막으로 푼 스냅샷 파일의 (수정 시각, 크기). 탭에 들어올 때마다 다시 읽는데,
+    /// 59개 9MB 를 매번 풀면 UI 스레드가 60ms 넘게 멈춰 탭 이동이 걸렸다 — 안 바뀐 파일은 그대로 쓴다
+    pub(crate) snap_stamps: HashMap<String, (std::time::SystemTime, u64)>,
     pub selected: Option<(String, String)>,
     pub expanded: HashSet<String>,
     pub view: ViewPrefs,
@@ -673,18 +676,31 @@ impl Spike {
         };
         let tree = amber_gpui::vault::Tree::new(&self.db, &amber_gpui::vault::ERD);
         let mut snaps = HashMap::new();
+        let mut stamps = HashMap::new();
         for c in &list {
             for p in enabled_schemas(c) {
-                let snap = tree
-                    .read_file_if_exists(&snapshot_path(c, &p.name))
+                let (folder, path) = (schema_folder(c, &p.name), snapshot_path(c, &p.name));
+                let stamp = std::fs::metadata(tree.abs(&path))
                     .ok()
-                    .flatten()
-                    .and_then(|body| amber_gpui::schema_snapshot::parse_snapshot(&body))
-                    .map(Arc::new);
-                snaps.insert(schema_folder(c, &p.name), snap);
+                    .and_then(|m| Some((m.modified().ok()?, m.len())));
+                let kept = stamp
+                    .filter(|s| self.erd.snap_stamps.get(&folder) == Some(s))
+                    .and_then(|_| self.erd.snaps.get(&folder).cloned());
+                let snap = kept.unwrap_or_else(|| {
+                    tree.read_file_if_exists(&path)
+                        .ok()
+                        .flatten()
+                        .and_then(|body| amber_gpui::schema_snapshot::parse_snapshot(&body))
+                        .map(Arc::new)
+                });
+                if let Some(s) = stamp {
+                    stamps.insert(folder.clone(), s);
+                }
+                snaps.insert(folder, snap);
             }
         }
         let e = &mut self.erd;
+        e.snap_stamps = stamps;
         if e.selected.is_none() {
             e.selected = amber_gpui::prefs::get(&self.db, SELECTED_KEY)
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())

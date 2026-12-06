@@ -3546,6 +3546,37 @@ fn the_erd_tab_lists_schemas_and_draws_the_snapshot(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn reentering_the_erd_tab_reuses_unchanged_snapshots(cx: &mut TestAppContext) {
+    let db = seeded("erd-reenter", &[]);
+    seed_erd(&db);
+    let mut ui = open(cx, &db);
+    let snap = |ui: &mut VisualTestContext| {
+        ui.update(|_, cx| {
+            let e = &spike().read(cx).erd;
+            e.snaps.get("Local DB/svc_shop").cloned().flatten().unwrap()
+        })
+    };
+    let reenter = |ui: &mut VisualTestContext| {
+        click(ui, "app.rail.notes");
+        click(ui, "app.rail.erd");
+    };
+    click(&mut ui, "app.rail.erd");
+    let first = snap(&mut ui);
+    // 탭에 다시 들어와도 안 바뀐 스냅샷은 다시 풀지 않는다(59개 9MB 를 매번 풀어 탭 이동이 걸렸다)
+    reenter(&mut ui);
+    assert!(std::sync::Arc::ptr_eq(&first, &snap(&mut ui)));
+    // 파일이 바뀌면 다시 읽는다
+    let path = db
+        .parent()
+        .unwrap()
+        .join("vault/erd/Local DB/svc_shop/schema.json");
+    let body = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, body.replace("\"f1\"", "\"f1-changed\"")).unwrap();
+    reenter(&mut ui);
+    assert_eq!(snap(&mut ui).fingerprint, "f1-changed");
+}
+
+#[gpui_kit::test]
 fn dragging_an_erd_header_moves_the_card_and_its_body_pans(cx: &mut TestAppContext) {
     let db = seeded("erd-move", &[]);
     seed_erd(&db);
