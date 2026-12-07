@@ -5105,6 +5105,24 @@ fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
         ui.debug_bounds("set-tab-ai").is_none(),
         "집중 편집기는 목록 없이"
     );
+    // 짧은 폼 — 칸은 판 끝까지, 키는 내용만큼(예전: 640 판에 440 칸, 키 620 고정)
+    let (name, text) = (
+        ui.debug_bounds("set-prompt-name").unwrap(),
+        ui.debug_bounds("set-prompt-text").unwrap(),
+    );
+    assert_eq!(name.size.width, text.size.width);
+    assert!(name.size.width > px(500.), "칸이 판 끝까지: {:?}", name.size.width);
+    let title = ui.update(|_, _| amber_gpui::i18n::t("settings.prompt.new"));
+    let (x, save) = (
+        ui.debug_bounds(Box::leak(format!("x-{title}").into_boxed_str()))
+            .unwrap(),
+        ui.debug_bounds("set-prompt-save").unwrap(),
+    );
+    assert!(
+        save.bottom() - x.top() < px(500.),
+        "키가 내용만큼: {:?}",
+        save.bottom() - x.top()
+    );
     click(&mut ui, "set-prompt-text");
     ui.simulate_input("Add concrete code examples to every section");
     click(&mut ui, "set-prompt-save");

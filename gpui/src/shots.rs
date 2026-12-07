@@ -2000,7 +2000,15 @@ fn settings(s: &mut Shots) {
     s.settle();
     s.shot("settings-2-gh-guide");
     s.window
-        .update(&mut s.cx, |sp, _, cx| sp.close_settings(cx))
+        .update(&mut s.cx, |sp, window, cx| sp.prompt_start(None, window, cx))
+        .unwrap();
+    s.settle();
+    s.shot("settings-3-prompt-new");
+    s.window
+        .update(&mut s.cx, |sp, window, cx| {
+            sp.prompt_cancel(window, cx);
+            sp.close_settings(cx);
+        })
         .unwrap();
 }
 

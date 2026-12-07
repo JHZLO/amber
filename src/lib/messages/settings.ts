@@ -118,9 +118,9 @@ const ko = {
   "settings.prompt.editTitle": "프롬프트 편집",
   "settings.prompt.nameLabel": "이름",
   "settings.prompt.namePlaceholder": "예: 개념노트 보강",
-  "settings.prompt.textLabel": "프롬프트 (Claude에게 줄 지시)",
+  "settings.prompt.textLabel": "지시문",
   "settings.prompt.textPlaceholder":
-    "예: 진짜 개념노트처럼 대/중/소제목으로 분류하고 예시 코드와 표를 넣어 상세히 보강해줘",
+    "예: 진짜 개념노트처럼 대/중/소제목으로 분류하고\n예시 코드와 표를 넣어 상세히 보강해줘",
   "settings.prompt.nameHint": "이름을 비우면 지시문 앞부분이 이름으로 쓰여요.",
 
   // 모양 — 테마·언어
@@ -285,9 +285,9 @@ const en: Record<keyof typeof ko, string> = {
   "settings.prompt.editTitle": "Edit prompt",
   "settings.prompt.nameLabel": "Name",
   "settings.prompt.namePlaceholder": "e.g. Expand concept note",
-  "settings.prompt.textLabel": "Prompt (instructions for Claude)",
+  "settings.prompt.textLabel": "Instructions",
   "settings.prompt.textPlaceholder":
-    "e.g. Structure it like a real concept note with nested headings, and enrich it with example code and tables",
+    "e.g. Structure it like a real concept note with nested headings,\nand enrich it with example code and tables",
   "settings.prompt.nameHint": "Leave the name empty to use the start of the instruction.",
 
   "settings.theme.label": "Theme",

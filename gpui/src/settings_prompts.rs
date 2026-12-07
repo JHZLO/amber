@@ -73,7 +73,7 @@ impl Spike {
         });
         let body = cx.new(|cx| {
             let mut s = TextareaState::new(window, cx)
-                .auto_grow(10, 10)
+                .auto_grow(6, 14)
                 .placeholder(t("settings.prompt.textPlaceholder"));
             s.set_value(text, window, cx);
             s
@@ -244,7 +244,6 @@ impl Spike {
                     .child(field_label(t("settings.prompt.nameLabel"), k))
                     .child(
                         div()
-                            .max_w(px(440.))
                             .rounded(px(6.))
                             .border_1()
                             .border_color(k.border_strong)
@@ -254,7 +253,8 @@ impl Spike {
                             .text_size(px(14.))
                             .tag("set-prompt-name")
                             .child(Input::new(&e.name).appearance(false).px_0()),
-                    ),
+                    )
+                    .child(hint(t("settings.prompt.nameHint"), k)),
             )
             .child(
                 div()
@@ -263,7 +263,6 @@ impl Spike {
                     .child(field_label(t("settings.prompt.textLabel"), k))
                     .child(
                         div()
-                            .max_w(px(440.))
                             .rounded(px(6.))
                             .border_1()
                             .border_color(k.border_strong)
@@ -278,12 +277,12 @@ impl Spike {
                                     .text_size(px(14.))
                                     .line_height(px(22.)),
                             ),
-                    )
-                    .child(hint(t("settings.prompt.nameHint"), k)),
+                    ),
             );
-        crate::dialog::shell_fixed(
+        // 짧은 폼이라 키는 내용만큼(DESIGN: 고정 키는 탭이 있는 창만)
+        crate::dialog::shell(
             k,
-            640.,
+            560.,
             t(if e.is_new {
                 "settings.prompt.new"
             } else {
@@ -294,8 +293,6 @@ impl Spike {
                 button("set-prompt-cancel", k, false, false)
                     .child(t("common.cancel"))
                     .on_click(cx.listener(|this, _, window, cx| this.prompt_cancel(window, cx))),
-            ],
-            vec![
                 primary_button("set-prompt-save", k, empty)
                     .child(t("common.save"))
                     .when(!empty, |b| {
