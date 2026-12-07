@@ -17,6 +17,7 @@ mod diagram_ai;
 mod diagram_canvas;
 mod diagrams_view;
 mod dialog;
+mod doc_tabs;
 mod drawer;
 mod dust;
 mod erd_conn;
@@ -768,13 +769,14 @@ impl Render for Spike {
         let settings_unsaved = self.settings_unsaved_modal(&k, cx);
         let search_modal = self.search_modal(&k, cx);
         // 연결 모달은 설정 › 데이터베이스에서도 뜬다
-        let (erd_modal, erd_confirm) = if self.section == Section::Erd {
+        let (erd_full, erd_modal, erd_confirm) = if self.section == Section::Erd {
             (
+                self.erd_fullscreen(&k, window, cx),
                 self.erd_conn_view(&k, window, cx),
                 self.erd_confirm_view(&k, cx),
             )
         } else {
-            (None, None)
+            (None, None, None)
         };
         // 설정 위에 겹쳐 뜬다(나중에 그린 것이 위)
         let erd_conn_over = if self.settings.open && self.section != Section::Erd {
@@ -1083,6 +1085,15 @@ impl Render for Spike {
                     cx.notify();
                     return;
                 }
+                // 안쪽이 다 닫힌 뒤의 Esc 는 전체 화면을 닫는다
+                if this.section == Section::Erd
+                    && e.keystroke.key == "escape"
+                    && std::mem::take(&mut this.erd.fullscreen)
+                {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
                 if this.section == Section::Erd
                     && !this.erd.overview
                     && m.platform
@@ -1293,6 +1304,7 @@ impl Render for Spike {
             .children(dgm_full)
             .children(dgm_prompt)
             .children(dgm_ai)
+            .children(erd_full)
             .children(erd_modal)
             .children(erd_confirm)
             .children(report_modal)

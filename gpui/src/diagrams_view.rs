@@ -62,7 +62,7 @@ impl std::ops::DerefMut for DiagramsState {
 }
 
 /// 'ERD/주문.mmd' → '주문'
-fn diagram_name(rel: &str) -> String {
+pub(crate) fn diagram_name(rel: &str) -> String {
     Which::Diagrams.stem(rel.rsplit('/').next().unwrap_or(rel))
 }
 
@@ -186,6 +186,7 @@ impl Spike {
             d.expanded.extend(vault::ancestor_paths(&dir));
             d.active_dir = dir;
             d.selected = Some(rel.to_string());
+            crate::doc_tabs::remember(&mut d.tabs, rel.to_string());
             d.edit = None;
             d.canvas = Default::default();
             match read {
@@ -227,6 +228,7 @@ impl Spike {
             d.canvas.search = search;
         }
         d.selected = Some(rel.to_string());
+        crate::doc_tabs::remember(&mut d.tabs, rel.to_string());
         match read {
             Ok(body) => {
                 d.canvas.set_chart(&body);
@@ -355,18 +357,24 @@ impl Spike {
                     .pl(px(4.))
                     .child(
                         div()
-                            .relative()
                             .size_full()
+                            .flex()
+                            .flex_col()
                             .overflow_hidden()
                             .border_1()
                             .border_color(k.glass_edge)
                             .rounded(px(16.))
                             .bg(k.box_fill)
                             .shadow(k.glass_shadow(false))
-                            .child(match self.diagrams.selected.clone() {
-                                Some(rel) => self.diagram_detail(&rel, k, cx).into_any_element(),
-                                None => self.diagrams_empty(k, cx).into_any_element(),
-                            }),
+                            .children(self.doc_tab_strip(w, k, cx))
+                            .child(div().relative().flex_1().min_h_0().child(
+                                match self.diagrams.selected.clone() {
+                                    Some(rel) => {
+                                        self.diagram_detail(&rel, k, cx).into_any_element()
+                                    }
+                                    None => self.diagrams_empty(k, cx).into_any_element(),
+                                },
+                            )),
                     ),
             )
     }

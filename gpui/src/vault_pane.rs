@@ -32,6 +32,8 @@ pub struct TreeUi {
     /// 새 파일/폴더가 들어갈 폴더 — 마지막으로 누른 폴더(또는 연 파일의 폴더)
     pub active_dir: String,
     pub selected: Option<String>,
+    /// 연 문서 탭(연 차례) — doc_tabs.rs
+    pub tabs: Vec<String>,
     /// 새 파일, 새 폴더, 이름 바꾸기 모달
     pub names: Option<crate::note_names::NameModal>,
     /// 트리 끌기: 끄는 중인 것, 행마다(경로 → 자리, 폴더인가)와 트리 판의 자리, 누른 자리
@@ -170,8 +172,18 @@ impl Spike {
 
     /// 탭에 들어올 때마다 — Finder, git, 다른 편집기가 바꾼 것을 반영한다
     pub(crate) fn reload_tree(&mut self, w: Which) {
-        let r = tree_of(&self.db, w).list_tree();
+        let vault = tree_of(&self.db, w);
+        let r = vault.list_tree();
+        // 밖에서(Finder, git) 지우거나 옮긴 파일의 탭은 걷는다 — 고른 파일은 감시(note_watch)가 다룬다
+        let ui = self.ui(w);
+        let tabs: Vec<String> = ui
+            .tabs
+            .iter()
+            .filter(|t| ui.selected.as_ref() == Some(*t) || vault.abs(t).is_file())
+            .cloned()
+            .collect();
         let ui = self.ui_mut(w);
+        ui.tabs = tabs;
         match r {
             Ok(tree) => {
                 ui.tree = Some(tree);
@@ -179,6 +191,81 @@ impl Spike {
             }
             Err(e) => ui.error = Some(e),
         }
+    }
+
+    /// 탭의 X — 지금 것이면 오른쪽(없으면 왼쪽) 탭을 연다. 저장 안 한 편집이 있으면 여는 쪽이 먼저 묻고, 그동안 탭은 남는다
+    pub(crate) fn close_doc_tab(&mut self, w: Which, rel: &str, cx: &mut Context<Self>) {
+        let ui = self.ui_mut(w);
+        let Some(i) = ui.tabs.iter().position(|t| t == rel) else {
+            return;
+        };
+        ui.tabs.remove(i);
+        if ui.selected.as_deref() != Some(rel) {
+            return;
+        }
+        match crate::doc_tabs::neighbor(&ui.tabs, i) {
+            Some(next) => {
+                self.request_open(w, &next, cx);
+                if self.ui(w).selected.as_deref() == Some(rel) {
+                    self.ui_mut(w).tabs.insert(i, rel.to_string());
+                }
+            }
+            None => {
+                let dirty = match w {
+                    Which::Notes => self.notes.edit.as_ref().is_some_and(|e| e.dirty),
+                    Which::Diagrams => self.diagram_dirty(cx),
+                };
+                if dirty {
+                    self.ui_mut(w).tabs.insert(i, rel.to_string());
+                    return;
+                }
+                match w {
+                    Which::Notes => self.close_note(),
+                    Which::Diagrams => self.close_diagram(),
+                }
+            }
+        }
+    }
+
+    /// 오른쪽 판 위의 탭 줄 — 연 것이 없으면 없다
+    pub(crate) fn doc_tab_strip(
+        &self,
+        w: Which,
+        k: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let ui = self.ui(w);
+        if ui.tabs.is_empty() {
+            return None;
+        }
+        let tabs = ui
+            .tabs
+            .iter()
+            .map(|rel| {
+                let (open, close) = (rel.clone(), rel.clone());
+                crate::doc_tabs::Tab {
+                    label: match w {
+                        Which::Notes => crate::notes_view::file_name(rel).to_string(),
+                        Which::Diagrams => crate::diagrams_view::diagram_name(rel),
+                    },
+                    tip: rel.clone(),
+                    active: ui.selected.as_ref() == Some(rel),
+                    open: Box::new(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.request_open(w, &open, cx);
+                        cx.notify();
+                    })),
+                    close: Box::new(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.close_doc_tab(w, &close, cx);
+                        cx.notify();
+                    })),
+                }
+            })
+            .collect();
+        let key = match w {
+            Which::Notes => "note-tabs",
+            Which::Diagrams => "dgm-tabs",
+        };
+        Some(crate::doc_tabs::strip(key, tabs, k))
     }
 
     /// 보관함 이름 — 기본 보관함은 언어를 따르고, 고른 작업 폴더는 폴더 이름 그대로

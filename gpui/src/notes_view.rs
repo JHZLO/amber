@@ -333,6 +333,7 @@ impl Spike {
         let n = &mut self.notes;
         let same = n.selected.as_deref() == Some(rel);
         n.selected = Some(rel.to_string());
+        crate::doc_tabs::remember(&mut n.tabs, rel.to_string());
         n.copied = false;
         let dir = vault::parent_of(rel).to_string();
         n.expanded.extend(ancestors(&dir));
@@ -384,6 +385,20 @@ impl Spike {
         self.notes.dismissed_disk = None;
         self.scroll.set_offset(point(px(0.), px(0.)));
         self.load_note_comments(rel, same, cx);
+    }
+
+    /// 마지막 탭을 닫았다 — 빈 안내로
+    pub(crate) fn close_note(&mut self) {
+        let n = &mut self.notes;
+        n.edit = None;
+        n.selected = None;
+        n.body.clear();
+        n.blocks.clear();
+        n.sections.clear();
+        n.toc.clear();
+        n.mtime = None;
+        n.read_error = None;
+        n.page_find = None;
     }
 
     /// 지우기 확인을 지난 뒤 — 고른 노트가 그 안에 있었으면 닫는다
@@ -485,10 +500,17 @@ impl Spike {
                     .pr(px(8.))
                     .pl(px(4.))
                     .child(
-                        card(div().relative().size_full().overflow_hidden())
-                            .child(self.note_detail(body_w + 68. > TOC_MIN_WINDOW, k, cx))
-                            .children(self.comment_layer(k, cx))
-                            .children(self.page_find_bar(k, cx)),
+                        card(div().size_full().flex().flex_col().overflow_hidden())
+                            .children(self.doc_tab_strip(Which::Notes, k, cx))
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .child(self.note_detail(body_w + 68. > TOC_MIN_WINDOW, k, cx))
+                                    .children(self.comment_layer(k, cx))
+                                    .children(self.page_find_bar(k, cx)),
+                            ),
                     ),
             )
     }

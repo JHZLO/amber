@@ -399,6 +399,8 @@ fn notes(s: &mut Shots) {
             sp.section = crate::Section::Notes;
             sp.reload_notes();
             sp.notes.expanded.insert("Engineering".into());
+            // 앞서 연 노트가 탭으로 남는다
+            sp.open_note("Reading.md", cx);
             sp.open_note("Engineering/Parity harness.md", cx);
             cx.notify();
         })
@@ -1370,6 +1372,22 @@ fn erd(s: &mut Shots) {
     s.settle();
     s.settle();
     s.shot("erd-open");
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            sp.erd.fullscreen = true;
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.settle();
+    s.shot("erd-fullscreen");
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            sp.erd.fullscreen = false;
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
     // 한 표를 크게 — 멈추고 보이는 곳을 화면 배율로 다시 굽는다(찍기의 실행기 시계는 밀어야 간다)
     s.window
         .update(&mut s.cx, |sp, _, cx| {
@@ -2000,7 +2018,9 @@ fn settings(s: &mut Shots) {
     s.settle();
     s.shot("settings-2-gh-guide");
     s.window
-        .update(&mut s.cx, |sp, window, cx| sp.prompt_start(None, window, cx))
+        .update(&mut s.cx, |sp, window, cx| {
+            sp.prompt_start(None, window, cx)
+        })
         .unwrap();
     s.settle();
     s.shot("settings-3-prompt-new");

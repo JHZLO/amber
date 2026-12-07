@@ -212,6 +212,9 @@ impl Spike {
         if let Some(sel) = ui.selected.as_mut() {
             *sel = vault::remap_path(sel, old, new);
         }
+        for tab in ui.tabs.iter_mut() {
+            *tab = vault::remap_path(tab, old, new);
+        }
         // AI 실행은 경로가 키다 — 안 옮기면 결과가 고아가 된다
         if w == Which::Notes {
             self.notes.ai.remap(old, new, is_dir);

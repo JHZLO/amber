@@ -72,6 +72,7 @@ impl Spike {
         }
         let ui = self.ui_mut(w);
         ui.selected = None;
+        ui.tabs.clear();
         ui.expanded.clear();
         ui.active_dir.clear();
         match w {

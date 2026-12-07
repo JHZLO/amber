@@ -1280,6 +1280,77 @@ fn a_new_folder_goes_where_the_location_says(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn opened_notes_stack_up_as_tabs(cx: &mut TestAppContext) {
+    let db = seeded("notes-tabs", &[]);
+    for n in ["A", "B", "C"] {
+        vault_note(&db, &format!("{n}.md"), &format!("# {n}\n"));
+    }
+    let mut ui = open(cx, &db);
+    let sel =
+        |ui: &mut VisualTestContext| ui.update(|_, cx| spike().read(cx).notes.selected.clone());
+    let tabs = |ui: &mut VisualTestContext| ui.update(|_, cx| spike().read(cx).notes.tabs.clone());
+    click(&mut ui, "app.rail.notes");
+    for row in ["tree-A.md", "tree-B.md", "tree-C.md"] {
+        click(&mut ui, row);
+    }
+    assert_eq!(tabs(&mut ui), ["A.md", "B.md", "C.md"], "연 차례로 쌓인다");
+    click(&mut ui, "note-tabs-0");
+    assert_eq!(sel(&mut ui).as_deref(), Some("A.md"));
+    click(&mut ui, "tree-B.md");
+    assert_eq!(tabs(&mut ui).len(), 3, "연 것을 다시 열면 그 탭으로");
+    // 지금 탭을 닫으면 오른쪽 탭
+    click(&mut ui, "note-tabs-x-1");
+    assert_eq!(sel(&mut ui).as_deref(), Some("C.md"));
+    assert_eq!(tabs(&mut ui), ["A.md", "C.md"]);
+    // 고치던 게 있으면 닫기 전에 묻고, 그동안 탭은 남는다
+    click(&mut ui, "note-edit");
+    ui.simulate_input("more");
+    ui.run_until_parked();
+    click(&mut ui, "note-tabs-x-1");
+    assert!(ui.update(|_, cx| spike().read(cx).notes.prompt.is_some()));
+    assert_eq!(tabs(&mut ui), ["A.md", "C.md"]);
+    assert_eq!(sel(&mut ui).as_deref(), Some("C.md"));
+    ui.update(|_, cx| {
+        spike().update(cx, |s, _| {
+            s.notes.prompt = None;
+            s.notes.edit = None;
+        })
+    });
+    // 이름을 바꾸면 탭이 따라가고, 밖에서 지운 파일의 탭은 다시 읽을 때 걷힌다
+    click(&mut ui, "row-rename-A.md");
+    ui.simulate_keystrokes("cmd-a");
+    ui.simulate_input("Z");
+    ui.simulate_keystrokes("enter");
+    ui.run_until_parked();
+    assert_eq!(tabs(&mut ui), ["Z.md", "C.md"]);
+    std::fs::remove_file(db.parent().unwrap().join("vault/notes/Z.md")).unwrap();
+    click(&mut ui, "app.rail.erd");
+    click(&mut ui, "app.rail.notes");
+    assert_eq!(tabs(&mut ui), ["C.md"]);
+    // 마지막 탭을 닫으면 빈 안내
+    click(&mut ui, "note-tabs-x-0");
+    assert_eq!(sel(&mut ui), None);
+    assert!(ui.debug_bounds("note-tabs").is_none());
+}
+
+#[gpui_kit::test]
+fn opened_diagrams_stack_up_as_tabs(cx: &mut TestAppContext) {
+    let db = seeded("dgm-tabs", &[]);
+    vault_diagram(&db, "x.mmd", "graph TD\n  A-->B\n");
+    vault_diagram(&db, "y.mmd", "graph TD\n  C-->D\n");
+    let mut ui = open(cx, &db);
+    let sel =
+        |ui: &mut VisualTestContext| ui.update(|_, cx| spike().read(cx).diagrams.selected.clone());
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-x.mmd");
+    click(&mut ui, "dtree-y.mmd");
+    click(&mut ui, "dgm-tabs-0");
+    assert_eq!(sel(&mut ui).as_deref(), Some("x.mmd"));
+    click(&mut ui, "dgm-tabs-x-0");
+    assert_eq!(sel(&mut ui).as_deref(), Some("y.mmd"), "닫으면 남은 탭으로");
+}
+
+#[gpui_kit::test]
 fn renaming_from_the_row_keeps_the_open_note(cx: &mut TestAppContext) {
     let db = seeded("notes-rename", &[]);
     vault_note(&db, "A.md", "# A\n\nbody\n");
@@ -3577,6 +3648,40 @@ fn reentering_the_erd_tab_reuses_unchanged_snapshots(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn erd_schemas_open_as_tabs_and_the_board_goes_full_screen(cx: &mut TestAppContext) {
+    let db = seeded("erd-tabs", &[]);
+    seed_erd(&db);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    let sel = |ui: &mut VisualTestContext| {
+        ui.update(|_, cx| spike().read(cx).erd.selected.clone().map(|s| s.1))
+    };
+    let full = |ui: &mut VisualTestContext| ui.update(|_, cx| spike().read(cx).erd.fullscreen);
+    click(&mut ui, "app.rail.erd");
+    click(&mut ui, "erd-c1/svc_shop");
+    click(&mut ui, "erd-c1/svc_empty");
+    assert_eq!(sel(&mut ui).as_deref(), Some("svc_empty"));
+    click(&mut ui, "erd-tabs-0");
+    assert_eq!(sel(&mut ui).as_deref(), Some("svc_shop"));
+    // 전체 화면 — 판이 레일과 트리까지 덮고, Esc 로 닫는다
+    let tree_left = ui.debug_bounds("erd-c1/svc_shop").unwrap().left();
+    click(&mut ui, "erd-fullscreen");
+    assert!(full(&mut ui));
+    assert!(ui.debug_bounds("erd-tabs").unwrap().left() < tree_left);
+    ui.simulate_keystrokes("escape");
+    assert!(!full(&mut ui));
+    // 지금 탭을 닫으면 옆 탭, 마지막을 닫으면 빈 안내(다시 들어와도 되살리지 않는다)
+    click(&mut ui, "erd-tabs-x-0");
+    assert_eq!(sel(&mut ui).as_deref(), Some("svc_empty"));
+    click(&mut ui, "erd-tabs-x-0");
+    assert_eq!(sel(&mut ui), None);
+    click(&mut ui, "app.rail.notes");
+    click(&mut ui, "app.rail.erd");
+    assert_eq!(sel(&mut ui), None);
+    assert!(ui.debug_bounds("erd-tabs").is_none());
+}
+
+#[gpui_kit::test]
 fn dragging_an_erd_header_moves_the_card_and_its_body_pans(cx: &mut TestAppContext) {
     let db = seeded("erd-move", &[]);
     seed_erd(&db);
@@ -5111,7 +5216,11 @@ fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
         ui.debug_bounds("set-prompt-text").unwrap(),
     );
     assert_eq!(name.size.width, text.size.width);
-    assert!(name.size.width > px(500.), "칸이 판 끝까지: {:?}", name.size.width);
+    assert!(
+        name.size.width > px(500.),
+        "칸이 판 끝까지: {:?}",
+        name.size.width
+    );
     let title = ui.update(|_, _| amber_gpui::i18n::t("settings.prompt.new"));
     let (x, save) = (
         ui.debug_bounds(Box::leak(format!("x-{title}").into_boxed_str()))

@@ -583,6 +583,10 @@ pub struct ErdState {
     /// 59개 9MB 를 매번 풀면 UI 스레드가 60ms 넘게 멈춰 탭 이동이 걸렸다 — 안 바뀐 파일은 그대로 쓴다
     pub(crate) snap_stamps: HashMap<String, (std::time::SystemTime, u64)>,
     pub selected: Option<(String, String)>,
+    /// 연 스키마 탭(연 차례) — doc_tabs.rs
+    pub tabs: Vec<(String, String)>,
+    /// 전체 화면 — 판이 앱 전체를 덮는다(단추, Esc 로 닫는다)
+    pub fullscreen: bool,
     pub expanded: HashSet<String>,
     pub view: ViewPrefs,
     pub canvas: ErdCanvas,
@@ -719,6 +723,15 @@ impl Spike {
         {
             e.expanded.insert(conn_path(c));
         }
+        // 끊었거나 끈 스키마의 탭은 걷고, 되살린 스키마는 탭으로
+        let alive = |(ulid, schema): &(String, String)| {
+            list.iter()
+                .any(|c| &c.ulid == ulid && enabled_schemas(c).iter().any(|p| &p.name == schema))
+        };
+        e.tabs.retain(|t| alive(t));
+        if let Some(sel) = e.selected.clone().filter(|s| alive(s)) {
+            crate::doc_tabs::remember(&mut e.tabs, sel);
+        }
         e.connections = Some(list);
     }
 
@@ -742,6 +755,7 @@ impl Spike {
             self.erd.canvas.after_draw = None;
         }
         self.erd.selected = next;
+        crate::doc_tabs::remember(&mut self.erd.tabs, (ulid.to_string(), schema.to_string()));
         amber_gpui::prefs::set(
             &self.db,
             SELECTED_KEY,
@@ -1733,9 +1747,111 @@ impl Spike {
                             .rounded(px(16.))
                             .bg(k.box_fill)
                             .shadow(k.glass_shadow(false))
-                            .child(self.erd_detail(k, window, cx)),
+                            .when(!self.erd.fullscreen, |d| {
+                                d.child(self.erd_card(k, window, cx))
+                            }),
                     ),
             )
+    }
+
+    /// 판 속 — 탭 줄 + 고른 스키마. 전체 화면이면 판 대신 덮개(erd_fullscreen)가 그린다
+    fn erd_card(&self, k: &Tokens, window: &Window, cx: &mut Context<Self>) -> Div {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(self.erd_tab_strip(k, cx))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.erd_detail(k, window, cx)),
+            )
+    }
+
+    /// 전체 화면 — 앱 전체를 덮는다(탭 줄과 머리까지 그대로)
+    pub(crate) fn erd_fullscreen(
+        &self,
+        k: &Tokens,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        self.erd.fullscreen.then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .occlude()
+                .bg(k.bg)
+                .p(px(8.))
+                .child(
+                    div()
+                        .relative()
+                        .size_full()
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(k.glass_edge)
+                        .rounded(px(16.))
+                        .bg(k.box_fill)
+                        .shadow(k.glass_shadow(false))
+                        .child(self.erd_card(k, window, cx)),
+                )
+        })
+    }
+
+    fn erd_tab_strip(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        if self.erd.tabs.is_empty() {
+            return None;
+        }
+        let conns = self.erd.connections.as_deref().unwrap_or(&[]);
+        let tabs = self
+            .erd
+            .tabs
+            .iter()
+            .map(|key| {
+                let conn = conns
+                    .iter()
+                    .find(|c| c.ulid == key.0)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_default();
+                let (open, close) = (key.clone(), key.clone());
+                crate::doc_tabs::Tab {
+                    label: key.1.clone(),
+                    tip: format!("{conn} / {}", key.1),
+                    active: self.erd.selected.as_ref() == Some(key),
+                    open: Box::new(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.open_erd_schema(&open.0, &open.1, cx);
+                        cx.notify();
+                    })),
+                    close: Box::new(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.close_erd_tab(&close, cx);
+                        cx.notify();
+                    })),
+                }
+            })
+            .collect();
+        Some(crate::doc_tabs::strip("erd-tabs", tabs, k))
+    }
+
+    /// 탭의 X — 지금 것이면 오른쪽(없으면 왼쪽) 스키마로. 마지막이면 빈 안내(다시 들어와도 되살리지 않는다)
+    fn close_erd_tab(&mut self, key: &(String, String), cx: &mut Context<Self>) {
+        let tabs = &mut self.erd.tabs;
+        let Some(i) = tabs.iter().position(|t| t == key) else {
+            return;
+        };
+        tabs.remove(i);
+        if self.erd.selected.as_ref() != Some(key) {
+            return;
+        }
+        match crate::doc_tabs::neighbor(&self.erd.tabs, i) {
+            Some((ulid, schema)) => self.open_erd_schema(&ulid, &schema, cx),
+            None => {
+                self.erd.selected = None;
+                self.erd.fullscreen = false;
+                self.erd.canvas.after_draw = None;
+                amber_gpui::prefs::set(&self.db, SELECTED_KEY, "");
+            }
+        }
     }
 
     fn erd_tree(&self, width: f32, body_w: f32, k: &Tokens, cx: &mut Context<Self>) -> Div {
@@ -2988,6 +3104,22 @@ impl Spike {
                     .child(icon("grid", 15.).text_color(if grid { k.surface } else { k.text_2 }))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.set_erd_view(|v| v.grid = !v.grid, cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                btn("erd-fullscreen", false)
+                    .tooltip(tip(t(if self.erd.fullscreen {
+                        "diagrams.canvas.fullscreenClose"
+                    } else {
+                        "diagrams.canvas.fullscreen"
+                    })))
+                    .child(
+                        icon(if self.erd.fullscreen { "x" } else { "expand" }, 15.)
+                            .text_color(k.text_2),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.erd.fullscreen = !this.erd.fullscreen;
                         cx.notify();
                     })),
             );
