@@ -29,6 +29,18 @@ impl Size {
             Size::Regular => 3.,
         }
     }
+    /// 칸의 (가로 여백, 세로 여백, 글자 크기)
+    fn cell(self) -> (f32, f32, f32) {
+        match self {
+            Size::Small => (8., 2., 11.),
+            Size::Regular => (12., 5., 13.),
+        }
+    }
+    /// 틀의 높이 — 옆에 놓는 단추가 이 높이에 맞춰 선다. 글자 줄은 GPUI 기본 줄 높이(phi 배)
+    pub fn height(self) -> f32 {
+        let (_, py, text) = self.cell();
+        2. * (self.pad() + py) + text * 1.618034
+    }
     /// 칸 모서리 — 틀도 칸도 알약(Bookmark 분절 선택). Skin 이 짧은 변의 반으로 줄인다
     fn radius(self) -> f32 {
         999.
@@ -109,9 +121,9 @@ pub fn item(key: &'static str, i: usize, active: bool, size: Size, k: &Tokens) -
         .flex()
         .items_center()
         .gap(px(4.))
-        .map(|d| match size {
-            Size::Small => d.px(px(8.)).py(px(2.)).text_size(px(11.)),
-            Size::Regular => d.px(px(12.)).py(px(5.)).text_size(px(13.)),
+        .map(|d| {
+            let (x, y, text) = size.cell();
+            d.px(px(x)).py(px(y)).text_size(px(text))
         })
         .rounded_full()
         .font_weight(FontWeight::SEMIBOLD)

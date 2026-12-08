@@ -4139,6 +4139,11 @@ fn a_failed_sync_folds_into_the_sync_button(cx: &mut TestAppContext) {
     );
     let pill = bounds(&mut ui, "erd-sync-fail");
     assert!(ui.debug_bounds("erd-sync-fail-card").is_none(), "접혀 있다");
+    let seg = bounds(&mut ui, "erd-mode-erd");
+    assert!(
+        (pill.size.height - seg.size.height - px(6.)).abs() <= px(0.5),
+        "분절 선택과 같은 높이"
+    );
     // 손이 닿으면 판으로 펴진다 — 원인과 내용이 갈라져 보인다
     ui.simulate_mouse_move(pill.center(), None, Modifiers::none());
     ui.run_until_parked();
@@ -4276,6 +4281,10 @@ fn syncing_an_erd_schema_writes_the_snapshot_and_shows_what_changed(cx: &mut Tes
     );
     assert!(text.contains("\"rows_estimate\": 1200,"), "정수는 정수로");
     assert!(ui.debug_bounds("erd-diff").is_some(), "바뀐 것 띠");
+    // 동기화 단추는 옆 분절 선택(ERD / 개요)과 같은 높이 — 틀 여백 3px 위아래
+    let (sync, seg) = (bounds(&mut ui, "erd-sync"), bounds(&mut ui, "erd-mode-erd"));
+    assert!((sync.size.height - seg.size.height - px(6.)).abs() <= px(0.5));
+    assert!((sync.center().y - seg.center().y).abs() <= px(0.5));
     assert!(row()["last_error"].is_null() && row()["last_sync_at"].is_number());
     click(&mut ui, "erd-diff-close");
     assert!(ui.debug_bounds("erd-diff").is_none());

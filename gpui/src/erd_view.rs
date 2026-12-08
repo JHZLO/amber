@@ -2668,6 +2668,7 @@ impl Spike {
                         cx.reduce_motion(),
                     );
                     crate::day_card::button("erd-sync", k, false, false)
+                        .h(px(crate::segmented::Size::Regular.height()))
                         .when(green > 0.01, |b| {
                             b.bg(crate::check_motion::mix(k.surface_2, k.success, green))
                                 .border_color(crate::check_motion::mix(

@@ -1,4 +1,5 @@
 // 접힌 오류 — designbookmark Morph popover(.claude/DESIGN.md §9.25). 실패를 띠로 깔지 않고 알약 하나(● 제목)로 접어 둔다.
+// 알약은 머리의 분절 선택과 같은 높이로 선다.
 // 손이 닿으면 그 알약이 오른쪽 위를 축으로 판까지 늘어나고(380/30), 알약 글자가 그대로 판의 머리로 남는다. 원인, 내용,
 // 동작은 판이 반쯤 펴진 뒤에 드러난다. 누르면 펴진 채로 남고, 바깥을 누르거나 Esc 로 접는다. 알약이 새로 나타날 때만
 // 점 둘레로 테가 한 번 퍼지고, 그때 지난번에 펴 둔 상태는 잊는다. 빨강은 점과 제목 글자에만 쓰고 면은 칠하지 않는다.
@@ -101,6 +102,7 @@ pub fn view(f: Fold, k: &Tokens, reduce: bool) -> Div {
     );
     let ring = motion::spring_from(&format!("fold/{key}/ring"), 0., 1., 40., 14., reduce);
     let pill = crate::day_card::button(key, k, false, false)
+        .h(px(crate::segmented::Size::Regular.height()))
         .relative()
         .gap(px(7.))
         .text_color(k.danger_text)
@@ -191,7 +193,7 @@ fn card(f: Fold, a: Bounds<Pixels>, x: f32, moving: bool, k: &Tokens) -> Deferre
                     .w(px(w))
                     .h(px(h))
                     .overflow_hidden()
-                    .rounded(px(14. - 2. * x.min(1.)))
+                    .rounded(px(h0 / 2. + (12. - h0 / 2.) * x.min(1.)))
                     .border_1()
                     .border_color(k.glass_edge)
                     .bg(k.surface)
