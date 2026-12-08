@@ -539,13 +539,28 @@ fn block(
             .border_color(ink.rule)
             .children(kids(avail, cx))
             .into_any_element(),
-        "h2" => div()
-            .font_family(MONO)
-            .text_size(px(18.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(ink.ink)
-            .child(el.text())
-            .into_any_element(),
+        // 표 이름 + 복사 — 단추는 컬럼 복사와 같은 것(resin 나무엔 없어 화면이 붙인다)
+        "h2" => {
+            let name = el.text();
+            let copy = El {
+                tag: "button",
+                class: Some("d-copy".into()),
+                c: None,
+                title: None,
+                act: Some(Act::Copy(name.clone())),
+                kids: vec![],
+            };
+            div()
+                .flex()
+                .items_center()
+                .font_family(MONO)
+                .text_size(px(18.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(ink.ink)
+                .child(name)
+                .child(copy_button(&copy, ctx, cx))
+                .into_any_element()
+        }
         "section" => {
             let mut s = div().pt(px(16.)).flex().flex_col();
             for k in &el.kids {

@@ -1333,6 +1333,40 @@ fn opened_notes_stack_up_as_tabs(cx: &mut TestAppContext) {
     assert!(ui.debug_bounds("note-tabs").is_none());
 }
 
+// 탭을 끌어 다른 탭 위에 놓으면 그 자리로 옮긴다(여는 탭은 그대로)
+#[gpui_kit::test]
+fn dragging_a_tab_reorders_the_strip(cx: &mut TestAppContext) {
+    let db = seeded("tabs-drag", &[]);
+    for n in ["A", "B", "C"] {
+        vault_note(&db, &format!("{n}.md"), &format!("# {n}\n"));
+    }
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    let state = |ui: &mut VisualTestContext| {
+        ui.update(|_, cx| {
+            let s = spike().read(cx);
+            (s.notes.tabs.clone(), s.notes.selected.clone())
+        })
+    };
+    click(&mut ui, "app.rail.notes");
+    for row in ["tree-A.md", "tree-B.md", "tree-C.md"] {
+        click(&mut ui, row);
+    }
+    let last = bounds(&mut ui, "note-tabs-2").center();
+    drag(&mut ui, "note-tabs-0", last);
+    assert_eq!(
+        state(&mut ui),
+        (
+            vec!["B.md".to_string(), "C.md".into(), "A.md".into()],
+            Some("C.md".into())
+        ),
+        "끌어 놓은 자리로, 고른 탭은 그대로"
+    );
+    let first = bounds(&mut ui, "note-tabs-0").center();
+    drag(&mut ui, "note-tabs-2", first);
+    assert_eq!(state(&mut ui).0, ["A.md", "B.md", "C.md"]);
+}
+
 #[gpui_kit::test]
 fn opened_diagrams_stack_up_as_tabs(cx: &mut TestAppContext) {
     let db = seeded("dgm-tabs", &[]);
@@ -3829,6 +3863,9 @@ fn copying_a_column_name_from_the_erd_popover_and_panel(cx: &mut TestAppContext)
     click(&mut ui, "erd-copy-user_id");
     assert_eq!(clipboard(&mut ui).as_deref(), Some("user_id"));
     assert_eq!(erd_state(&mut ui).1, None, "행을 고르지 않았다");
+    // 패널 머리의 표 이름 옆 단추는 표 이름을
+    click(&mut ui, "erd-copy-orders");
+    assert_eq!(clipboard(&mut ui).as_deref(), Some("orders"));
 }
 
 #[gpui_kit::test]

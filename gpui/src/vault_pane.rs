@@ -265,7 +265,11 @@ impl Spike {
             Which::Notes => "note-tabs",
             Which::Diagrams => "dgm-tabs",
         };
-        Some(crate::doc_tabs::strip(key, tabs, k))
+        let on_move = cx.listener(move |this, &(from, to): &(usize, usize), _, cx| {
+            crate::doc_tabs::move_tab(&mut this.ui_mut(w).tabs, from, to);
+            cx.notify();
+        });
+        Some(crate::doc_tabs::strip(key, tabs, on_move, k))
     }
 
     /// 보관함 이름 — 기본 보관함은 언어를 따르고, 고른 작업 폴더는 폴더 이름 그대로

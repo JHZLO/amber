@@ -1830,7 +1830,11 @@ impl Spike {
                 }
             })
             .collect();
-        Some(crate::doc_tabs::strip("erd-tabs", tabs, k))
+        let on_move = cx.listener(|this, &(from, to): &(usize, usize), _, cx| {
+            crate::doc_tabs::move_tab(&mut this.erd.tabs, from, to);
+            cx.notify();
+        });
+        Some(crate::doc_tabs::strip("erd-tabs", tabs, on_move, k))
     }
 
     /// 탭의 X — 지금 것이면 오른쪽(없으면 왼쪽) 스키마로. 마지막이면 빈 안내(다시 들어와도 되살리지 않는다)
