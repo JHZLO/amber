@@ -25,6 +25,7 @@ mod erd_details;
 mod erd_overview;
 mod erd_sync;
 mod erd_view;
+mod error_fold;
 mod expand;
 mod figure;
 mod flow_view;

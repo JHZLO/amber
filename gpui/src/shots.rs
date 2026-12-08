@@ -1372,6 +1372,57 @@ fn erd(s: &mut Shots) {
     s.settle();
     s.settle();
     s.shot("erd-open");
+    // 접힌 오류 — 동기화 실패는 단추가 알약이 되고, 손이 닿으면 오른쪽 위를 축으로 판이 펴진다
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            let c = sp.erd.connections.as_ref().unwrap()[0].clone();
+            let at = sp.db.now() - 120_000;
+            sp.erd.sync_failed.insert(
+                amber_gpui::dbconn::schema_folder(&c, "shop"),
+                crate::erd_sync::SyncFail {
+                    cause: "The credential command failed".into(),
+                    detail: Some("no read grant for shop on this account".into()),
+                    at,
+                },
+            );
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("erd-sync-fail");
+    let pill = s
+        .window
+        .update(&mut s.cx, |_, _, _| crate::motion::bounds("erd-sync-fail", 0))
+        .unwrap()
+        .expect("동기화 단추가 접힌 오류가 아니다");
+    s.mouse(pill.center(), false);
+    s.settle();
+    s.shot("erd-sync-fail-open");
+    s.mouse(point(px(5.), px(5.)), false);
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            sp.erd.sync_failed.clear();
+            sp.erd.canvas.error = Some("line 4: unknown type `bigintt`".into());
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    let pill = s
+        .window
+        .update(&mut s.cx, |_, _, _| crate::motion::bounds("erd-build-fail", 0))
+        .unwrap()
+        .expect("빌드 실패 알약이 없다");
+    s.mouse(pill.center(), false);
+    s.settle();
+    s.shot("erd-build-fail-open");
+    s.mouse(point(px(5.), px(5.)), false);
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            sp.erd.canvas.error = None;
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
     s.window
         .update(&mut s.cx, |sp, _, cx| {
             sp.erd.fullscreen = true;

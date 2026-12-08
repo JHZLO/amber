@@ -4114,6 +4114,96 @@ fn finding_in_the_erd_tree_filters_and_opens_a_table(cx: &mut TestAppContext) {
     });
 }
 
+// 동기화 실패는 띠가 아니라 그 스키마의 동기화 단추가 접힌 오류가 된다 — 손이 닿으면 펴지고, 다시 시도와 오류 복사
+#[gpui_kit::test]
+fn a_failed_sync_folds_into_the_sync_button(cx: &mut TestAppContext) {
+    let db = seeded("erd-fold", &[]);
+    seed_erd(&db);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    let fake = FakeDb::new(|_| {
+        Err(amber_core::ai::AiError {
+            code: "DB_CREDENTIAL".into(),
+            message: String::new(),
+            detail: Some("no read grant".into()),
+        })
+    });
+    plug_db(&mut ui, fake);
+    click(&mut ui, "app.rail.erd");
+    // 오래된 스냅샷이라 열면 다시 읽는다 — 가짜 DB 는 늘 실패한다
+    click(&mut ui, "erd-c1/svc_shop");
+    erd_canvas(&mut ui);
+    assert!(
+        ui.update(|_, cx| spike().read(cx).erd.error.is_none()),
+        "띠는 없다"
+    );
+    let pill = bounds(&mut ui, "erd-sync-fail");
+    assert!(ui.debug_bounds("erd-sync-fail-card").is_none(), "접혀 있다");
+    // 손이 닿으면 판으로 펴진다 — 원인과 내용이 갈라져 보인다
+    ui.simulate_mouse_move(pill.center(), None, Modifiers::none());
+    ui.run_until_parked();
+    let card = bounds(&mut ui, "erd-sync-fail-card");
+    assert!(card.size.width > pill.size.width * 2., "판으로 펴졌다");
+    assert!(
+        (card.right() - pill.right()).abs() <= px(1.) && (card.top() - pill.top()).abs() <= px(1.),
+        "오른쪽 위를 축으로"
+    );
+    let fail = ui.update(|_, cx| {
+        let s = spike().read(cx);
+        let f = s.erd.sync_failed.values().next().unwrap();
+        (f.cause.clone(), f.detail.clone(), f.text())
+    });
+    assert_eq!(fail.0, "The credential command failed");
+    assert_eq!(fail.1.as_deref(), Some("no read grant"));
+    // 오류 복사는 한 줄 그대로
+    click(&mut ui, "erd-sync-copy");
+    assert_eq!(
+        ui.read_from_clipboard().and_then(|c| c.text()),
+        Some(fail.2.clone())
+    );
+    assert!(
+        fail.2
+            .starts_with("Sync failed — The credential command failed — ")
+    );
+    // 바깥으로 나가면 다시 접힌다
+    ui.simulate_mouse_move(point(px(5.), px(5.)), None, Modifiers::none());
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("erd-sync-fail-card").is_none());
+    // 다시 시도 — 그 판 안에서 동기화를 다시 돌린다(또 실패하면 다시 접힌 오류)
+    let pill = bounds(&mut ui, "erd-sync-fail");
+    ui.simulate_mouse_move(pill.center(), None, Modifiers::none());
+    ui.run_until_parked();
+    let before = ui.update(|_, cx| {
+        spike()
+            .read(cx)
+            .erd
+            .sync_failed
+            .values()
+            .next()
+            .map(|f| f.at)
+    });
+    click(&mut ui, "erd-sync-retry");
+    erd_canvas(&mut ui);
+    let after = ui.update(|_, cx| {
+        spike()
+            .read(cx)
+            .erd
+            .sync_failed
+            .values()
+            .next()
+            .map(|f| f.at)
+    });
+    assert!(after.is_some() && after >= before, "다시 돌았다");
+    // 누르면 펴진 채로 남고, Esc 로 접는다
+    click(&mut ui, "erd-sync-fail");
+    ui.simulate_mouse_move(point(px(5.), px(5.)), None, Modifiers::none());
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("erd-sync-fail-card").is_some(), "고정됐다");
+    ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("erd-sync-fail-card").is_none(), "Esc 로 접힌다");
+}
+
 #[gpui_kit::test]
 fn syncing_an_erd_schema_writes_the_snapshot_and_shows_what_changed(cx: &mut TestAppContext) {
     let db = seeded("erd-sync", &[]);
@@ -4146,10 +4236,17 @@ fn syncing_an_erd_schema_writes_the_snapshot_and_shows_what_changed(cx: &mut Tes
     // 들어오면 스냅샷이 없는 스키마(svc_empty)를 한 번 채워 본다 — 실패는 연결 행과 띠에
     click(&mut ui, "app.rail.erd");
     erd_canvas(&mut ui);
-    let err = ui.update(|_, cx| spike().read(cx).erd.error.clone());
+    let err = ui.update(|_, cx| {
+        let s = spike().read(cx);
+        s.erd
+            .sync_failed
+            .iter()
+            .find(|(f, _)| f.ends_with("svc_empty"))
+            .map(|(_, f)| f.text())
+    });
     assert!(
         err.is_some_and(|e| e.starts_with("Sync failed")),
-        "동기화 실패 문구"
+        "그 스키마의 동기화 실패"
     );
     let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
     let row = || {

@@ -22,6 +22,37 @@ use crate::Spike;
 
 /// 한 연결의 스키마를 동시에 읽는 수
 const SYNC_WORKERS: usize = 3;
+
+/// 스키마 하나의 동기화 실패 — 그 스키마 머리의 동기화 단추가 접힌 오류(error_fold)가 된다
+pub struct SyncFail {
+    /// 무엇이 안 됐나(문구 사전의 원인) — 원인 사전에 없는 오류는 받은 글 그대로
+    pub cause: String,
+    /// 받은 자세한 내용 — 원인 문구에 이미 들어갔으면 없다
+    pub detail: Option<String>,
+    pub at: i64,
+}
+
+impl SyncFail {
+    fn new(e: &AiError, at: i64) -> Self {
+        let full = crate::ai::err_text(e);
+        let cause = crate::ai::err_text(&AiError {
+            code: e.code.clone(),
+            message: e.message.clone(),
+            detail: None,
+        });
+        let detail = e.detail.clone().filter(|_| full != cause);
+        Self { cause, detail, at }
+    }
+
+    /// 복사하고 CLI 가 돌려주는 한 줄 — "동기화 실패 — 원인 — 내용"
+    pub fn text(&self) -> String {
+        let msg = match &self.detail {
+            Some(d) => format!("{} — {d}", self.cause),
+            None => self.cause.clone(),
+        };
+        t_with("erd.db.syncFail", &[("msg", &msg)])
+    }
+}
 /// 옛 ERD 정리 띠를 다시 묻지 않는다
 const LEGACY_DISMISSED_KEY: &str = "amber.erd.legacy-dismissed";
 
@@ -131,6 +162,7 @@ impl Spike {
         if self.erd.syncing.contains(&folder) {
             return None;
         }
+        self.erd.sync_failed.remove(&folder);
         self.erd.syncing.insert(folder);
         self.erd.error = None;
         // 앞의 스냅샷은 읽기 전에 — 비교의 기준
@@ -199,10 +231,8 @@ impl Spike {
                     e.code.as_str()
                 };
                 let _ = amber_gpui::dbconn::mark_sync(&self.db, conn.id, Some(code));
-                self.erd.error = Some(t_with(
-                    "erd.db.syncFail",
-                    &[("msg", &crate::ai::err_text(&e))],
-                ));
+                let fail = SyncFail::new(&e, self.db.now());
+                self.erd.sync_failed.insert(folder, fail);
                 false
             }
         };

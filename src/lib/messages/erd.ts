@@ -12,6 +12,7 @@ const ko = {
   "erd.empty.connect": "데이터베이스 연결",
   "erd.noSnapshot": "아직 스냅샷이 없어요. 동기화하면 ERD 가 그려져요.",
   "erd.compileError": "ERD 를 만들지 못했어요: {msg}",
+  "erd.buildFailed": "만들기 실패",
 
   // 다이어그램 탭 시절 파일 정리
   "erd.legacy.body": "다이어그램 탭에 예전 방식으로 만든 ERD 파일 {n}개가 남아 있어요. 이제 ERD 탭이 DB 에서 바로 그려요.",
@@ -128,6 +129,10 @@ const ko = {
   "erd.db.syncingShort": "동기화 중…",
   "erd.db.synced": "동기화됨",
   "erd.db.syncFail": "동기화 실패 — {msg}",
+  "erd.db.syncFailed": "동기화 실패",
+  "erd.fold.retry": "다시 시도",
+  "erd.fold.copy": "오류 복사",
+  "erd.fold.copied": "복사됨",
   "erd.db.tree.syncHere": "이 스키마 동기화",
   "erd.db.tree.syncAll": "모든 스키마 동기화",
   "erd.db.tree.edit": "연결 편집",
@@ -172,6 +177,7 @@ const en: Record<keyof typeof ko, string> = {
   "erd.empty.connect": "Connect a database",
   "erd.noSnapshot": "No snapshot yet. Sync to draw the ERD.",
   "erd.compileError": "Could not build the ERD: {msg}",
+  "erd.buildFailed": "Build failed",
 
   "erd.legacy.body": "{n} ERD files from the old Diagrams tab are still there. The ERD tab now draws straight from the database.",
   "erd.legacy.keep": "Keep them",
@@ -286,6 +292,10 @@ const en: Record<keyof typeof ko, string> = {
   "erd.db.syncingShort": "Syncing…",
   "erd.db.synced": "Synced",
   "erd.db.syncFail": "Sync failed — {msg}",
+  "erd.db.syncFailed": "Sync failed",
+  "erd.fold.retry": "Retry",
+  "erd.fold.copy": "Copy error",
+  "erd.fold.copied": "Copied",
   "erd.db.tree.syncHere": "Sync this schema",
   "erd.db.tree.syncAll": "Sync every schema",
   "erd.db.tree.edit": "Edit connection",

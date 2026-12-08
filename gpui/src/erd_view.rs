@@ -603,6 +603,7 @@ pub struct ErdState {
     pub queued: HashSet<String>,
     pub diffs: HashMap<String, amber_gpui::schema_snapshot::SchemaDiff>,
     pub attempted: HashSet<String>,
+    pub sync_failed: HashMap<String, crate::erd_sync::SyncFail>,
     /// DB 와 키체인 — None 이면 amber-core. 시험과 찍기는 가짜를 꽂는다
     pub db: Option<Rc<dyn crate::erd_sync::DbBackend>>,
     /// DB 연결 모달(새 연결, 편집)
@@ -1437,8 +1438,11 @@ impl Spike {
         }
     }
 
-    /// Esc — 안쪽부터: [보기] 판, 정보창, 그다음 패널
+    /// Esc — 안쪽부터: 펴 둔 오류 판, [보기] 판, 정보창, 그다음 패널
     pub(crate) fn erd_escape(&mut self, cx: &mut Context<Self>) -> bool {
+        if crate::error_fold::unpin_all() {
+            return true;
+        }
         let c = &mut self.erd.canvas;
         if std::mem::take(&mut c.view_open) {
             return true;
@@ -1835,6 +1839,41 @@ impl Spike {
             cx.notify();
         });
         Some(crate::doc_tabs::strip("erd-tabs", tabs, on_move, k))
+    }
+
+    /// 접힌 오류 — 끝에 [오류 복사](복사 표시 §9.14, 복사는 컬럼 이름 복사와 같은 길)를 붙인다
+    fn erd_error_fold(
+        &self,
+        mut fold: crate::error_fold::Fold,
+        text: String,
+        k: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let reduce = cx.reduce_motion();
+        let copied = self.erd.canvas.copied.as_deref() == Some(text.as_str());
+        let copy_key: &'static str = if fold.key == "erd-sync-fail" {
+            "erd-sync-copy"
+        } else {
+            "erd-build-copy"
+        };
+        let copy = crate::day_card::button(copy_key, k, false, false)
+            .child(crate::copy_button::label(
+                copy_key,
+                copied,
+                t("erd.fold.copy"),
+                t("erd.fold.copied"),
+                12.,
+                k.text_2,
+                18.,
+                reduce,
+            ))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.erd_act(&Act::Copy(text.clone()), window, cx);
+                cx.notify();
+            }));
+        fold.actions.push(copy.into_any_element());
+        crate::error_fold::view(fold, k, reduce).into_any_element()
     }
 
     /// 탭의 X — 지금 것이면 오른쪽(없으면 왼쪽) 스키마로. 마지막이면 빈 안내(다시 들어와도 되살리지 않는다)
@@ -2504,6 +2543,21 @@ impl Spike {
                     ),
             )
             .child(div().flex_1())
+            .children(self.erd.canvas.error.clone().map(|e| {
+                self.erd_error_fold(
+                    crate::error_fold::Fold {
+                        key: "erd-build-fail",
+                        title: t("erd.buildFailed"),
+                        ago: None,
+                        cause: None,
+                        detail: Some(e.clone()),
+                        actions: Vec::new(),
+                    },
+                    t_with("erd.compileError", &[("msg", &e)]),
+                    k,
+                    cx,
+                )
+            }))
             .child(
                 crate::note_ai_view::segmented(
                     "seg-erd-mode",
@@ -2542,62 +2596,97 @@ impl Spike {
                 ),
             )
             .child({
-                // 동기화 — 도는 중, 마지막 동기화 시각, 처음
+                // 동기화 — 도는 중, 마지막 동기화 시각, 처음. 실패했으면 단추가 접힌 오류가 된다(다시 시도는 그 안에)
                 let syncing = self.erd.syncing.contains(&folder);
-                let label = if syncing {
-                    t("erd.db.syncingShort")
-                } else if let Some(s) = &snap {
-                    t_with(
-                        "erd.db.syncAgo",
-                        &[(
-                            "ago",
-                            &crate::notes_view::time_ago(s.synced_at, self.db.now()),
-                        )],
+                if let Some(f) = self.erd.sync_failed.get(&folder).filter(|_| !syncing) {
+                    let (c, p) = (conn.clone(), pref.name.clone());
+                    let retry = crate::error_fold::action(
+                        "erd-sync-retry",
+                        "refresh",
+                        t("erd.fold.retry"),
+                        k,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        if let Some(task) = this.erd_sync_one(&c, &p, cx) {
+                            task.detach();
+                        }
+                        cx.notify();
+                    }));
+                    self.erd_error_fold(
+                        crate::error_fold::Fold {
+                            key: "erd-sync-fail",
+                            title: t("erd.db.syncFailed"),
+                            ago: Some(crate::notes_view::time_ago(f.at, self.db.now())),
+                            cause: Some(f.cause.clone()),
+                            detail: f.detail.clone(),
+                            actions: vec![retry.into_any_element()],
+                        },
+                        f.text(),
+                        k,
+                        cx,
                     )
                 } else {
-                    t("erd.db.sync")
-                };
-                let (c, p) = (conn.clone(), pref.name.clone());
-                // Loading success(DESIGN §9.23) — 도는 동안 도는 표시만, 막 끝났으면(새 스냅샷) 2초 동안 초록 '동기화됨'
-                let since = crate::motion::since(&format!("erd-sync/{folder}"), syncing);
-                let fresh = snap
-                    .as_ref()
-                    .is_some_and(|s| self.db.now() - s.synced_at < 10_000);
-                let phase = if syncing {
-                    crate::loading_success::Phase::Busy
-                } else if since < crate::loading_success::DONE_SECS && fresh {
-                    crate::loading_success::Phase::Done
-                } else {
-                    crate::loading_success::Phase::Idle
-                };
-                let (inner, green) = crate::loading_success::content(
-                    "erd-sync",
-                    phase,
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(icon("refresh", 14.).text_color(k.text_2))
-                        .child(label)
-                        .into_any_element(),
-                    t("erd.db.synced"),
-                    k,
-                    cx.reduce_motion(),
-                );
-                crate::day_card::button("erd-sync", k, false, false)
-                    .when(green > 0.01, |b| {
-                        b.bg(crate::check_motion::mix(k.surface_2, k.success, green))
-                            .border_color(crate::check_motion::mix(k.glass_edge, k.success, green))
-                    })
-                    .child(inner)
-                    .when(!syncing, |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(task) = this.erd_sync_one(&c, &p, cx) {
-                                task.detach();
-                            }
-                            cx.notify();
-                        }))
-                    })
+                    let label = if syncing {
+                        t("erd.db.syncingShort")
+                    } else if let Some(s) = &snap {
+                        t_with(
+                            "erd.db.syncAgo",
+                            &[(
+                                "ago",
+                                &crate::notes_view::time_ago(s.synced_at, self.db.now()),
+                            )],
+                        )
+                    } else {
+                        t("erd.db.sync")
+                    };
+                    let (c, p) = (conn.clone(), pref.name.clone());
+                    // Loading success(DESIGN §9.23) — 도는 동안 도는 표시만, 막 끝났으면(새 스냅샷) 2초 동안 초록 '동기화됨'
+                    let since = crate::motion::since(&format!("erd-sync/{folder}"), syncing);
+                    let fresh = snap
+                        .as_ref()
+                        .is_some_and(|s| self.db.now() - s.synced_at < 10_000);
+                    let phase = if syncing {
+                        crate::loading_success::Phase::Busy
+                    } else if since < crate::loading_success::DONE_SECS && fresh {
+                        crate::loading_success::Phase::Done
+                    } else {
+                        crate::loading_success::Phase::Idle
+                    };
+                    let (inner, green) = crate::loading_success::content(
+                        "erd-sync",
+                        phase,
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(icon("refresh", 14.).text_color(k.text_2))
+                            .child(label)
+                            .into_any_element(),
+                        t("erd.db.synced"),
+                        k,
+                        cx.reduce_motion(),
+                    );
+                    crate::day_card::button("erd-sync", k, false, false)
+                        .when(green > 0.01, |b| {
+                            b.bg(crate::check_motion::mix(k.surface_2, k.success, green))
+                                .border_color(crate::check_motion::mix(
+                                    k.glass_edge,
+                                    k.success,
+                                    green,
+                                ))
+                        })
+                        .child(inner)
+                        .when(!syncing, |d| {
+                            d.on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(task) = this.erd_sync_one(&c, &p, cx) {
+                                    task.detach();
+                                }
+                                cx.notify();
+                            }))
+                        })
+                        .into_any_element()
+                }
             });
         let syncing = self.erd.syncing.contains(&folder);
         let body: AnyElement = match &snap {
@@ -2705,14 +2794,6 @@ impl Spike {
                         .mx(px(16.))
                         .mt(px(10.))
                         .child(e),
-                )
-            })
-            .when_some(self.erd.canvas.error.clone(), |d, e| {
-                d.child(
-                    crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
-                        .mx(px(16.))
-                        .mt(px(10.))
-                        .child(t_with("erd.compileError", &[("msg", &e)])),
                 )
             })
             .children(banner)
