@@ -893,6 +893,14 @@ impl Render for Spike {
                     cx.notify();
                 }
             }))
+            // ⌘W 는 탭부터 닫는다 — 모달이 떠 있거나 닫을 탭이 없으면 창 닫기(숨김)로 넘긴다
+            .on_action(cx.listener(|this, _: &shell::CloseWindow, _, cx| {
+                if this.shielded() || !this.close_current_tab(cx) {
+                    cx.propagate();
+                    return;
+                }
+                cx.notify();
+            }))
             // ⌥⌘C — 노트 탭에서 지금 노트의 경로 복사(NoteCrumb)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 let m = &e.keystroke.modifiers;
@@ -1414,6 +1422,33 @@ impl Spike {
             || self.erd.conn.is_some()
             || self.erd.confirm_disconnect.is_some()
             || self.erd.confirm_legacy
+    }
+
+    /// ⌘W — 지금 판의 탭을 X 와 같은 길로 닫는다. 닫을 탭이 없으면 false(창 닫기로 넘긴다)
+    fn close_current_tab(&mut self, cx: &mut Context<Self>) -> bool {
+        let w = match self.section {
+            Section::Notes => vault_pane::Which::Notes,
+            Section::Diagrams => vault_pane::Which::Diagrams,
+            Section::Erd => {
+                let Some(key) = self
+                    .erd
+                    .selected
+                    .clone()
+                    .filter(|k| self.erd.tabs.contains(k))
+                else {
+                    return false;
+                };
+                self.close_erd_tab(&key, cx);
+                return true;
+            }
+            _ => return false,
+        };
+        let ui = self.ui(w);
+        let Some(rel) = ui.selected.clone().filter(|r| ui.tabs.contains(r)) else {
+            return false;
+        };
+        self.close_doc_tab(w, &rel, cx);
+        true
     }
 
     /// .rail — 68px, 표식 + 작업공간 탭 + (아래로 밀린) 설정. 선을 긋지 않는다: 판과 같은 바닥이다

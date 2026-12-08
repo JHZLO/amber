@@ -5525,6 +5525,48 @@ fn close_window_hides_the_main_window(cx: &mut TestAppContext) {
     );
 }
 
+// ⌘W 는 지금 탭부터 닫고, 닫을 탭이 없을 때만 창을 숨긴다
+#[gpui_kit::test]
+fn cmd_w_closes_the_current_tab_before_the_window(cx: &mut TestAppContext) {
+    let db = seeded("cmdw-tabs", &[]);
+    for n in ["A", "B"] {
+        vault_note(&db, &format!("{n}.md"), &format!("# {n}\n"));
+    }
+    let dir = db.parent().unwrap().to_path_buf();
+    let mut ui = open(cx, &db);
+    let main = ui.update(|window, _| window.window_handle());
+    ui.update(|_, cx| crate::shell::menus(main, spike().downgrade(), cx));
+    ui.update(|window, _| window.activate_window());
+    click(&mut ui, "app.rail.notes");
+    click(&mut ui, "tree-A.md");
+    click(&mut ui, "tree-B.md");
+    let tabs = |ui: &mut VisualTestContext| {
+        ui.update(|_, cx| {
+            let s = spike().read(cx);
+            (s.notes.tabs.clone(), s.notes.selected.clone())
+        })
+    };
+    let hidden = || {
+        std::fs::read(dir.join(".window-state.json")).is_ok_and(|b| {
+            serde_json::from_slice::<serde_json::Value>(&b).unwrap()["main"]["visible"] == false
+        })
+    };
+    ui.simulate_keystrokes("cmd-w");
+    ui.run_until_parked();
+    assert_eq!(
+        tabs(&mut ui),
+        (vec!["A.md".to_string()], Some("A.md".to_string())),
+        "지금 탭을 닫고 옆 탭으로"
+    );
+    ui.simulate_keystrokes("cmd-w");
+    ui.run_until_parked();
+    assert_eq!(tabs(&mut ui), (vec![], None));
+    assert!(!hidden(), "탭을 닫는 동안 창은 그대로");
+    ui.simulate_keystrokes("cmd-w");
+    ui.run_until_parked();
+    assert!(hidden(), "닫을 탭이 없으면 창을 숨긴다");
+}
+
 #[gpui_kit::test]
 fn wheeling_over_the_side_column_folds_it_to_the_timetable_and_back(cx: &mut TestAppContext) {
     let db = seeded("side-fold", &[]);

@@ -1834,7 +1834,7 @@ impl Spike {
     }
 
     /// 탭의 X — 지금 것이면 오른쪽(없으면 왼쪽) 스키마로. 마지막이면 빈 안내(다시 들어와도 되살리지 않는다)
-    fn close_erd_tab(&mut self, key: &(String, String), cx: &mut Context<Self>) {
+    pub(crate) fn close_erd_tab(&mut self, key: &(String, String), cx: &mut Context<Self>) {
         let tabs = &mut self.erd.tabs;
         let Some(i) = tabs.iter().position(|t| t == key) else {
             return;
