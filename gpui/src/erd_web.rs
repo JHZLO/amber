@@ -173,6 +173,38 @@ impl ErdWeb {
         }
     }
 
+    /// 키보드를 GPUI 로 되돌린다 — 웹뷰를 누르면 AppKit 이 웹뷰를 first responder 로 삼고, GPUI 는 스스로 되찾지
+    /// 않는다. 웹뷰를 그대로 숨기면 창이 first responder 가 되어 앱 전체 입력이 죽는다
+    pub fn release_focus(&self) {
+        unsafe {
+            let win: *mut AnyObject = msg_send![&*self.web, window];
+            if win.is_null() {
+                return;
+            }
+            let fr: *mut AnyObject = msg_send![win, firstResponder];
+            let Some(ns_view) = AnyClass::get(c"NSView") else {
+                return;
+            };
+            let lost = if fr == win {
+                true
+            } else if fr.is_null() {
+                false
+            } else {
+                let is_view: Bool = msg_send![fr, isKindOfClass: ns_view];
+                is_view.as_bool() && {
+                    let inside: Bool = msg_send![fr, isDescendantOf: &*self.web];
+                    inside.as_bool()
+                }
+            };
+            if lost {
+                let parent: *mut AnyObject = msg_send![&*self.web, superview];
+                if !parent.is_null() {
+                    let _: Bool = msg_send![win, makeFirstResponder: parent];
+                }
+            }
+        }
+    }
+
     pub fn eval(&mut self, js: String) {
         if self.ready {
             self.eval_now(&js);
@@ -221,6 +253,9 @@ impl ErdWeb {
 
     pub fn set_hidden(&mut self, hidden: bool) {
         if self.hidden != hidden {
+            if hidden {
+                self.release_focus();
+            }
             self.hidden = hidden;
             unsafe {
                 let _: () = msg_send![&*self.web, setHidden: hidden];

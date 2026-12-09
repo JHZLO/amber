@@ -889,6 +889,12 @@ impl Render for Spike {
             .bg(k.bg)
             .text_color(fg)
             .track_focus(&self.focus)
+            // ERD 웹뷰가 쥔 키보드는 GPUI 쪽을 누르는 순간 되찾는다(erd_web::release_focus)
+            .capture_any_mouse_down(cx.listener(|this, _, _, _| {
+                if let Some(w) = this.erd.web.as_ref() {
+                    w.release_focus();
+                }
+            }))
             // 포커스가 이 화면 밖으로 빠져 있으면(입력칸이 닫혀 사라진 뒤 등) 누를 때 되찾는다
             .on_mouse_down(
                 MouseButton::Left,
