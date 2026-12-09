@@ -18,6 +18,9 @@ Rules:
 - **이미지 줄은 그대로 둔다.** `![...](_assets/...)` 같은 이미지 줄은 사용자가 붙인 스크린샷이다.
   경로와 파일 이름을 한 글자도 바꾸지 않고, 지우지 않고, 그 이미지가 보여 주는 내용을 설명하는 문단 곁에 남긴다.
   새 이미지 줄을 지어내지 않는다 — 없는 파일을 가리키면 깨진 그림이 된다.
+- **그림 파일 줄도 그대로 둔다.** `![](_assets/fig-….svg)` 는 앱이 ```svg 그림을 저장하면서 파일로 뺀 자리다 —
+  이미지 줄처럼 경로를 바꾸지 않고 지우지 않는다. 새 svg 그림은 언제나 ```svg 펜스로 쓴다(저장할 때 앱이 파일로 뺀다).
+  지시가 그 그림을 고치라고 하면 그 줄 자리에 고친 그림 전체를 ```svg 펜스로 쓴다.
 - 새 그림을 어느 형식으로 그릴지는 아래 "시각화" 절이 정한다. 어느 쪽이든 raw <svg> 를 펜스 밖에 두지 않는다.
 - In a mermaid code block, when a label needs double quotes, use #quot;. A backslash escape (\") is not supported by mermaid and breaks rendering.
 - Write in the language given by the [Output language] section. Keep code and technical terms as-is.

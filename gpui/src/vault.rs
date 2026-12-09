@@ -249,6 +249,15 @@ pub fn call_pure(
 /// 이미지 src 를 노트 폴더 기준 경로로 푼다(noteAssets.ts 의 resolveLocalSrc). 원격 URL, 스킴, 절대경로,
 /// 루트 밖으로 나가는 경로, 이미지가 아닌 확장자는 None — 그런 건 로컬에서 읽지 않는다
 pub fn resolve_local_src(base_dir: &str, src: &str) -> Option<String> {
+    resolve_local(base_dir, src, &["png", "jpg", "jpeg", "gif", "webp"])
+}
+
+/// 노트 그림 파일(`![](_assets/x.svg)`)을 같은 규칙으로 푼다 — 그림은 img 가 아니라 note 의 그림 길로 그린다
+pub fn resolve_local_svg(base_dir: &str, src: &str) -> Option<String> {
+    resolve_local(base_dir, src, &["svg"])
+}
+
+fn resolve_local(base_dir: &str, src: &str, exts: &[&str]) -> Option<String> {
     let raw = js_trim(src);
     let scheme = raw.split_once(':').is_some_and(|(s, _)| {
         s.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -261,7 +270,7 @@ pub fn resolve_local_src(base_dir: &str, src: &str) -> Option<String> {
     let rel = raw.split(['?', '#']).next().unwrap_or("");
     let rel = percent_decode(rel)?;
     let ext = rel.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
-    if !["png", "jpg", "jpeg", "gif", "webp"].contains(&ext.as_str()) {
+    if !exts.contains(&ext.as_str()) {
         return None;
     }
     let mut stack: Vec<&str> = base_dir.split('/').filter(|s| !s.is_empty()).collect();

@@ -11,6 +11,8 @@ type Lines<'a> = std::iter::Peekable<std::iter::Enumerate<std::str::Lines<'a>>>;
 pub enum Segment {
     Markdown(String),
     Svg(String),
+    /// 한 줄에 홀로 선 `![설명](경로.svg)` — 그림 파일. 경로는 노트 폴더 기준이라 그리는 쪽이 푼다
+    SvgFile(String),
     Mermaid(String),
     /// `<details><summary>제목</summary> … </details>` — 접고 펴는 카드(lib/mdDetails.ts).
     /// 안쪽은 같은 규칙으로 다시 쪼갠다. 닫는 태그가 없으면 끝까지 접힌다(브라우저와 같다)
@@ -156,6 +158,20 @@ pub fn split_lines(md: &str) -> Vec<(Segment, Vec<usize>)> {
             ));
             continue;
         }
+        if code.is_none()
+            && let Some(src) = svg_image(line)
+        {
+            if !text.trim().is_empty() {
+                out.push((
+                    Segment::Markdown(std::mem::take(&mut text)),
+                    std::mem::take(&mut idx),
+                ));
+            }
+            text.clear();
+            idx.clear();
+            out.push((Segment::SvgFile(src), Vec::new()));
+            continue;
+        }
         let was_code = code.is_some();
         match (fence(line), code) {
             (Some((c, n, _)), None) => code = Some((c, n)),
@@ -183,6 +199,17 @@ pub fn split_lines(md: &str) -> Vec<(Segment, Vec<usize>)> {
         out.push((Segment::Markdown(text), idx));
     }
     out
+}
+
+/// `![설명](경로.svg)` 만 있는 줄의 경로
+fn svg_image(line: &str) -> Option<String> {
+    let t = line.trim();
+    let rest = t.strip_prefix("![")?;
+    let (_, rest) = rest.split_once("](")?;
+    let src = rest.strip_suffix(')')?.trim();
+    let path = src.split(['?', '#']).next()?;
+    (!src.contains(char::is_whitespace) && path.to_ascii_lowercase().ends_with(".svg"))
+        .then(|| src.to_string())
 }
 
 /// str::lines 의 줄마다 md 안의 자리(줄바꿈 \n, \r\n 은 빼고)
@@ -489,6 +516,15 @@ mod tests {
         );
         let code = md.find("```rs").unwrap();
         assert_eq!(block_span(md, code + 7), Some(code..md.len() - 1));
+    }
+
+    #[test]
+    fn a_lone_svg_image_line_is_a_figure_file() {
+        use super::{Segment, split};
+        let md = "a\n![흐름](_assets/flow.svg)\nb ![x](y.svg) c\n![p](_assets/a.png)\n```\n![c](z.svg)\n```\n";
+        let segs = split(md);
+        assert!(matches!(&segs[1], Segment::SvgFile(p) if p == "_assets/flow.svg"));
+        assert_eq!(segs.len(), 3, "글 사이, 그림이 아닌 확장자, 코드 펜스 안은 글로 남는다");
     }
 
     #[test]

@@ -18,7 +18,7 @@
 
 import { globSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
@@ -295,13 +295,21 @@ export function svgBlocks(markdown) {
   return [...markdown.matchAll(/```svg\n([\s\S]*?)\n```/g)].map((m) => m[1]);
 }
 
+/** 한 줄에 홀로 선 그림 파일 `![설명](_assets/x.svg)` 의 경로 — 저장할 때 펜스가 이 꼴로 빠진다 */
+export function svgFiles(markdown) {
+  return [...markdown.matchAll(/^\s*!\[[^\]]*\]\(([^)\s]+\.svg)\)\s*$/gim)].map((m) => m[1]);
+}
+
 function* sources(args) {
   const paths = args.length ? args.flatMap((a) => (a.includes("*") ? globSync(a) : [a])) : globSync(join(VAULT, "**/*.md"));
   for (const path of paths.sort()) {
     const body = readFileSync(path, "utf8");
     const label = basename(path).replace(/\.(md|svg)$/, "");
     if (path.endsWith(".svg")) yield { label, index: 1, source: body };
-    else for (const [i, source] of svgBlocks(body).entries()) yield { label, index: i + 1, source };
+    else {
+      const figs = [...svgBlocks(body), ...svgFiles(body).map((f) => readFileSync(join(dirname(path), f), "utf8"))];
+      for (const [i, source] of figs.entries()) yield { label, index: i + 1, source };
+    }
   }
 }
 

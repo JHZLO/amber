@@ -76,7 +76,9 @@ fn toggle_meta(body: &str) -> String {
                     n[k] += 1;
                 }
             }
-            note::Segment::Svg(_) | note::Segment::Mermaid(_) => n[3] += 1,
+            note::Segment::Svg(_) | note::Segment::SvgFile(_) | note::Segment::Mermaid(_) => {
+                n[3] += 1
+            }
             note::Segment::Toggle { .. } => n[5] += 1,
         }
     }
@@ -116,7 +118,9 @@ pub(crate) fn text_origins(body: &str) -> Vec<Vec<std::ops::Range<usize>>> {
             match seg {
                 note::Segment::Markdown(_) => out.push(map),
                 note::Segment::Toggle { body, .. } => go(&body, &map, out),
-                note::Segment::Svg(_) | note::Segment::Mermaid(_) => {}
+                note::Segment::Svg(_)
+                | note::Segment::SvgFile(_)
+                | note::Segment::Mermaid(_) => {}
             }
         }
     }
@@ -137,6 +141,12 @@ fn blocks_of(src: &str, text_hex: &str, prefix: &str, cx: &mut App) -> Vec<Block
                 |e| Block::Broken(format!("svg: {e}").into()),
                 |fig| Block::Figure { fig, light: false },
             ),
+            note::Segment::SvgFile(rel) => svg_file(&rel)
+                .and_then(|src| figure::svg(&src, text_hex))
+                .map_or_else(
+                    |e| Block::Broken(format!("svg {rel}: {e}").into()),
+                    |fig| Block::Figure { fig, light: false },
+                ),
             note::Segment::Mermaid(src) => match figure::mermaid(&src) {
                 Ok(fig) => Block::Figure { fig, light: true },
                 Err(msg) => Block::MermaidFail { msg, src },
@@ -287,11 +297,25 @@ pub fn build_blocks(
     (blocks_of(src, text_hex, "", cx), sections)
 }
 
+thread_local! {
+    /// 지금 연 노트의 폴더(절대경로) — 그림 파일(`![](_assets/x.svg)`)을 여기서 푼다
+    static FIGURE_BASE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+fn svg_file(rel: &str) -> Result<String, String> {
+    let base = FIGURE_BASE
+        .with(|b| b.borrow().clone())
+        .ok_or_else(|| "노트 폴더 밖".to_string())?;
+    let path = vault::resolve_local_svg(&base, rel).ok_or_else(|| "경로".to_string())?;
+    std::fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
 /// 본문의 그림(토글 안까지) — (mermaid 인가, 원문)
 fn figure_sources(src: &str, out: &mut Vec<(bool, String)>) {
     for s in note::split(src) {
         match s {
             note::Segment::Svg(src) => out.push((false, src)),
+            note::Segment::SvgFile(rel) => out.extend(svg_file(&rel).ok().map(|s| (false, s))),
             note::Segment::Mermaid(src) => out.push((true, src)),
             note::Segment::Toggle { body, .. } => figure_sources(&body, out),
             note::Segment::Markdown(_) => {}
@@ -344,6 +368,7 @@ impl Spike {
                 .into_owned()
                 .into(),
         );
+        FIGURE_BASE.with(|b| *b.borrow_mut() = n.asset_base.as_ref().map(|s| s.to_string()));
         n.active_dir = dir;
         match vault::notes(&self.db).read_file(rel) {
             Ok(body) => {

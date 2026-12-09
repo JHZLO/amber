@@ -2,7 +2,9 @@
 // 파일로 두고, 본문에는 `![](_assets/<이름>)` 상대 링크만 남긴다. 본문이 가리키는 파일 찾기(asset_refs),
 // 그림 경로 풀기(resolve_local_src), 옮길 때 복사(copy_assets_for_move)는 vault.rs 에 있다.
 //
-// svg 는 받지 않는다 — 스크립트를 품을 수 있는 문서라 그림으로 들이지 않는다(노트의 그림은 ```svg 펜스가 맡는다).
+// 붙여넣는 svg 는 받지 않는다 — 스크립트를 품을 수 있는 문서라서다. 노트의 svg 그림은 저장할 때 ```svg 펜스를
+// `_assets/fig-<해시>.svg` 파일로 빼고 본문에는 `![](_assets/…svg)` 한 줄만 남긴다(svg_files_out). 읽기 화면은 그 줄을
+// 펜스와 같은 그림 길(resvg)로 그린다 — 브라우저처럼 스크립트를 돌리지 않는다.
 
 use chrono::{Local, TimeZone};
 use serde_json::Value as Json;
@@ -96,6 +98,63 @@ pub fn save_note_image(db: &Db, dir: &str, data: &[u8], mime: &str, now_ms: i64)
     let name = asset_file_name(now_ms, ext, &random_suffix());
     std::fs::write(folder.join(&name), data).map_err(|e| e.to_string())?;
     Ok(name)
+}
+
+/// 본문의 ```svg 펜스를 `<dir>/_assets/fig-<내용 해시>.svg` 로 쓰고 그 자리에 `![](_assets/…)` 한 줄을 둔다.
+/// 이름이 내용에서 나와 다시 저장해도 같은 파일이다. 다른 코드 펜스 안은 건드리지 않는다
+pub fn svg_files_out(db: &Db, dir: &str, md: &str) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut out = String::with_capacity(md.len());
+    let mut lines = md.split_inclusive('\n');
+    // 그림이 아닌 코드 펜스 안인지 — 여는 펜스의 문자와 길이
+    let mut code: Option<(char, usize)> = None;
+    while let Some(line) = lines.next() {
+        let t = line.trim();
+        let fence = ['`', '~'].into_iter().find_map(|c| {
+            let n = t.chars().take_while(|&x| x == c).count();
+            (n >= 3).then(|| (c, n, t[n..].trim()))
+        });
+        match (code, fence) {
+            (None, Some(('`', 3, "svg"))) => {
+                let mut body = String::new();
+                let mut closed = false;
+                for inner in lines.by_ref() {
+                    if inner.trim() == "```" {
+                        closed = true;
+                        break;
+                    }
+                    body.push_str(inner);
+                }
+                if !closed || body.trim().is_empty() {
+                    // 닫히지 않은 펜스는 쓰던 중이다 — 그대로 둔다
+                    out.push_str(line);
+                    out.push_str(&body);
+                    continue;
+                }
+                let svg = format!("{}\n", body.trim_end());
+                let hash = Sha256::digest(svg.as_bytes());
+                let name = format!(
+                    "fig-{}.svg",
+                    hash[..6].iter().map(|b| format!("{b:02x}")).collect::<String>()
+                );
+                let folder = db.at(&format!("{dir}/{ASSET_DIR}"));
+                std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+                std::fs::write(folder.join(&name), svg).map_err(|e| e.to_string())?;
+                let indent = &line[..line.len() - line.trim_start().len()];
+                out.push_str(&format!("{indent}![](_assets/{name})\n"));
+            }
+            (None, Some((c, n, _))) => {
+                code = Some((c, n));
+                out.push_str(line);
+            }
+            (Some((open, len)), Some((c, n, info))) if c == open && n >= len && info.is_empty() => {
+                code = None;
+                out.push_str(line);
+            }
+            _ => out.push_str(line),
+        }
+    }
+    Ok(out)
 }
 
 /// Finder 에서 끌어다 놓은 파일(절대경로)을 노트 폴더의 `_assets/` 로 복사한다

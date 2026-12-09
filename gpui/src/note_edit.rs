@@ -327,6 +327,14 @@ impl Spike {
             self.notes.prompt = Some(NotePrompt::Conflict { disk: cur });
             return;
         }
+        let dir = vault::note_dir_path(&tree, &rel);
+        let draft = match amber_gpui::note_assets::svg_files_out(&self.db, &dir, &draft) {
+            Ok(d) => d,
+            Err(e) => {
+                self.notes.read_error = Some(e);
+                return;
+            }
+        };
         if let Err(e) = tree.write_file(&rel, &draft) {
             self.notes.read_error = Some(e);
             return;
