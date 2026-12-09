@@ -5,7 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-gpui-kit = "=0.9.0"
+# 노트 편집기의 마크다운 칠(tree-sitter 문법)
+gpui-kit = { version = "=0.9.0", features = ["tree-sitter-markdown", "tree-sitter-markdown-inline"] }
 rusqlite = { version = "0.37", features = ["bundled", "functions"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: 설정에 저장하는 JSON 이 JS 의 JSON.stringify 와 같은 키 순서여야 한다

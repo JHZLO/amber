@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use amber_gpui::i18n::{t, t_with};
 use amber_gpui::vault;
-use gpui_kit::component::input::{InputEditsEvent, InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{Editor, EditorState, InputEditsEvent, InputEvent};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -19,7 +19,7 @@ use crate::theme::Tokens;
 use crate::{Spike, dialog, hex};
 
 pub struct NoteEdit {
-    pub state: Entity<TextareaState>,
+    pub state: Entity<EditorState>,
     pub preview: Vec<Block>,
     pub dirty: bool,
     /// 원문 칸에 고른 구간이 있나 — '선택 수정' 단추가 켜진다(바뀔 때만 다시 그린다)
@@ -99,7 +99,13 @@ impl Spike {
     pub(crate) fn start_note_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let body = self.notes.body.clone();
         let state = cx.new(|cx| {
-            let mut s = TextareaState::new(window, cx);
+            // 마크다운 문법을 칠한다 — 줄 번호 없이 글처럼 감싼다
+            let mut s = EditorState::new(window, cx)
+                .language("markdown")
+                .line_number(false)
+                // ⌘F 는 노트의 찾기(note_page_find)가 받는다
+                .searchable(false)
+                .soft_wrap(true);
             s.set_value(body.clone(), window, cx);
             s
         });
@@ -406,7 +412,7 @@ impl Spike {
                     .line_height(relative(1.6))
                     // 입력칸은 제 글자 크기(text_sm 14px, 줄 1.25rem)를 스스로 깐다 — 칸에도 같은 값을 줘야 13px, 1.6 이 된다
                     .child(
-                        Textarea::new(&edit.state)
+                        Editor::new(&edit.state)
                             .appearance(false)
                             .h(relative(1.))
                             .text_size(px(13.))

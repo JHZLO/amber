@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use amber_gpui::i18n::t;
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState, TextareaState};
 use gpui_kit::*;
 
 use crate::Spike;
@@ -32,6 +32,11 @@ pub fn init(cx: &mut App) {
                 .detach();
         },
     )
+    .detach();
+    cx.observe_new(|_: &mut EditorState, _, cx: &mut Context<EditorState>| {
+        cx.subscribe_self(|_, ev: &InputEvent, cx| mark(ev, cx.entity_id(), cx))
+            .detach();
+    })
     .detach();
 }
 

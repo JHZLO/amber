@@ -7,7 +7,7 @@
 use std::ops::Range;
 
 use amber_gpui::i18n::t;
-use gpui_kit::component::input::{BufferPoint, Input, InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{BufferPoint, Input, InputEvent, InputState, EditorState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -84,7 +84,7 @@ fn clear_custom_marks(cx: &mut App) {
 /// 글자는 그 위에 다시 쓴다 — 지금 앱은 거울판을 글자 밑에 깔아 글자 색이 칠에 물들지 않는다.
 /// 칠은 글자 높이만(<mark> 의 줄 상자), 보이는 줄의 결과만, 접혀 넘어간 결과는 화면 줄마다 한 조각
 pub(crate) fn paint_src_find(
-    state: &Entity<TextareaState>,
+    state: &Entity<EditorState>,
     hits: &[Range<usize>],
     cur: usize,
     dark: bool,
