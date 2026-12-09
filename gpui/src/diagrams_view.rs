@@ -345,7 +345,13 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .child(self.tree_pane(w, width, body_w, k, cx))
+            .map(|d| {
+                if self.tree_folded {
+                    d.child(self.tree_rail(k, cx))
+                } else {
+                    d.child(self.tree_pane(w, width, body_w, k, cx))
+                }
+            })
             .child(
                 div()
                     .flex_1()

@@ -497,6 +497,82 @@ impl Spike {
                     },
                 )),
             )
+            .child(self.tree_fold_btn(k, cx))
+    }
+
+    /// 탐색기 접기 단추 — 노트, 다이어그램, ERD 가 같은 상태를 쓴다
+    pub(crate) fn tree_fold_btn(&self, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (bg, text) = (k.surface_2, k.text);
+        div()
+            .id("tree-fold")
+            .tag("tree-fold")
+            .size(px(24.))
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(bg).text_color(text))
+            .tooltip(crate::tip::tip(t("common.tree.fold")))
+            .child(icon("chevron-left", 14.).text_color(k.text_2))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.toggle_tree_fold();
+                cx.notify();
+            }))
+    }
+
+    /// 접힌 탐색기 자리 — 좁은 막대에 펼치기 단추 하나
+    pub(crate) fn tree_rail(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
+        let (bg, text) = (k.surface_2, k.text);
+        div()
+            .flex_shrink_0()
+            .h_full()
+            .pt(px(8.))
+            .pb(px(8.))
+            .pl(px(8.))
+            .pr(px(4.))
+            .child(
+                div()
+                    .h_full()
+                    .w(px(32.))
+                    .pt(px(8.))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .border_1()
+                    .border_color(k.glass_edge)
+                    .rounded(px(16.))
+                    .bg(k.box_fill)
+                    .shadow(k.glass_shadow(false))
+                    .child(
+                        div()
+                            .id("tree-unfold")
+                            .tag("tree-unfold")
+                            .size(px(24.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(5.))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(bg).text_color(text))
+                            .tooltip(crate::tip::tip(t("common.tree.unfold")))
+                            .child(icon("chevron-right", 14.).text_color(k.text_2))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_tree_fold();
+                                cx.notify();
+                            })),
+                    ),
+            )
+    }
+
+    pub(crate) fn toggle_tree_fold(&mut self) {
+        self.tree_folded = !self.tree_folded;
+        let _ = amber_gpui::prefs::set(
+            &self.db,
+            "amber.treeFolded",
+            if self.tree_folded { "1" } else { "0" },
+        );
     }
 
     fn tree_list(&self, w: Which, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {

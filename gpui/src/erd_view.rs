@@ -1731,7 +1731,13 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .child(self.erd_tree(width, body_w, k, cx))
+            .map(|d| {
+                if self.tree_folded {
+                    d.child(self.tree_rail(k, cx))
+                } else {
+                    d.child(self.erd_tree(width, body_w, k, cx))
+                }
+            })
             .child(
                 div()
                     .flex_1()
@@ -1948,7 +1954,8 @@ impl Spike {
                         this.open_conn_modal(None, window, cx);
                         cx.notify();
                     })),
-            );
+            )
+            .child(self.tree_fold_btn(k, cx));
         let view = self.erd_tree_view();
         let count = self.tree_find_matches(crate::note_find::FindIn::Erd).len();
         let body: AnyElement = match &self.erd.connections {

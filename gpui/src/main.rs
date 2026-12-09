@@ -213,6 +213,8 @@ struct Spike {
     first_frame: bool,
     /// 마지막으로 적어 둔 열린 탭(doc_tabs::save) — 바뀔 때만 다시 쓴다
     tabs_saved: String,
+    /// 노트, 다이어그램, ERD 의 왼쪽 탐색기를 접었나(⌘\\)
+    tree_folded: bool,
     /// Esc 로 닫기 전에 묻기 — 모달마다 연 뒤 친 게 있나(close_dirty.rs)
     close_dirty: close_dirty::CloseDirty,
     /// 창 높이(그릴 때마다) — vh 로 잰 최대 높이(내용 보기의 50vh 등)
@@ -401,6 +403,7 @@ impl Spike {
             started,
             first_frame: false,
             tabs_saved: String::new(),
+            tree_folded: false,
             close_dirty: Default::default(),
             view_h: 920.,
             view_w: 1440.,
@@ -1000,6 +1003,17 @@ impl Render for Spike {
                         cx.stop_propagation();
                         return;
                     }
+                    if key == "\\"
+                        && matches!(
+                            this.section,
+                            Section::Notes | Section::Diagrams | Section::Erd
+                        )
+                    {
+                        this.toggle_tree_fold();
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                     if key == "," {
                         this.open_settings(cx);
                         cx.stop_propagation();
@@ -1454,6 +1468,8 @@ impl Spike {
 
     /// 첫 화면에서 — 남아 있는 파일의 탭만 되살리고, 고른 탭을 다시 연다(ERD 의 고른 스키마는 erd_view 가 따로 기억한다)
     fn restore_tabs(&mut self, cx: &mut Context<Self>) {
+        self.tree_folded =
+            amber_gpui::prefs::get(&self.db, "amber.treeFolded").as_deref() == Some("1");
         let Some(v) = amber_gpui::prefs::get(&self.db, TABS_KEY)
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         else {

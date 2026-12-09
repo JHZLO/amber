@@ -118,9 +118,7 @@ pub(crate) fn text_origins(body: &str) -> Vec<Vec<std::ops::Range<usize>>> {
             match seg {
                 note::Segment::Markdown(_) => out.push(map),
                 note::Segment::Toggle { body, .. } => go(&body, &map, out),
-                note::Segment::Svg(_)
-                | note::Segment::SvgFile(_)
-                | note::Segment::Mermaid(_) => {}
+                note::Segment::Svg(_) | note::Segment::SvgFile(_) | note::Segment::Mermaid(_) => {}
             }
         }
     }
@@ -514,7 +512,13 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .child(self.tree_pane(Which::Notes, width, body_w, k, cx))
+            .map(|d| {
+                if self.tree_folded {
+                    d.child(self.tree_rail(k, cx))
+                } else {
+                    d.child(self.tree_pane(Which::Notes, width, body_w, k, cx))
+                }
+            })
             .child(
                 div()
                     .flex_1()
