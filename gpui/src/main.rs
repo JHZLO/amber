@@ -604,6 +604,7 @@ impl Render for Spike {
             if let Some(e) = self.notes.edit.as_mut() {
                 e.focused = e.state.read(cx).focus_handle(cx).is_focused(window);
             }
+            self.sync_preview_scroll(cx);
         }
         // 포커스는 창이 있어야 안다 — 할 일 입력칸의 테두리, 아래 선을 칠할 몫
         let focused = |h: FocusHandle| h.is_focused(window);

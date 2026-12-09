@@ -32,6 +32,10 @@ pub struct NoteEdit {
     pub drop: Option<ExternalPaths>,
     /// 원문 칸에 포커스가 있나 — 테두리가 진해진다(.textarea:focus). 그리기 전에 단다
     pub focused: bool,
+    /// 미리보기 칸의 스크롤 — 원문 칸을 굴리면 같은 비율로 따라간다(sync_preview_scroll)
+    pub preview_scroll: ScrollHandle,
+    /// 지난번에 본 원문 칸의 첫 줄 — 원문이 굴렀을 때만 미리보기를 옮긴다(미리보기를 따로 굴려도 되돌리지 않게)
+    src_top: Option<usize>,
 }
 
 // 토글 단축키 — 지금 앱 mdDetails.ts 의 toggleShortcut / toggleTitleEnter. 자리는 바이트(입력칸과 같다).
@@ -109,6 +113,8 @@ impl Spike {
             s.set_value(body.clone(), window, cx);
             s
         });
+        // 원문 칸이 굴러 다시 그려질 때 미리보기도 따라가게 — 판을 다시 그린다(sync_preview_scroll)
+        cx.observe(&state, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&state, window, |this, input, ev: &InputEvent, _, cx| {
             if let InputEvent::Change = ev {
                 let dirty = input.read(cx).value().as_ref() != this.notes.body;
@@ -186,7 +192,29 @@ impl Spike {
             image_error: None,
             drop: None,
             focused: true,
+            preview_scroll: ScrollHandle::new(),
+            src_top: None,
         });
+    }
+
+    /// 원문 칸이 굴렀으면 미리보기를 같은 비율(첫 줄 / 넘길 수 있는 줄)로 옮긴다
+    pub(crate) fn sync_preview_scroll(&mut self, cx: &mut Context<Self>) {
+        let Some(e) = self.notes.edit.as_mut() else {
+            return;
+        };
+        let st = e.state.read(cx);
+        let Some(rows) = st.visible_row_range() else {
+            return;
+        };
+        if e.src_top == Some(rows.start) {
+            return;
+        }
+        e.src_top = Some(rows.start);
+        let total = st.value().lines().count().max(1);
+        let span = total.saturating_sub(rows.len()).max(1);
+        let ratio = (rows.start as f32 / span as f32).clamp(0., 1.);
+        let max = e.preview_scroll.max_offset().y;
+        e.preview_scroll.set_offset(point(px(0.), -max * ratio));
     }
 
     /// 원문 칸의 Enter — 토글 제목 줄이면 본문 자리로, 아니면 입력칸에 넘긴다(줄바꿈)
@@ -453,6 +481,7 @@ impl Spike {
                 div()
                     .id("note-preview")
                     .tag("note-preview")
+                    .track_scroll(&edit.preview_scroll)
                     .flex_1()
                     .min_w_0()
                     .h_full()
