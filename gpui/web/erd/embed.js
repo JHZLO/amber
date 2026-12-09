@@ -1,0 +1,196 @@
+// ERD 탭 — resin 플레이그라운드(gpui/vendor/resin-playground/index.html)를 고치지 않고 Amber 안에 띄우는 다리.
+// erd_web.rs 가 플레이그라운드의 <head> 맨 앞에 window.__amberSeed 와 이 스크립트를 넣는다. 플레이그라운드보다 먼저 돈다.
+// - 저장소는 메모리에만: localStorage 를 바꿔 끼우고 IndexedDB 를 막는다(resin 랜딩의 데모와 같은 수). 처음 문서, 테마,
+//   접힌 편집기는 이 저장소에 미리 넣어 둔다
+// - 새 원문(동기화)은 플레이그라운드가 원래 읽는 #erd: 공유 링크로 넣는다 — 지금 보기 설정(컬럼, 감사 표, 선)은 그대로
+// - 전체 화면 단추는 Amber 의 판 전체 화면으로, 내려받기는 Amber 가 받아 ~/Downloads 에 쓴다
+// Rust → 웹: amber.load(source, title), amber.theme(dark), amber.fullscreen(on), amber.reveal(table), amber.find(), amber.escape()
+// 웹 → Rust(window.webkit.messageHandlers.amber): ready, focus, open, fullscreen, download
+(function () {
+  "use strict";
+  var seed = window.__amberSeed || { code: "", title: "Schema", dark: false };
+  var post = function (m) {
+    try { window.webkit.messageHandlers.amber.postMessage(JSON.stringify(m)); } catch (e) { /* 브라우저에서 열었다 */ }
+  };
+
+  // ---- 메모리 저장소 ----
+  var mem = {};
+  var store = {
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem: function (k, v) { mem[k] = String(v); },
+    removeItem: function (k) { delete mem[k]; },
+    clear: function () { mem = {}; },
+    key: function (i) { return Object.keys(mem)[i] || null; },
+    get length() { return Object.keys(mem).length; },
+  };
+  try { Object.defineProperty(window, "localStorage", { value: store, configurable: true }); } catch (e) {}
+  try { Object.defineProperty(window, "indexedDB", { value: { open: function () { throw new Error("no storage in Amber"); } }, configurable: true }); } catch (e) {}
+  var initial = { code: seed.code, columns: "all", audit: "collapse", edges: "angular", related: null, base: null };
+  store.setItem("resin.documents.v1", JSON.stringify({
+    version: 1, active: "amber",
+    documents: [{ id: "amber", title: seed.title, updated: 0, state: initial, revisions: [], views: [], imported: null }],
+  }));
+  store.setItem("resin.theme", seed.dark ? "dark" : "light");
+  store.setItem("resin.editor", "hidden");
+  // 별 개수는 묻지 않는다(단추는 숨긴다) — 한 시간 동안 새로 묻지 않게 0 을 넣어 둔다
+  store.setItem("resin.stars", JSON.stringify({ n: 0, at: Date.now() }));
+
+  // 주소는 바뀌지 않는다. 플레이그라운드가 쓰려던 공유 링크만 기억한다 — 다음 원문을 넣을 때 지금 보기 설정을 이어받는다
+  var lastHash = "";
+  var remember = function (url) {
+    var s = String(url == null ? "" : url);
+    var i = s.indexOf("#erd:");
+    if (i >= 0) lastHash = s.slice(i);
+  };
+  history.replaceState = function (_s, _t, url) { remember(url); };
+  history.pushState = function (_s, _t, url) { remember(url); };
+
+  // ---- 공유 링크(playground/share.ts 와 같은 꼴: deflate-raw + base64url) ----
+  var PREFIX = "#erd:";
+  function encode(state) {
+    var bytes = new TextEncoder().encode(JSON.stringify(state));
+    var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return new Response(stream).arrayBuffer().then(function (buf) {
+      var bin = "";
+      var u = new Uint8Array(buf);
+      for (var i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+      return PREFIX + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    });
+  }
+  function decode(hash) {
+    if (!hash.startsWith(PREFIX)) return Promise.resolve(null);
+    try {
+      var b64 = hash.slice(PREFIX.length).replace(/-/g, "+").replace(/_/g, "/");
+      var bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+      var bytes = Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
+      var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Response(stream).text().then(JSON.parse, function () { return null; });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+
+  // ---- 전체 화면: resin 의 단추 그대로, 덮는 것은 Amber 의 판 ----
+  var full = false;
+  try {
+    Object.defineProperty(Document.prototype, "fullscreenElement", { get: function () { return full ? document.documentElement : null; }, configurable: true });
+  } catch (e) {}
+  var askFull = function () { post({ kind: "fullscreen" }); return Promise.resolve(); };
+  Element.prototype.requestFullscreen = askFull;
+  Document.prototype.exitFullscreen = askFull;
+
+  // ---- 내려받기: 웹뷰는 파일을 받지 않는다 — 내용을 Amber 에 넘긴다 ----
+  var fileName = function (t) { return (String(t).replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[-.]+/, "") || "schema").replace(/\.erd$/, ""); };
+  var fileTitle = fileName(seed.title);
+  var click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.download && this.href.startsWith("blob:")) {
+      // 동기화로 새 원문을 받으면 플레이그라운드는 문서를 "Shared schema" 로 새로 만든다 — 파일 이름은 스키마 이름으로
+      var name = this.download.replace(/^Shared-schema(?=\.)/, fileTitle);
+      fetch(this.href).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+        var bin = "";
+        var u = new Uint8Array(buf);
+        for (var i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+        post({ kind: "download", name: name, data: btoa(bin) });
+      });
+      return;
+    }
+    return click.call(this);
+  };
+  // 그 밖의 링크는 이 판을 떠나게 하지 않는다
+  document.addEventListener("click", function (e) {
+    var a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (a && !a.download) e.preventDefault();
+  }, true);
+
+  // ---- Amber 안에서 뜻이 없는 것만 숨긴다: 홈 링크, 문서 고르기, 테마(Amber 를 따른다), 문서, GitHub ----
+  var style = document.createElement("style");
+  style.textContent = ".corner-left > .corner:first-child, #theme, .link-docs, .link-source { display: none !important; }";
+  document.head.appendChild(style);
+
+  var byId = function (id) { return document.getElementById(id); };
+  function setTheme(dark) {
+    var want = dark ? "dark" : "light";
+    store.setItem("resin.theme", want);
+    var b = byId("theme");
+    for (var i = 0; b && i < 3 && b.dataset.mode !== want; i++) b.click();
+  }
+  var paletteOpen = function () { var p = byId("palette"); return p && !p.hidden; };
+  // Esc 로 닫을 것이 열려 있나(정보창, 컬럼 카드, 찾기, 대화 상자, 하나만 보기)
+  function openNow() {
+    var pop = byId("pop"), ins = byId("inspector");
+    return Boolean((pop && !pop.hidden) || (ins && !ins.hidden) || paletteOpen() || document.querySelector("dialog[open]") || byId("related-pill") && !byId("related-pill").hidden);
+  }
+  var wasOpen = null;
+  function reportOpen() {
+    var now = openNow();
+    if (now !== wasOpen) { wasOpen = now; post({ kind: "open", open: now }); }
+  }
+  var key = function (k, meta) {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: Boolean(meta), bubbles: true, cancelable: true }));
+  };
+
+  var current = seed.code;
+  var queue = Promise.resolve();
+  window.amber = {
+    load: function (source, title) {
+      if (title) fileTitle = fileName(title);
+      if (source === current) return;
+      current = source;
+      queue = queue.then(function () {
+        return decode(lastHash).then(function (prev) {
+          var next = Object.assign({}, initial, prev || {}, { code: source, related: null, service: null, base: null, view: {}, reading: false });
+          return encode(next);
+        }).then(function (hash) {
+          lastHash = hash;
+          location.hash = hash;
+          // 플레이그라운드가 새 원문을 받아 표를 다시 셀 때까지(찾기, 표 열기가 새 표를 보게)
+          return new Promise(function (r) { setTimeout(r, 400); });
+        });
+      });
+    },
+    theme: setTheme,
+    fullscreen: function (on) {
+      full = Boolean(on);
+      document.dispatchEvent(new Event("fullscreenchange"));
+    },
+    // 트리, 개요에서 고른 표 — 플레이그라운드의 찾기(⌘K)로 골라 정보창을 연다
+    reveal: function (table) {
+      queue = queue.then(function () {
+        return new Promise(function (done) {
+          var tries = 0;
+          (function attempt() {
+            key("k", true);
+            var input = byId("palette-input");
+            input.value = table;
+            input.dispatchEvent(new Event("input"));
+            var rows = document.querySelectorAll("#palette-list .pal-row");
+            var hit = null;
+            for (var i = 0; i < rows.length; i++) {
+              var n = rows[i].querySelector(".pal-name");
+              if (n && n.textContent === table) { hit = rows[i]; break; }
+            }
+            if (hit) { hit.click(); return done(); }
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            if (++tries < 30) setTimeout(attempt, 100); else done();
+          })();
+        });
+      });
+    },
+    find: function () { key("k", true); },
+    escape: function () { key("Escape"); },
+  };
+
+  // 안쪽이 다 닫힌 뒤의 Esc 는 Amber 의 전체 화면을 닫는다(진짜 전체 화면에서 Esc 가 하는 일)
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && full && !openNow()) post({ kind: "fullscreen" });
+  }, true);
+  // 웹뷰를 눌렀다 — Amber 의 입력칸이 쥔 포커스를 놓게
+  window.addEventListener("focus", function () { post({ kind: "focus" }); });
+  window.addEventListener("pointerdown", function () { post({ kind: "focus" }); }, true);
+  document.addEventListener("DOMContentLoaded", function () {
+    setTheme(seed.dark);
+    new MutationObserver(reportOpen).observe(document.body, { attributes: true, attributeFilter: ["hidden", "open"], subtree: true });
+  });
+  window.addEventListener("load", function () { post({ kind: "ready" }); });
+})();

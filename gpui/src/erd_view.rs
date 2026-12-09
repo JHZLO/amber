@@ -33,9 +33,6 @@ pub const LIST_PANE: crate::pane::PaneGrab = crate::pane::PaneGrab {
     on_right: false,
 };
 const SELECTED_KEY: &str = "amber.erd.selected";
-const VIEW_KEY: &str = "amber.erd.view";
-const PANEL_KEY: &str = "amber.erd.panel";
-const PANEL_MIN: f32 = 360.;
 
 #[derive(Default)]
 pub struct ErdState {
@@ -78,15 +75,12 @@ pub struct ErdState {
     pub confirm_disconnect: Option<DbConnection>,
     /// 끊기가 도는 중
     pub busy: bool,
-    /// 그림 — resin 뷰어를 띄운 웹뷰(erd_web.rs). 보기, 패널, 찾기는 웹이 갖는다
+    /// 그림 — resin 플레이그라운드를 띄운 웹뷰(erd_web.rs). 보기, 패널, 찾기는 웹이 갖는다
     pub web: Option<amber_gpui::erd_web::ErdWeb>,
-    /// 웹에 보낸 그림(erd_drawing_id)과 테마
+    /// 웹에 보낸 그림(erd_drawing_id)과 테마(어두운가)
     pub web_key: String,
-    pub web_theme: String,
-    /// 웹이 그려 보인 그림, 그리기 오류
-    pub web_drawn: Option<String>,
-    pub web_error: Option<String>,
-    /// 웹에 Esc 로 닫을 것([보기] 판, 정보창, 패널)이 열려 있다
+    pub web_dark: Option<bool>,
+    /// 웹에 Esc 로 닫을 것(정보창, 컬럼 카드, 찾기, 대화 상자)이 열려 있다
     pub web_open: bool,
     /// 웹의 전체 화면 단추가 보이는 상태
     pub web_full: Option<bool>,
@@ -283,13 +277,13 @@ impl Spike {
             })
             .detach();
         }
-        let theme = web_theme(&Tokens::get(cx));
-        if self.erd.web_theme != theme
+        let dark = Tokens::get(cx).dark;
+        if self.erd.web_dark != Some(dark)
             && let Some(w) = self.erd.web.as_mut()
-            && w.is_ready()
+            && w.is_started()
         {
-            w.eval(theme.clone());
-            self.erd.web_theme = theme;
+            w.eval(format!("amber.theme({dark})"));
+            self.erd.web_dark = Some(dark);
         }
         let full = self.erd.fullscreen;
         if self.erd.web_full != Some(full)
@@ -316,6 +310,7 @@ impl Spike {
             return;
         };
         let audit = pref_audit(pref);
+        let title = pref.name.clone();
         let Some(drawing_id) = self.erd_drawing_id() else {
             return;
         };
@@ -328,23 +323,29 @@ impl Spike {
                 .background_executor()
                 .spawn(async move { amber_gpui::erd_gen::generate_erd(&snap, Some(audit)).source })
                 .await;
-            let _ = this.update(cx, |s, _| {
+            let _ = this.update(cx, |s, cx| {
                 if s.erd.web_key != drawing_id {
                     return;
                 }
+                let dark = Tokens::get(cx).dark;
                 if let Some(w) = s.erd.web.as_mut() {
-                    w.eval(format!(
-                        "amber.load({}, {})",
-                        serde_json::to_string(&src).unwrap(),
-                        serde_json::to_string(&drawing_id).unwrap()
-                    ));
+                    if w.is_started() {
+                        w.eval(format!(
+                            "amber.load({}, {})",
+                            serde_json::to_string(&src).unwrap(),
+                            serde_json::to_string(&title).unwrap()
+                        ));
+                    } else {
+                        w.start(&src, &title, dark);
+                        s.erd.web_dark = Some(dark);
+                    }
                 }
             });
         })
         .detach();
     }
 
-    /// 지금 고른 스키마의 그림을 말하는 값 — 바뀌면 웹이 패널을 닫고 화면에 맞춘다
+    /// 지금 고른 스키마의 그림을 말하는 값 — 바뀌면 새 원문을 웹에 보낸다
     fn erd_drawing_id(&self) -> Option<String> {
         let (conn, pref) = self.erd_current()?;
         let snap = self
@@ -362,49 +363,34 @@ impl Spike {
         ))
     }
 
-    /// 웹이 보낸 말 — 'ready' 면 처음 설정을 보내고, 보기와 패널 폭은 지금 앱과 같은 설정 키에 남긴다
+    /// 웹이 보낸 말(gpui/web/erd/embed.js)
     pub(crate) fn erd_web_message(&mut self, msg: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(msg) else {
             return;
         };
         match v["kind"].as_str().unwrap_or_default() {
             "ready" => {
-                let init = serde_json::json!({
-                    "strings": WEB_STRINGS.iter().map(|k| (k.to_string(), serde_json::Value::from(t(k)))).collect::<serde_json::Map<_, _>>(),
-                    "icons": WEB_ICONS.iter().filter_map(|n| {
-                        crate::assets::ICONS.iter().find(|(i, _)| i == n).map(|(i, s)| (i.to_string(), serde_json::Value::from(*s)))
-                    }).collect::<serde_json::Map<_, _>>(),
-                    "view": amber_gpui::prefs::get(&self.db, VIEW_KEY)
-                        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()),
-                    "panelWidth": panel_width(&self.db),
-                });
-                let theme = web_theme(&Tokens::get(cx));
                 if let Some(w) = self.erd.web.as_mut() {
-                    w.on_ready(format!("amber.init({init}); {theme}"));
-                }
-                self.erd.web_theme = theme;
-            }
-            "view" => amber_gpui::prefs::set(&self.db, VIEW_KEY, &v["view"].to_string()),
-            "panel" => {
-                if let Some(w) = v["width"].as_f64() {
-                    amber_gpui::prefs::set(&self.db, PANEL_KEY, &(w.round() as i64).to_string());
+                    w.on_ready();
                 }
             }
+            // resin 의 전체 화면 단추 — Amber 의 판이 창을 덮는다
             "fullscreen" => self.erd.fullscreen = !self.erd.fullscreen,
             "open" => self.erd.web_open = v["open"].as_bool().unwrap_or(false),
-            "drawn" => self.erd.web_drawn = v["id"].as_str().map(str::to_string),
-            "error" => self.erd.web_error = v["message"].as_str().map(str::to_string),
+            // resin 의 내려받기(PNG, SVG, .erd, SQL) — 웹뷰는 파일을 받지 않으니 받은 내용을 ~/Downloads 에 쓴다
+            "download" => {
+                if let (Some(name), Some(data)) = (v["name"].as_str(), v["data"].as_str()) {
+                    save_download(name, data);
+                }
+            }
             // 웹뷰를 눌렀다 — GPUI 쪽 입력칸이 포커스를 쥐고 있으면 놓는다(⌘F, Esc 가 웹으로 가게)
             "focus" => window.blur(cx),
             _ => {}
         }
-        if v["kind"] == "drawn" {
-            self.erd.web_error = None;
-        }
         cx.notify();
     }
 
-    /// Esc — 안쪽부터: 펴 둔 오류 판, 그다음 웹의 [보기] 판, 정보창, 패널
+    /// Esc — 안쪽부터: 펴 둔 오류 판, 그다음 웹의 컬럼 카드, 정보창(키보드가 GPUI 쪽에 있을 때. 웹뷰에 있으면 resin 이 받는다)
     pub(crate) fn erd_escape(&mut self, _cx: &mut Context<Self>) -> bool {
         if crate::error_fold::unpin_all() {
             return true;
@@ -418,7 +404,7 @@ impl Spike {
         false
     }
 
-    /// ⌘F — 웹의 찾기 바를 열고 키보드를 웹뷰로
+    /// ⌘F — resin 의 찾기(⌘K 판)를 열고 키보드를 웹뷰로
     pub(crate) fn erd_open_find(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         if self.erd_current().is_none() {
             return;
@@ -568,16 +554,11 @@ impl Spike {
         if self.erd.selected.as_ref() != Some(&(ulid.to_string(), schema.to_string())) {
             self.open_erd_schema(ulid, schema, cx);
         }
-        // 그릴 값이 먼저 가야 웹이 이 표를 어느 그림에서 열지 안다
+        // 원문이 먼저 가야 웹이 새 그림에서 표를 찾는다
         self.draw_erd(cx);
-        let id = self.erd_drawing_id().unwrap_or_default();
         self.erd.revealed = Some(table.to_string());
         if let Some(w) = self.erd.web.as_mut() {
-            w.eval(format!(
-                "amber.reveal({}, {})",
-                serde_json::to_string(table).unwrap(),
-                serde_json::to_string(&id).unwrap()
-            ));
+            w.eval(format!("amber.reveal({})", serde_json::to_string(table).unwrap()));
         }
     }
 
@@ -1408,21 +1389,6 @@ impl Spike {
                     ),
             )
             .child(div().flex_1())
-            .children(self.erd.web_error.clone().map(|e| {
-                self.erd_error_fold(
-                    crate::error_fold::Fold {
-                        key: "erd-build-fail",
-                        title: t("erd.buildFailed"),
-                        ago: None,
-                        cause: None,
-                        detail: Some(e.clone()),
-                        actions: Vec::new(),
-                    },
-                    t_with("erd.compileError", &[("msg", &e)]),
-                    k,
-                    cx,
-                )
-            }))
             .child(
                 crate::note_ai_view::segmented(
                     "seg-erd-mode",
@@ -1830,14 +1796,6 @@ impl Spike {
     }
 }
 
-/// 표 패널 폭(amber.erd.panel) — 360 보다 작거나 없으면 560
-pub fn panel_width(db: &amber_gpui::db::Db) -> f32 {
-    amber_gpui::prefs::get(db, PANEL_KEY)
-        .and_then(|v| v.parse::<f32>().ok())
-        .filter(|v| *v >= PANEL_MIN)
-        .unwrap_or(560.)
-}
-
 /// 지금 앱 formatHeaderTime — 'YYYY-MM-DD HH:mm'(내 시간대)
 pub(crate) fn header_time(ms: i64) -> String {
     use chrono::TimeZone;
@@ -1848,76 +1806,55 @@ pub(crate) fn header_time(ms: i64) -> String {
         .unwrap_or_default()
 }
 
-/// 웹에 넘기는 글 — 앱과 같은 사전
-const WEB_STRINGS: &[&str] = &[
-    "common.close",
-    "common.find.next",
-    "common.find.prev",
-    "common.resizePane",
-    "diagrams.canvas.fullscreen",
-    "diagrams.canvas.fullscreenClose",
-    "erd.canvas.actualSize",
-    "erd.canvas.audit",
-    "erd.canvas.auditHint",
-    "erd.canvas.columns.all",
-    "erd.canvas.columns.keys",
-    "erd.canvas.columns.none",
-    "erd.canvas.direction.down",
-    "erd.canvas.direction.right",
-    "erd.canvas.drawing",
-    "erd.canvas.edges.angular",
-    "erd.canvas.edges.curved",
-    "erd.canvas.findPh",
-    "erd.canvas.fit",
-    "erd.canvas.grid",
-    "erd.canvas.laying",
-    "erd.canvas.parts",
-    "erd.canvas.partsCount",
-    "erd.canvas.partsHint",
-    "erd.canvas.partsLocked",
-    "erd.canvas.rows",
-    "erd.canvas.table",
-    "erd.canvas.view",
-    "erd.canvas.zoomIn",
-    "erd.canvas.zoomOut",
-];
-
-/// 웹에 넘기는 아이콘 — 앱과 같은 그림
-const WEB_ICONS: &[&str] = &[
-    "chevron-down",
-    "chevron-left",
-    "chevron-right",
-    "expand",
-    "fit-screen",
-    "grid",
-    "search",
-    "x",
-    "zoom-in",
-    "zoom-out",
-];
-
-/// 앱 테마 → 웹의 CSS 변수(amber.theme)
-fn web_theme(k: &Tokens) -> String {
-    let css = |c: Hsla| {
-        let c = c.to_rgb();
-        format!(
-            "rgba({}, {}, {}, {:.3})",
-            (c.r * 255.).round(),
-            (c.g * 255.).round(),
-            (c.b * 255.).round(),
-            c.a
-        )
+/// resin 이 내려받게 한 파일을 ~/Downloads 에 쓴다 — 같은 이름이 있으면 " 2", " 3" 을 붙이고 Finder 에서 보여 준다
+fn save_download(name: &str, data: &str) {
+    let Some(bytes) = base64_decode(data) else {
+        return;
     };
-    let vars = serde_json::json!({
-        "text": css(k.text),
-        "text-2": css(k.text_2),
-        "text-3": css(k.text_3),
-        "border": css(k.border),
-        "border-strong": css(k.border_strong),
-        "surface": css(k.surface),
-        "surface-2": css(k.surface_2),
-        "primary-bg": css(k.primary_bg),
-        "primary-fg": css(k.primary_fg),
-    });
-    format!("amber.theme({vars}, {})", k.dark)
+    let Some(dir) = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Downloads"))
+    else {
+        return;
+    };
+    let name = std::path::Path::new(name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "schema".into());
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((a, b)) if !a.is_empty() => (a.to_string(), format!(".{b}")),
+        _ => (name.clone(), String::new()),
+    };
+    let mut path = dir.join(&name);
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} {n}{ext}"));
+        n += 1;
+    }
+    if std::fs::write(&path, bytes).is_ok() {
+        let _ = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+    }
+}
+
+/// 표준 base64(웹의 btoa) 풀기 — 내려받기 한 곳에서만 쓴다
+fn base64_decode(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let s = s.trim_end_matches('=').as_bytes();
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    for chunk in s.chunks(4) {
+        let mut n = 0u32;
+        for (i, &c) in chunk.iter().enumerate() {
+            n |= val(c)? << (18 - 6 * i);
+        }
+        let bytes = n.to_be_bytes();
+        out.extend_from_slice(&bytes[1..chunk.len()]);
+    }
+    Some(out)
 }
