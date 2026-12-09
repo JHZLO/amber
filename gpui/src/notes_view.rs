@@ -237,7 +237,7 @@ impl std::ops::DerefMut for NotesState {
 }
 
 /// 본문 판의 위 여백(.detail padding-top)
-pub(crate) const DETAIL_PAD_T: f32 = 32.;
+pub(crate) const DETAIL_PAD_T: f32 = 18.;
 /// 목차가 보이는 창 폭 — 더 좁으면 숨기고 본문 폭 제한도 푼다(@media max-width: 1140px)
 const TOC_MIN_WINDOW: f32 = 1140.;
 
