@@ -1,7 +1,7 @@
 // 드롭다운 판 — 지금 앱 components/ui/select.tsx 와 styles.css 의 .select-menu, .select-item, .select-check.
 // 트리거 아래 6px 에 뜨는 유리 판이고 너비는 트리거보다 좁아지지 않는다. 항목은 모두 체크 칸(14px)을
 // 들고 있어 고른 것만 오른쪽으로 밀리지 않는다. 바깥을 누르면 닫힌다(Radix Select 와 같다).
-// 열릴 땐 designbookmark Spring dropdown(.claude/DESIGN.md §9.15): 판 키가 스프링(300/23)으로 떨어지고, 줄이 차례로
+// 열릴 땐 designbookmark Spring dropdown(.claude/DESIGN.md §8.11): 판 키가 스프링(300/23)으로 떨어지고, 줄이 차례로
 // 내려앉고(300/24, 0.05 + i * 0.045 초), 올림 표시는 가는 쪽 모서리가 단단한(620/36 + 200/20) 하나가 줄 사이를 늘어나며 옮겨 간다.
 
 use std::cell::RefCell;

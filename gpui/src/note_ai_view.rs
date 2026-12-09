@@ -328,7 +328,7 @@ pub(crate) fn peek_chip(
         )
 }
 
-/// .ai-thinking — AI 응답 대기. 큰 자리(compact = false)는 에이전트 단계(DESIGN §9.8 — 요청 보냄 → 그 일), 좁은 자리
+/// .ai-thinking — AI 응답 대기. 큰 자리(compact = false)는 에이전트 단계(DESIGN §8.19 — 요청 보냄 → 그 일), 좁은 자리
 /// (compact)는 라벨, 쓸고 지나가는 막대, 진행 한 줄. 한 대기에 모션은 하나다
 pub fn ai_thinking(
     id: &'static str,

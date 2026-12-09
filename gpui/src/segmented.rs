@@ -1,4 +1,4 @@
-// 분절 선택(Segmented control) — designbookmark Segmented control(.claude/DESIGN.md §9.9). 고른 칸 표시는 칸마다 따로
+// 분절 선택(Segmented control) — designbookmark Segmented control(.claude/DESIGN.md §8.9). 고른 칸 표시는 칸마다 따로
 // 칠하지 않고 떠 있는 솟은 알약 하나가 스프링(300/20)으로 미끄러진다. 빠를수록 넓고 조금 납작해진다
 // (sp = |v|/1400, 최대 .22: 가로 1+sp, 세로 1-sp/2). 알약은 칠하기 단계에서 같은 프레임에 잰 칸 자리를 따라 그린다.
 //

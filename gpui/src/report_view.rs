@@ -1038,7 +1038,7 @@ impl Spike {
             }
             Some(Phase::Collecting | Phase::Streaming) => {
                 let collecting = phase == Some(Phase::Collecting);
-                // 소스마다 한 줄 — AI task list(DESIGN §9.24). 모으는 동안 대기 칸은 도는 줄이다
+                // 소스마다 한 줄 — AI task list(DESIGN §8.23). 모으는 동안 대기 칸은 도는 줄이다
                 let tasks: Vec<crate::task_list::Task> = chips
                     .iter()
                     .map(|c| {
@@ -1063,7 +1063,7 @@ impl Spike {
                         }
                     })
                     .collect();
-                // 머리 글자는 멈춰 둔다 — 움직이는 건 도는 줄의 밑줄 하나(§9.24). 중단은 멈출 대상과 같은 줄(§3)
+                // 머리 글자는 멈춰 둔다 — 움직이는 건 도는 줄의 밑줄 하나(§8.23). 중단은 멈출 대상과 같은 줄(§4)
                 let title = div()
                     .text_color(k.text_2)
                     .child(t(if collecting {
@@ -1708,10 +1708,10 @@ fn stop_button(k: &Tokens, disabled: bool) -> Stateful<Div> {
         .when(disabled, |d| d.opacity(0.5).cursor_default())
 }
 
-/// .ai-thinking — 대기 글자 하나(한 대기 상태에 모션은 하나, §6): 물결이 지나가는 글자(§9.21)가 곧 도는 표시다.
+/// .ai-thinking — 대기 글자 하나(한 대기 상태에 모션은 하나, §8.18): 물결이 지나가는 글자(§8.21)가 곧 도는 표시다.
 /// 움직임 줄이기면 물결이 멎으니 숨 쉬는 고리를 곁에 둔다(완전히 멈추면 '멈춘 화면'으로 읽힌다)
 fn thinking(k: &Tokens, label: String, reduce: bool) -> Div {
-    // 넓게 빈 대기 — 생각하는 구(DESIGN §9.5) 하나에 라벨은 가만히. 한 대기에 모션은 하나다
+    // 넓게 빈 대기 — 생각하는 구(DESIGN §8.20) 하나에 라벨은 가만히. 한 대기에 모션은 하나다
     div()
         .tag("report-thinking")
         .flex()

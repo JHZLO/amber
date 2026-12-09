@@ -1,4 +1,4 @@
-// 작업 목록(AI task list) — SmoothUI AI Task List(.claude/DESIGN.md §9.24). 한 번에 하나만 움직인다: 도는 줄에만 밑줄이
+// 작업 목록(AI task list) — SmoothUI AI Task List(.claude/DESIGN.md §8.23). 한 번에 하나만 움직인다: 도는 줄에만 밑줄이
 // 글자 밑을 지나가고(1.4초 왕복), 끝난 줄은 체크가 그어지고(0.3초 ease-out, 에이전트 단계와 같은 곡선) 1px 내려앉으며
 // 흐려진다. 머리의 끝난 수 / 전체는 줄에서 센다(따로 넘기지 않는다 — 어긋나지 않게).
 //

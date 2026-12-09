@@ -1,4 +1,4 @@
-// 펼치기(Expand card) — designbookmark Expand card(.claude/DESIGN.md §9.19). 펼침 스프링 하나(240/21)가 꺾쇠(오른쪽 →
+// 펼치기(Expand card) — designbookmark Expand card(.claude/DESIGN.md §8.12). 펼침 스프링 하나(240/21)가 꺾쇠(오른쪽 →
 // 아래, 90°)와 몸통 키(잰 키의 p 배로 자른다)를 몰고, 안 내용은 펼친 지 0.16초 뒤 따로(260/28) 10px 아래에서 떠오른다.
 // 접을 땐 함께 접히고 흐려진다. 처음 그릴 때 이미 펼쳐진 것은 움직이지 않는다(처음 보는 스프링은 목표에서 시작).
 //

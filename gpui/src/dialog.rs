@@ -1,4 +1,4 @@
-// 삭제 확인 — 지금 앱 ui.tsx 의 ConfirmDelete(ConfirmShell). 지우는 동작은 예외 없이 한 번 더 묻는다(DESIGN §3).
+// 삭제 확인 — 지금 앱 ui.tsx 의 ConfirmDelete(ConfirmShell). 지우는 동작은 예외 없이 한 번 더 묻는다(DESIGN §7.1).
 // 무엇을 지우는지 이름을 굵게 말하고, 되돌릴 수 없다고 적는다. 바깥을 눌러도 닫히지 않는다(경고 창).
 
 use amber_gpui::i18n::t;
@@ -83,7 +83,7 @@ pub fn shell_split(
     )
 }
 
-/// shell_split 인데 열릴 때 작은 알약(170x44)에서 판으로 펴진다(Command palette, DESIGN §9.11): 폭 300/26, 키 240/24,
+/// shell_split 인데 열릴 때 작은 알약(170x44)에서 판으로 펴진다(Command palette, DESIGN §8.15): 폭 300/26, 키 240/24,
 /// 열림 300/28. 알약이 거의 다 펴질 무렵 안이 드러난다(o * 2 - 0.6). 다시 열 땐 motion::reset(key) 로 처음부터
 #[allow(clippy::too_many_arguments)]
 pub fn shell_grow(

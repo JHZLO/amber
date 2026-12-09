@@ -1,4 +1,4 @@
-// 모션 바탕 — 프레임을 넘어 이어지는 스프링과 지난 프레임에 잰 자리(.claude/DESIGN.md §9.9). designbookmark 모션을 GPUI 로
+// 모션 바탕 — 프레임을 넘어 이어지는 스프링과 지난 프레임에 잰 자리(.claude/DESIGN.md §8.3). designbookmark 모션을 GPUI 로
 // 옮길 때마다 같은 일을 다시 짜지 않게: 키마다 스프링 하나가 실제 시간으로 목표를 따라가고(spring, edges), 요소가 그려진
 // 자리를 적어 두면(measure) 다음 프레임이 읽는다(bounds). 움직이는 동안 frames(true) 가 다음 프레임을 부른다.
 // 원본(motion.js)과 같은 반암시적 오일러를 1/240초로 쪼개 푼다. 상태는 UI 스레드 하나에만 있다.

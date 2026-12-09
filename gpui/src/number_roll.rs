@@ -1,4 +1,4 @@
-// 굴러 바뀌는 숫자(Number roll) — designbookmark Number stepper 의 굴림(.claude/DESIGN.md §9.17). 값이 바뀌면 굴림
+// 굴러 바뀌는 숫자(Number roll) — designbookmark Number stepper 의 굴림(.claude/DESIGN.md §8.25). 값이 바뀌면 굴림
 // 스프링을 1 로 되돌려 0 에 가라앉힌다(260/24): 커지면 새 숫자가 아래에서 올라오고 옛 숫자는 위로 빠진다(작아지면 반대).
 //
 //   number_roll::roll("group-3", kids_done, 18., reduce)   // 키는 그 숫자 자리마다 하나

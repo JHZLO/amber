@@ -526,7 +526,7 @@ impl Spike {
             }))
     }
 
-    /// 탐색기 자리 — designbookmark Sidebar collapse(DESIGN §9.26). 폭은 비율로 스프링 260/24(끌어 바꾼 폭은 바로 따른다),
+    /// 탐색기 자리 — designbookmark Sidebar collapse(DESIGN §8.14). 폭은 비율로 스프링 260/24(끌어 바꾼 폭은 바로 따른다),
     /// 판은 왼쪽에 붙어 미끄러지고 불투명도 300/26 로 왼쪽 10px 에서 들어온다. 다 접히면 걷는다
     pub(crate) fn tree_slot(
         &self,
@@ -728,7 +728,7 @@ impl Spike {
                 linear_color_stop(pair.1, 1.),
             )
         };
-        // 왼쪽 바(§3 '너 여기 있다') — inset 2px 0 0
+        // 왼쪽 바(§4 '너 여기 있다') — inset 2px 0 0
         let path = n.path.clone();
         let is_dir = n.is_dir;
         let tag = w.tag(&format!("tree-{}", n.path));

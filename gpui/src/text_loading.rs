@@ -1,4 +1,4 @@
-// 생각하는 글자(AI text loading) — Kokonut UI AI Text Loading(.claude/DESIGN.md §9.21). 글자를 따라 부드러운 밝기 물결이
+// 생각하는 글자(AI text loading) — Kokonut UI AI Text Loading(.claude/DESIGN.md §8.21). 글자를 따라 부드러운 밝기 물결이
 // 지나가고(1.6초 ease-in-out, 가운데서 0.3, 글자마다 0.07초 늦게), 문구가 바뀌면 옛 글자는 0.15초에 6px 위로 빠지고
 // 새 글자가 하나씩(0.018초 간격) 8px 아래에서 0.28초에 떠오른다(이징 0.23, 1, 0.32, 1 — 원본 그대로).
 // 원본은 정해진 문구를 돌려 보이지만 우리는 실제 상태 문구 하나만 쓴다(지어낸 진행을 보이지 않는다).

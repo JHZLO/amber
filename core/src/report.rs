@@ -5,7 +5,7 @@
 //
 // 투두 digest 는 프론트가 DB(til/amber.db)에서 만들어 넘긴다(Rust 는 SQLite 커넥션 미보유).
 // 타임존은 프론트가 [start_ms, end_ms) UTC 범위 + tz_offset_min 을 넘겨 Rust 는 산술만 한다
-// (.claude/DESIGN.md §10: 로컬 날짜 해석은 한 곳에서).
+// (.claude/DESIGN.md §9: 로컬 날짜 해석은 한 곳에서).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-// 먼지로 지우기(Dust delete) — designbookmark Dust delete(.claude/DESIGN.md §9.20). 지운 줄을 2px 알갱이로 바꿔
+// 먼지로 지우기(Dust delete) — designbookmark Dust delete(.claude/DESIGN.md §8.8). 지운 줄을 2px 알갱이로 바꿔
 // 오른쪽부터 날려 보낸다: 알갱이마다 시작이 오른쪽 끝에서 멀수록 늦고(0.56 + 무작위 0.16), 왼쪽 위로 불려 가며
 // 조금 떨어지고(아래로 60px/s²) 1.15초에 사라진다(원본 그대로). 되돌리기는 우리 앱에 없어(지우기는 확인 창을
 // 거친다) 날아가기만 옮겼다.

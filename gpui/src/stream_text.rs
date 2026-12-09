@@ -1,4 +1,4 @@
-// 흐르는 답(Streaming reply) — designbookmark Streaming reply(.claude/DESIGN.md §9.22). AI 글이 흘러 들어올 때 새 단어가
+// 흐르는 답(Streaming reply) — designbookmark Streaming reply(.claude/DESIGN.md §8.22). AI 글이 흘러 들어올 때 새 단어가
 // 하나씩 제 스프링(340/26)으로 드러난다. 한 덩어리에 여러 단어가 오면 0.07초씩(원본의 단어 간격) 늦게, 다만 덩어리
 // 하나가 0.35초 넘게 밀리지 않게 한다(실제 흐름보다 글이 늦어 보이면 안 된다).
 // GPUI 엔 글자마다 옮기기와 흐림이 없어 원본의 6px 떠오름과 흐림 4px 은 빼고 드러남(불투명도)만 옮겼다.

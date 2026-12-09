@@ -1,4 +1,4 @@
-// 도는 중 → 끝(Loading > Success) — designbookmark Loading success(.claude/DESIGN.md §9.23). 누르면 글자가 아래로 빠지고
+// 도는 중 → 끝(Loading > Success) — designbookmark Loading success(.claude/DESIGN.md §8.7). 누르면 글자가 아래로 빠지고
 // 단추가 도는 표시만 담는 폭으로 준다(폭 300/22). 일이 끝나면 초록으로 섞이며(200/30) 다시 펴지고, 체크가 그어지고
 // (0.15초 뒤 120/20) '됨' 글자가 12px 아래에서 떠오른다(220/20). 2초 뒤 원래 글자가 아래에서 돌아온다(400/30).
 //

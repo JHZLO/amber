@@ -1,6 +1,6 @@
-// 켜고 끄기(Toggle switch) — designbookmark Toggle switch(.claude/DESIGN.md §9.13). 손잡이는 자리 스프링(320/18)과
+// 켜고 끄기(Toggle switch) — designbookmark Toggle switch(.claude/DESIGN.md §8.6). 손잡이는 자리 스프링(320/18)과
 // 늘이기 스프링(300/20)을 갖는다. 누르면 늘이기를 속도 60 으로 튕겨 손잡이가 가는 쪽으로 길어졌다가, 자리가 살짝
-// 튀며 내려앉고 다시 동그래진다. 바탕은 켜질수록 초록(success)으로 섞인다(원본 색 — §9.6 의 끝낸 칸과 같은 예외).
+// 튀며 내려앉고 다시 동그래진다. 바탕은 켜질수록 초록(success)으로 섞인다(원본 색 — §8.4 의 끝낸 칸과 같은 예외).
 //
 //   switch::toggle("rep-on-github", k, on, disabled, reduce).on_click(..)
 

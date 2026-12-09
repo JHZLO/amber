@@ -959,7 +959,7 @@ impl Spike {
         let id_base = key
             .bytes()
             .fold(0u64, |h, b| h.wrapping_mul(131).wrapping_add(b as u64));
-        // 펼침 — expand(DESIGN §9.19)
+        // 펼침 — expand(DESIGN §8.12)
         let reduce = cx.reduce_motion();
         let expand_key = format!("toggle/{key}");
         div()

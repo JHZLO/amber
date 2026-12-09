@@ -1,4 +1,4 @@
-// 색 토큰 — Bookmark 면(DESIGN.md §2): 바닥(bg) 위에 둥근 본문 판(panel), 판 위에 테두리 없는 상자(box_fill).
+// 색 토큰 — Bookmark 면(DESIGN.md §3): 바닥(bg) 위에 둥근 본문 판(panel), 판 위에 테두리 없는 상자(box_fill).
 // 색은 Apple 시스템 색. 화면은 토큰 이름으로만 색을 쓴다. gpui-component(입력칸, 체크박스, 마크다운)도 같은 토큰을 보게 맞춘다.
 // 테마는 지금 앱의 기본값(system)처럼 macOS 화면 모드를 따른다.
 
@@ -45,7 +45,7 @@ pub struct Tokens {
     pub glass_raise: Hsla,
     /// --shadow-sm
     pub shadow_sm: Hsla,
-    /// 칩(§2): 단추, 칸, 행 hover 의 테두리 없는 반투명 채움 — 흰 상자 위에서도 회색 판 위에서도 한 단 진하다.
+    /// 칩(§3): 단추, 칸, 행 hover 의 테두리 없는 반투명 채움 — 흰 상자 위에서도 회색 판 위에서도 한 단 진하다.
     /// 이름은 유리 시절 그대로 둔다(쓰는 곳 수백 군데). 양 끝 두 칸은 같은 값이다
     pub glass_fill: (Hsla, Hsla),
     pub glass_edge: Hsla,

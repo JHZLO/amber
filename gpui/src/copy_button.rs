@@ -1,4 +1,4 @@
-// 복사 표시(Copy button) — designbookmark Copy button(.claude/DESIGN.md §9.14). 누르면 복사 아이콘이 작아지며 돌아
+// 복사 표시(Copy button) — designbookmark Copy button(.claude/DESIGN.md §8.5). 누르면 복사 아이콘이 작아지며 돌아
 // 사라지고(−40°, 0.5배) 체크가 톡 튀어나온다(420/18). 글자가 있으면 '복사' → '복사됨' 으로 위로 굴러 올라가고(260/20),
 // 글자 칸 폭이 새 글자에 맞춰 스프링으로 늘어난다(300/24). 단추와 복사 동작, 되돌아가는 시각은 부르는 쪽 것 그대로.
 //

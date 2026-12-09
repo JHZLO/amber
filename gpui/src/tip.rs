@@ -1,6 +1,6 @@
 // 말풍선 — 지금 앱 ui.tsx 의 Tooltip(styles.css .tip): 떠 있는 유리, 11px 중간 굵기, 한 줄.
 // GPUI 의 `.tooltip(tip("..."))` 로 건다(요소에 id 가 있어야 한다).
-// 움직임은 designbookmark Morph tooltip(.claude/DESIGN.md §9.16): 처음엔 그 자리에서 톡 떠오르고(420/24), 바로 옆
+// 움직임은 designbookmark Morph tooltip(.claude/DESIGN.md §8.16): 처음엔 그 자리에서 톡 떠오르고(420/24), 바로 옆
 // 단추로 옮겨 가면(사라진 지 0.7초 안 — GPUI 말풍선은 0.5초 기다렸다 뜬다) 떠오르지 않고 폭이 새 글자로 늘거나 줄며(620/36) 새 글자가 가는 쪽에서 밀려 들어온다(420/32).
 
 use std::cell::RefCell;

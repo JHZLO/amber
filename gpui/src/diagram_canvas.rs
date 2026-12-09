@@ -990,7 +990,7 @@ impl Spike {
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                // 고른 탭은 채움(§3) — hover 는 한 요소에 한 번만 걸 수 있다
+                // 고른 탭은 채움(§4) — hover 는 한 요소에 한 번만 걸 수 있다
                 .when(active, |d| {
                     d.bg(rgb(0x18181b))
                         .text_color(rgb(0xffffff))
@@ -1243,7 +1243,7 @@ impl Spike {
                         crate::day_card::button("dgm-cols-toggle", k, false, false)
                             .flex_none()
                             .gap(px(5.))
-                            // 펼친 동안은 눌린 상태로 — 색이 아니라 채움으로(§3)
+                            // 펼친 동안은 눌린 상태로 — 색이 아니라 채움으로(§4)
                             .when(open, |b| b.bg(k.surface_3).border_color(k.border_strong))
                             .child(icon("layers", 13.).text_color(k.text_2))
                             .child(t_with("diagrams.node.columns", &[("n", &n)]))

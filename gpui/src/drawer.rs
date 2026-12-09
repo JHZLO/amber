@@ -49,7 +49,7 @@ pub fn group_parked(roots: Vec<Row>, ancestors: &[Row]) -> Vec<(String, Vec<Row>
 }
 
 impl Spike {
-    /// 서랍 자리 — 폭이 스프링(260/24)으로 펴지고 접힌다(Sidebar collapse, DESIGN §9.12). 접히는 동안에도 그린다.
+    /// 서랍 자리 — 폭이 스프링(260/24)으로 펴지고 접힌다(Sidebar collapse, DESIGN §8.13). 접히는 동안에도 그린다.
     /// 안은 오른쪽에 붙어 있어 판이 오른쪽에서 밀려 들어온다
     pub(crate) fn drawer_slot(
         &self,

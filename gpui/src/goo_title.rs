@@ -1,4 +1,4 @@
-// 녹아 바뀌는 제목 — 탭을 바꾸면 왼쪽 위 제목이 다음 이름으로 녹아 넘어간다(.claude/DESIGN.md §9.7). designbookmark 의
+// 녹아 바뀌는 제목 — 탭을 바꾸면 왼쪽 위 제목이 다음 이름으로 녹아 넘어간다(.claude/DESIGN.md §8.24). designbookmark 의
 // Goo morph 를 GPUI 로 옮겼다: 나가는 글자는 점점 흐려지고 들어오는 글자는 선명해지며, 두 흐림이 겹친 자리에 알파 문턱을
 // 걸어 하나의 액체 모양으로 붙는다. 문턱은 녹는 동안에만 건다(쉬는 글자는 부드러운 가장자리 그대로).
 // GPUI 엔 글자 흐림, 알파 문턱 필터가 없어 녹는 프레임만 resvg 로 굽는다(feGaussianBlur + feColorMatrix — 원본과 같은 식).

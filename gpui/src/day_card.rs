@@ -1299,7 +1299,7 @@ impl Spike {
         self.reload_calendar();
     }
 
-    /// 지울 할 일 줄을 먼지로 — 그 줄 자리(바탕, 체크 칸, 첫 줄 글자)를 굽는다(DESIGN §9.20)
+    /// 지울 할 일 줄을 먼지로 — 그 줄 자리(바탕, 체크 칸, 첫 줄 글자)를 굽는다(DESIGN §8.8)
     fn dust_row(&self, id: i64, cx: &mut Context<Self>) {
         let (Some(row), Some(text)) = (
             self.row_bounds.borrow().get(&id).copied(),

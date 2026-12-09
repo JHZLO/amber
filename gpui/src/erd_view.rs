@@ -1841,7 +1841,7 @@ impl Spike {
         Some(crate::doc_tabs::strip("erd-tabs", tabs, on_move, k))
     }
 
-    /// 접힌 오류 — 끝에 [오류 복사](복사 표시 §9.14, 복사는 컬럼 이름 복사와 같은 길)를 붙인다
+    /// 접힌 오류 — 끝에 [오류 복사](복사 표시 §8.5, 복사는 컬럼 이름 복사와 같은 길)를 붙인다
     fn erd_error_fold(
         &self,
         mut fold: crate::error_fold::Fold,
@@ -2642,7 +2642,7 @@ impl Spike {
                         t("erd.db.sync")
                     };
                     let (c, p) = (conn.clone(), pref.name.clone());
-                    // Loading success(DESIGN §9.23) — 도는 동안 도는 표시만, 막 끝났으면(새 스냅샷) 2초 동안 초록 '동기화됨'
+                    // Loading success(DESIGN §8.7) — 도는 동안 도는 표시만, 막 끝났으면(새 스냅샷) 2초 동안 초록 '동기화됨'
                     let since = crate::motion::since(&format!("erd-sync/{folder}"), syncing);
                     let fresh = snap
                         .as_ref()
@@ -3339,7 +3339,7 @@ impl Spike {
             )
     }
 
-    /// [보기] 판 — 행, 항목(resin 의 견본 행), 그리기. 드롭다운이라 바깥을 누르면 닫힌다(DESIGN §8 의 예외)
+    /// [보기] 판 — 행, 항목(resin 의 견본 행), 그리기. 드롭다운이라 바깥을 누르면 닫힌다(DESIGN §7.2 의 예외)
     fn erd_view_panel(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let c = &self.erd.canvas;
         if !c.view_open {
