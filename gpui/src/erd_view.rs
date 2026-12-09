@@ -1731,9 +1731,7 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .when(!self.tree_folded, |d| {
-                d.child(self.erd_tree(width, body_w, k, cx))
-            })
+            .children(self.tree_slot(width, self.erd_tree(width, body_w, k, cx), cx))
             .child(
                 div()
                     .flex_1()
@@ -1766,7 +1764,7 @@ impl Spike {
             .size_full()
             .flex()
             .flex_col()
-            .children(self.tab_row(self.erd_tab_strip(k, cx), k, cx))
+            .children(self.erd_tab_strip(k, cx))
             .child(
                 div()
                     .relative()

@@ -1323,6 +1323,14 @@ impl Render for Spike {
                                     )
                                     .mr(px(6.)),
                             )
+                            .when(
+                                self.tree_folded
+                                    && matches!(
+                                        self.section,
+                                        Section::Notes | Section::Diagrams | Section::Erd
+                                    ),
+                                |d| d.child(self.tree_fold_btn(&k, cx)),
+                            )
                             .child(div().flex_1())
                             .children(self.topbar_right(&k, cx)),
                     )

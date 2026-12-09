@@ -345,9 +345,7 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .when(!self.tree_folded, |d| {
-                d.child(self.tree_pane(w, width, body_w, k, cx))
-            })
+            .children(self.tree_slot(width, self.tree_pane(w, width, body_w, k, cx), cx))
             .child(
                 div()
                     .flex_1()
@@ -368,7 +366,7 @@ impl Spike {
                             .rounded(px(16.))
                             .bg(k.box_fill)
                             .shadow(k.glass_shadow(false))
-                            .children(self.tab_row(self.doc_tab_strip(w, k, cx), k, cx))
+                            .children(self.doc_tab_strip(w, k, cx))
                             .child(div().relative().flex_1().min_h_0().child(
                                 match self.diagrams.selected.clone() {
                                     Some(rel) => {
