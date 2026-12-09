@@ -1,7 +1,8 @@
-//! ERD 탭의 그림 — resin 뷰어(@jhzlo/resin)를 창 안의 WKWebView 로 띄운다. resin 을 올리는 일이 판 올리기 하나로 끝나게
-//! 그리기, 찾기, 초점, 패널, 보기는 모두 웹 쪽(gpui/web/erd/page.js, 묶음은 scripts/build-erd-web.mjs)이 한다.
-//! 여기는 웹뷰를 GPUI 창의 NSView 아래에 붙이고 자리를 맞추고, 원문을 넘기고, 웹이 보낸 말(window.webkit.messageHandlers.amber)을
-//! 받는 길만 갖는다. 네트워크는 쓰지 않는다 — 페이지, 스크립트, CSS 를 실행 파일에 구워 loadHTMLString 으로 연다.
+//! ERD 탭의 그림 — resin 플레이그라운드(gpui/vendor/resin-playground, scripts/build-erd-web.mjs 가 굽는다)를 그대로
+//! 창 안의 WKWebView 로 띄운다. 독, [보기] 판, 정보창, 컬럼 카드, 찾기, Explore, SQL 모두 resin 의 것이다.
+//! 여기는 웹뷰를 GPUI 창의 NSView 아래에 붙이고 자리를 맞추고, 첫 원문을 심어 페이지를 열고, 웹이 보낸 말
+//! (window.webkit.messageHandlers.amber)을 받는 길만 갖는다. Amber 와 잇는 일은 gpui/web/erd/embed.js 가 한다.
+//! 네트워크는 쓰지 않는다 — 페이지를 실행 파일에 구워 loadHTMLString 으로 연다. 저장소는 메모리와 비영속 데이터 저장소뿐이다.
 
 use std::ffi::CString;
 use std::sync::Mutex;
@@ -13,8 +14,11 @@ use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject};
 use objc2::{ClassType, define_class, msg_send};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-const SCRIPT: &str = include_str!("../vendor/resin-viewer/erd.js");
-const STYLE: &str = include_str!("../vendor/resin-viewer/erd.css");
+const PLAYGROUND: &str = include_str!("../vendor/resin-playground/index.html");
+const EMBED: &str = include_str!("../web/erd/embed.js");
+/// 페이지의 주소 — 플레이그라운드의 [Share] 가 이 주소로 링크를 만들어서, 복사한 링크가 진짜 resin 플레이그라운드에서 열린다.
+/// 페이지는 자기완결이라 이 주소에서 아무것도 받지 않는다
+const BASE_URL: &str = "https://jhzlo.github.io/resin/playground/";
 
 #[link(name = "WebKit", kind = "framework")]
 unsafe extern "C" {}
@@ -95,6 +99,8 @@ fn to_ns(s: &str) -> *mut AnyObject {
 pub struct ErdWeb {
     web: Retained<AnyObject>,
     _bridge: Retained<Bridge>,
+    /// 페이지를 열었다(첫 원문을 받은 뒤) / 페이지가 'ready' 를 보냈다
+    started: bool,
     ready: bool,
     /// 페이지가 뜨기 전에 부른 것 — 'ready' 를 받으면 차례로 보낸다
     pending: Vec<String>,
@@ -115,6 +121,10 @@ impl ErdWeb {
         unsafe {
             let bridge: Retained<Bridge> = msg_send![Bridge::class(), new];
             let cfg: *mut AnyObject = msg_send![AnyClass::get(c"WKWebViewConfiguration")?, new];
+            // 플레이그라운드가 무엇을 쓰든 기기에 남지 않게
+            let store: *mut AnyObject =
+                msg_send![AnyClass::get(c"WKWebsiteDataStore")?, nonPersistentDataStore];
+            let _: () = msg_send![cfg, setWebsiteDataStore: store];
             let ucc: *mut AnyObject = msg_send![cfg, userContentController];
             let _: () = msg_send![ucc, addScriptMessageHandler: &*bridge, name: to_ns("amber")];
             let zero = CgRect {
@@ -131,15 +141,11 @@ impl ErdWeb {
             let _: () = msg_send![&*web, setValue: no, forKey: to_ns("drawsBackground")];
             let _: () = msg_send![&*web, setHidden: true];
             let _: () = msg_send![parent, addSubview: &*web];
-            let html = format!(
-                "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{STYLE}</style></head>\
-                 <body><script>{SCRIPT}</script></body></html>"
-            );
-            let _: *mut AnyObject = msg_send![&*web, loadHTMLString: to_ns(&html), baseURL: std::ptr::null_mut::<AnyObject>()];
             Some((
                 Self {
                     web,
                     _bridge: bridge,
+                    started: false,
                     ready: false,
                     pending: Vec::new(),
                     frame: None,
@@ -150,10 +156,30 @@ impl ErdWeb {
         }
     }
 
-    /// 페이지가 'ready' 를 보냈다 — 처음 설정(init)을 먼저, 그다음 기다리던 것을 차례로
-    pub fn on_ready(&mut self, init: String) {
+    /// 첫 원문을 심어 페이지를 연다 — 문서 제목, 테마도 처음부터(뜨는 사이 예제나 다른 테마가 번쩍이지 않게)
+    pub fn start(&mut self, code: &str, title: &str, dark: bool) {
+        if std::mem::replace(&mut self.started, true) {
+            return;
+        }
+        let seed = serde_json::json!({ "code": code, "title": title, "dark": dark });
+        // </script 가 원문에 있어도 스크립트를 닫지 않게
+        let seed = seed.to_string().replace("</", "<\\/").replace("<!--", "<\\!--");
+        let head = format!("<head><script>window.__amberSeed={seed};</script><script>{EMBED}</script>");
+        let html = PLAYGROUND.replacen("<head>", &head, 1);
+        unsafe {
+            let base: *mut AnyObject =
+                msg_send![AnyClass::get(c"NSURL").unwrap(), URLWithString: to_ns(BASE_URL)];
+            let _: *mut AnyObject = msg_send![&*self.web, loadHTMLString: to_ns(&html), baseURL: base];
+        }
+    }
+
+    pub fn is_started(&self) -> bool {
+        self.started
+    }
+
+    /// 페이지가 'ready' 를 보냈다 — 기다리던 것을 차례로
+    pub fn on_ready(&mut self) {
         self.ready = true;
-        self.eval_now(&init);
         for js in std::mem::take(&mut self.pending) {
             self.eval_now(&js);
         }
@@ -248,7 +274,8 @@ impl ErdWeb {
                 let _: () = msg_send![&*self.web, setFrame: rect];
             }
         }
-        self.set_hidden(false);
+        // 페이지가 다 뜨기 전(편집기가 접히기 전의 틀)은 보이지 않는다
+        self.set_hidden(!self.ready);
     }
 
     pub fn set_hidden(&mut self, hidden: bool) {

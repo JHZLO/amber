@@ -1404,25 +1404,6 @@ fn erd(s: &mut Shots) {
     s.window
         .update(&mut s.cx, |sp, _, cx| {
             sp.erd.sync_failed.clear();
-            sp.erd.web_error = Some("line 4: unknown type `bigintt`".into());
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    let pill = s
-        .window
-        .update(&mut s.cx, |_, _, _| {
-            crate::motion::bounds("erd-build-fail", 0)
-        })
-        .unwrap()
-        .expect("빌드 실패 알약이 없다");
-    s.mouse(pill.center(), false);
-    s.settle();
-    s.shot("erd-build-fail-open");
-    s.mouse(point(px(5.), px(5.)), false);
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd.web_error = None;
             cx.notify();
         })
         .unwrap();
@@ -1443,7 +1424,7 @@ fn erd(s: &mut Shots) {
         })
         .unwrap();
     s.settle();
-    // 캔버스 안(확대, 카드 옮기기, 패널, 보기, 찾기)은 resin 뷰어가 웹뷰에서 그린다 — 화면 밖 창의 찍기엔 웹뷰가 안 찍힌다
+    // 캔버스 안(독, 보기, 정보창, 찾기, Explore, SQL)은 resin 플레이그라운드가 웹뷰에서 그린다 — 화면 밖 창의 찍기엔 웹뷰가 안 찍힌다
     // DB 연결 모달 — 편집(키체인에 저장됨), 연결 확인 실패(찍기는 DB 가 없다), 스키마 고르기
     s.window
         .update(&mut s.cx, |sp, window, cx| {
