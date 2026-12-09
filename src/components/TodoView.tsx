@@ -72,6 +72,7 @@ import { PageFind } from "./PageFind";
 import { DayTimetable, type TtView } from "./DayTimetable";
 import { DailyReportPanel } from "./DailyReportPanel";
 import { useStackCollapse } from "../lib/useStackCollapse";
+import { useStackSplit } from "../lib/useStackSplit";
 import { WeeklyReportPanel } from "./WeeklyReportPanel";
 import { TodoDrawer } from "./TodoDrawer";
 import { useReportGeneratingDates } from "../lib/reportRun";
@@ -194,7 +195,9 @@ export function TodoView({
   const stackRef = useRef<HTMLDivElement | null>(null);
   const todoCardRef = useRef<HTMLDivElement | null>(null);
   // 리포트를 굴리면 할 일 카드가 밀려 올라가고 리포트가 커진다 — 날짜/단위가 바뀌면 펼친다
-  useStackCollapse(stackRef, todoCardRef, `${unit}:${selected}`);
+  const unfoldStack = useStackCollapse(stackRef, todoCardRef, `${unit}:${selected}`);
+  // 두 카드 사이 틈을 끌어 높이를 나눈다 — 끈 값은 날짜를 옮겨도 남는다
+  const split = useStackSplit(stackRef, todoCardRef, unfoldStack);
   // 드래그 모델 소스 = **지금 그려진 목록**(일: todos·주: weekTodos) — 아래 rows 계산 뒤 대입.
   // 일 목록에 고정하면 주 모드에서 startDrag 가 행을 못 찾아 grip 이 조용히 죽는다.
   const dragRowsRef = useRef<Todo[]>([]);
@@ -1337,6 +1340,9 @@ export function TodoView({
           )
         )}
         </div>
+
+        {/* 할 일 / 리포트 높이 손잡이 — 두 카드 사이 틈이 곧 잡을 곳이다(선 없음, 커서만 row-resize) */}
+        <div {...split} />
 
         {/* key={selected} — 날짜별로 패널을 격리. 생성 중 다른 날짜로 넘어가도 로딩/스트리밍 상태가
             새 날짜로 새지 않는다(진행 중 생성은 백그라운드에서 계속 저장됨) */}

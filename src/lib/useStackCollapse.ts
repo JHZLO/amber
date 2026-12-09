@@ -89,7 +89,7 @@ function wheelPx(e: WheelEvent, page: number): number {
 
 /**
  * stackRef 안에서 휠을 받아 cardRef(할 일 카드)를 밀어 올리고 되돌린다.
- * resetKey 가 바뀌면(날짜/단위 이동) 펼친 상태로 돌아간다.
+ * resetKey 가 바뀌면(날짜/단위 이동) 펼친 상태로 돌아간다. 돌려준 함수는 지금 바로 펼친다.
  */
 export function useStackCollapse(
   stackRef: RefObject<HTMLElement | null>,
@@ -160,4 +160,6 @@ export function useStackCollapse(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  return () => apply(0);
 }

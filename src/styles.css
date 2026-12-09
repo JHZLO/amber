@@ -668,6 +668,12 @@ body.resizing-col * {
 body.resizing-col .pane-resizer::after {
   background: var(--border-strong);
 }
+body.resizing-row {
+  cursor: row-resize;
+}
+body.resizing-row * {
+  user-select: none !important;
+}
 
 /* ---- 리스트 행 ---- */
 .row {
@@ -7053,6 +7059,38 @@ textarea.todo-edit {
 .todo-stack > .report:has(.report-body, .note-stream-body, .report-edit-split) {
   flex: 1 1000 auto;
   min-height: min(40%, 300px);
+}
+/* 할 일 / 리포트 높이 손잡이 — 두 카드 사이 틈(--board-gap)이 곧 잡을 곳이다. 손잡이 자체는 높이가
+   0 이라 틈과 접기(useStackCollapse 의 최대 접힘 = 카드 + 리포트 margin-top)를 바꾸지 않고, 잡히는
+   면만 틈 위에 겹친다. 쉴 때도 호버에도 선이 없다 — 커서가 알리고, 끄는 동안만 선이 선다(DESIGN §7 손잡이) */
+.todo-stack > .stack-resizer {
+  position: relative;
+  height: 0;
+  z-index: 5;
+  cursor: row-resize;
+}
+.todo-stack > .stack-resizer::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: calc(var(--board-gap) + 2px);
+}
+.todo-stack > .stack-resizer::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--board-gap) / 2) 0 auto;
+  height: 1px;
+  background: transparent;
+  transition: background 0.12s;
+}
+body.resizing-row .todo-stack > .stack-resizer::after {
+  background: var(--border-strong);
+}
+/* 높이를 끈 뒤에는 본문이 있는 리포트가 머리 띠와 몇 줄까지 내준다 — 예전 최소 높이(40%, 300px)로는
+   할 일을 넓힐 틈이 없다. 본문이 없는 리포트(생성 전, 수집 중)는 예전처럼 제 내용 높이를 지킨다.
+   120px 은 lib/useStackSplit.ts 의 REPORT_MIN 과 같다 */
+.todo-stack:has(> .todo-card[data-split]) > .report:has(.report-body, .note-stream-body, .report-edit-split) {
+  min-height: 120px;
 }
 .todo-body .report > .report-head {
   flex-shrink: 0;
