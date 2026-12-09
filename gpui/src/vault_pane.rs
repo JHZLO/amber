@@ -728,7 +728,6 @@ impl Spike {
                 linear_color_stop(pair.1, 1.),
             )
         };
-        // 왼쪽 바(§4 '너 여기 있다') — inset 2px 0 0
         let path = n.path.clone();
         let is_dir = n.is_dir;
         let tag = w.tag(&format!("tree-{}", n.path));

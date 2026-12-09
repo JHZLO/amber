@@ -1708,10 +1708,8 @@ fn stop_button(k: &Tokens, disabled: bool) -> Stateful<Div> {
         .when(disabled, |d| d.opacity(0.5).cursor_default())
 }
 
-/// .ai-thinking — 대기 글자 하나(한 대기 상태에 모션은 하나, §8.18): 물결이 지나가는 글자(§8.21)가 곧 도는 표시다.
-/// 움직임 줄이기면 물결이 멎으니 숨 쉬는 고리를 곁에 둔다(완전히 멈추면 '멈춘 화면'으로 읽힌다)
+/// .ai-thinking — 넓게 빈 대기: 생각하는 구(§8.20) 하나에 라벨은 가만히. 한 대기 상태에 모션은 하나다(§8.18)
 fn thinking(k: &Tokens, label: String, reduce: bool) -> Div {
-    // 넓게 빈 대기 — 생각하는 구(DESIGN §8.20) 하나에 라벨은 가만히. 한 대기에 모션은 하나다
     div()
         .tag("report-thinking")
         .flex()
