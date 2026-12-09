@@ -512,12 +512,8 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .map(|d| {
-                if self.tree_folded {
-                    d.child(self.tree_rail(k, cx))
-                } else {
-                    d.child(self.tree_pane(Which::Notes, width, body_w, k, cx))
-                }
+            .when(!self.tree_folded, |d| {
+                d.child(self.tree_pane(Which::Notes, width, body_w, k, cx))
             })
             .child(
                 div()
@@ -527,10 +523,10 @@ impl Spike {
                     .pt(px(8.))
                     .pb(px(8.))
                     .pr(px(8.))
-                    .pl(px(4.))
+                    .pl(px(if self.tree_folded { 8. } else { 4. }))
                     .child(
                         card(div().size_full().flex().flex_col().overflow_hidden())
-                            .children(self.doc_tab_strip(Which::Notes, k, cx))
+                            .children(self.tab_row(self.doc_tab_strip(Which::Notes, k, cx), k, cx))
                             .child(
                                 div()
                                     .relative()

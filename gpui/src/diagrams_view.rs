@@ -345,12 +345,8 @@ impl Spike {
         div()
             .size_full()
             .flex()
-            .map(|d| {
-                if self.tree_folded {
-                    d.child(self.tree_rail(k, cx))
-                } else {
-                    d.child(self.tree_pane(w, width, body_w, k, cx))
-                }
+            .when(!self.tree_folded, |d| {
+                d.child(self.tree_pane(w, width, body_w, k, cx))
             })
             .child(
                 div()
@@ -360,7 +356,7 @@ impl Spike {
                     .pt(px(8.))
                     .pb(px(8.))
                     .pr(px(8.))
-                    .pl(px(4.))
+                    .pl(px(if self.tree_folded { 8. } else { 4. }))
                     .child(
                         div()
                             .size_full()
@@ -372,7 +368,7 @@ impl Spike {
                             .rounded(px(16.))
                             .bg(k.box_fill)
                             .shadow(k.glass_shadow(false))
-                            .children(self.doc_tab_strip(w, k, cx))
+                            .children(self.tab_row(self.doc_tab_strip(w, k, cx), k, cx))
                             .child(div().relative().flex_1().min_h_0().child(
                                 match self.diagrams.selected.clone() {
                                     Some(rel) => {

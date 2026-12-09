@@ -522,48 +522,48 @@ impl Spike {
             }))
     }
 
-    /// 접힌 탐색기 자리 — 좁은 막대에 펼치기 단추 하나
-    pub(crate) fn tree_rail(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
+    /// 탭 줄 — 탐색기를 접었으면 왼쪽 끝에 펼치기 단추를 붙인다(탭이 없어도 단추 줄은 남는다)
+    pub(crate) fn tab_row(
+        &self,
+        strip: Option<Stateful<Div>>,
+        k: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.tree_folded {
+            return strip.map(|s| s.into_any_element());
+        }
         let (bg, text) = (k.surface_2, k.text);
-        div()
-            .flex_shrink_0()
-            .h_full()
-            .pt(px(8.))
-            .pb(px(8.))
-            .pl(px(8.))
-            .pr(px(4.))
-            .child(
-                div()
-                    .h_full()
-                    .w(px(32.))
-                    .pt(px(8.))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .border_1()
-                    .border_color(k.glass_edge)
-                    .rounded(px(16.))
-                    .bg(k.box_fill)
-                    .shadow(k.glass_shadow(false))
-                    .child(
-                        div()
-                            .id("tree-unfold")
-                            .tag("tree-unfold")
-                            .size(px(24.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(5.))
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(bg).text_color(text))
-                            .tooltip(crate::tip::tip(t("common.tree.unfold")))
-                            .child(icon("chevron-right", 14.).text_color(k.text_2))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_tree_fold();
-                                cx.notify();
-                            })),
-                    ),
-            )
+        Some(
+            div()
+                .flex_none()
+                .h(px(38.))
+                .pl(px(8.))
+                .flex()
+                .items_center()
+                .border_b_1()
+                .border_color(k.border)
+                .child(
+                    div()
+                        .id("tree-unfold")
+                        .tag("tree-unfold")
+                        .size(px(24.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(5.))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(bg).text_color(text))
+                        .tooltip(crate::tip::tip(t("common.tree.unfold")))
+                        .child(icon("chevron-right", 14.).text_color(k.text_2))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_tree_fold();
+                            cx.notify();
+                        })),
+                )
+                .children(strip.map(|s| s.flex_1().min_w_0().border_b(px(0.))))
+                .into_any_element(),
+        )
     }
 
     pub(crate) fn toggle_tree_fold(&mut self) {
