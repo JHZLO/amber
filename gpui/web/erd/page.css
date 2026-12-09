@@ -382,27 +382,6 @@ button {
 .erd-stage:has(> .erd-panel:not([hidden]))::after {
   opacity: 1;
 }
-:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap) {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent;
-}
-:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text) 16%, transparent);
-  border: 3px solid transparent;
-  border-radius: 10px;
-  background-clip: padding-box;
-}
-:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--text) 30%, transparent);
-}
-:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-track,
-:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-corner {
-  background: transparent;
-}
 /* 앱 화면은 플레이그라운드보다 촘촘하다 — 같은 패널을 한 단계 작게: 이름, 지도, 탭, 행 높이 */
 .erd-panel .rz-details .d-name {
   font-size: 18px;
@@ -420,4 +399,47 @@ button {
 .erd-panel .rz-details .t-fixed td {
   height: 36px;
   font-size: 12.5px;
+}
+/* 아래 가운데 두 독 — resin 플레이그라운드의 .docks: [보기] 하나, 맞춤/확대/격자/전체 화면 하나.
+   표 패널이 열리면 패널 왼쪽 캔버스의 가운데로 옮긴다(--erd-covered 는 layoutFloats 가 넣는다) */
+.erd-docks {
+  position: absolute;
+  z-index: 3;
+  left: calc((100% - var(--erd-covered, 0px)) / 2);
+  bottom: 14px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: left 0.3s var(--ease-out);
+}
+.erd-docks > .erd-float {
+  position: static;
+  height: 46px;
+  padding: 0 6px;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.erd-docks .erd-float-btn {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.erd-view-panel {
+  top: auto;
+  bottom: 72px;
+  left: calc((100% - var(--erd-covered, 0px)) / 2);
+  translate: -50% 0;
+  border-radius: 14px;
+}
+/* 스크롤 막대는 그리지 않는다 — 앱의 판은 굴려서 읽고, 웹뷰의 회색 막대는 앱 화면과 어긋난다 */
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap) {
+  scrollbar-width: none;
+}
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  background: transparent;
 }

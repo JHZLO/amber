@@ -99,7 +99,9 @@ const panelBody = el("div", "rz-details");
 const panelScroll = el("div", "erd-panel-body");
 panelScroll.append(panelBody);
 panel.append(resize, panelHead, panelScroll);
-stage.append(viewport, tl, viewPanel, br, findBar, status, pop, panel);
+const docks = el("div", "erd-docks");
+docks.append(tl, br);
+stage.append(viewport, docks, viewPanel, findBar, status, pop, panel);
 
 const canvas = new Canvas(viewport, {
   onView: () => {
@@ -424,16 +426,16 @@ function buildControls() {
   resize.title = t("common.resizePane");
 }
 
-// 패널이 열리면 오른쪽 아래 조작과 찾기 바가 패널 왼쪽으로 비켜선다. 찾기 바가 [보기]와 부딪히면 한 줄 내려간다
+// 패널이 열리면 아래 두 독은 패널 왼쪽 캔버스의 가운데로, 찾기 바는 패널 왼쪽으로 비켜선다
 function layoutFloats() {
   stage.style.setProperty("--erd-panel-w", `${state.panelWidth}px`);
   const right = panel.hidden ? "" : `calc(min(${state.panelWidth}px, 100% - 148px) + 24px)`;
-  br.style.right = right;
+  stage.style.setProperty("--erd-covered", right || "0px");
   findBar.style.right = right;
   findBar.style.maxWidth = panel.hidden ? "" : `calc(100% - min(${state.panelWidth}px, 100% - 148px) - 34px)`;
   if (!findBar.hidden) {
     const free = stage.clientWidth - covered();
-    findBar.toggleAttribute("data-low", tl.offsetLeft + tl.offsetWidth + 8 > free - 10 - findBar.offsetWidth);
+    findBar.toggleAttribute("data-low", free < findBar.offsetWidth + 20);
   }
   requestAnimationFrame(placePop);
 }
