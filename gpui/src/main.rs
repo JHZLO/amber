@@ -193,6 +193,8 @@ struct Spike {
     /// 줄 끌기: 손잡이를 누른 자리, 끄는 중인 것, 줄마다 잰 자리와 목록 판의 자리
     grip_down: Option<Point<Pixels>>,
     row_drag: Option<row_drag::RowDrag>,
+    /// 지운 할 일 줄이 남긴, 줄어드는 틈
+    closing: Option<day_card::Closing>,
     row_bounds: row_drag::RowBounds,
     list_bounds: row_drag::ListBounds,
     /// 창 단축키(⌥⌘C 등)를 받는 뿌리 포커스 — 아무것도 포커스가 없으면 키가 창 뿌리에서 멈춘다
@@ -376,6 +378,7 @@ impl Spike {
             vac_anchor: Default::default(),
             grip_down: None,
             row_drag: None,
+            closing: None,
             row_bounds: Default::default(),
             list_bounds: Default::default(),
             focus: cx.focus_handle(),

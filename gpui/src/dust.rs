@@ -1,10 +1,10 @@
 // 먼지로 지우기(Dust delete) — designbookmark Dust delete(.claude/DESIGN.md §8.8). 지운 줄을 2px 알갱이로 바꿔
-// 오른쪽부터 날려 보낸다: 알갱이마다 시작이 오른쪽 끝에서 멀수록 늦고(0.56 + 무작위 0.16), 왼쪽 위로 불려 가며
-// 조금 떨어지고(아래로 60px/s²) 1.15초에 사라진다(원본 그대로). 되돌리기는 우리 앱에 없어(지우기는 확인 창을
-// 거친다) 날아가기만 옮겼다.
+// 오른쪽부터 날려 보낸다: 알갱이마다 시작이 오른쪽 끝에서 멀수록 늦고(0.3 + 무작위 0.1), 왼쪽 위로 불려 가며
+// 조금 떨어지고(아래로 60px/s²) 0.7초에 사라진다. 원본(0.56 + 0.16, 1.15초)은 2초 가까이 끌려 렉처럼 보여 줄였다.
+// 되돌리기는 우리 앱에 없어(지우기는 확인 창을 거친다) 날아가기만 옮겼다.
 //
-// GPUI 는 그려진 화면을 다시 읽을 수 없다 — 그래서 그 줄의 바탕, 체크 칸 테, 글자를 resvg 로 따로 구워 알갱이 색을
-// 얻는다. 지운 줄 자리에 아래 줄이 바로 올라오므로 바탕 알갱이가 그 위를 덮었다가 흩어지며 드러낸다.
+// GPUI 는 그려진 화면을 다시 읽을 수 없다 — 그래서 체크 칸 테와 글자(바탕이 칠해진 카드면 바탕도)를 resvg 로 따로
+// 구워 알갱이 색을 얻는다. 바탕 없는 할 일 줄에 바탕을 구우면 없던 판이 생겨 아래 줄을 덮고, 알갱이 수도 열 배가 된다.
 //
 //   dust::burst(Strip { rect, text, .. });   // 지우기 직전
 //   root.child(dust::overlay())             // 맨 위에 한 번
@@ -15,13 +15,16 @@ use std::time::Instant;
 use gpui_kit::*;
 use resvg::tiny_skia;
 
-const LIFE: f32 = 1.15;
+const LIFE: f32 = 0.7;
+const SPREAD: f32 = 0.3;
+const JITTER: f32 = 0.1;
 const GRAIN: f32 = 2.;
 
 /// 구울 줄 — 창 좌표의 자리와 그 안의 모양
 pub struct Strip {
     pub rect: Bounds<Pixels>,
-    pub bg: Hsla,
+    /// 칠해진 바탕(서랍 카드) — 바탕 없는 줄은 None
+    pub bg: Option<Hsla>,
     pub radius: f32,
     /// 체크 칸 테 — (줄 안 가운데 x, y, 색)
     pub ring: Option<(f32, f32, Hsla)>,
@@ -87,11 +90,14 @@ pub fn burst(s: Strip, reduce: bool) {
     });
     let svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\
-         <rect width=\"{w}\" height=\"{h}\" rx=\"{r}\" fill=\"{bg}\" fill-opacity=\"{bga}\"/>{ring}\
+         {bg}{ring}\
          <text x=\"{x}\" y=\"{y}\" font-family=\"Apple SD Gothic Neo\" font-size=\"{size}\" fill=\"{fg}\">{text}</text></svg>",
-        r = s.radius,
-        bg = hex(s.bg),
-        bga = s.bg.a,
+        bg = s.bg.map_or(String::new(), |bg| format!(
+            "<rect width=\"{w}\" height=\"{h}\" rx=\"{}\" fill=\"{}\" fill-opacity=\"{}\"/>",
+            s.radius,
+            hex(bg),
+            bg.a
+        )),
         x = s.text_at.0,
         y = s.text_at.1,
         size = s.size,
@@ -128,7 +134,7 @@ pub fn burst(s: Strip, reduce: bool) {
                         b: c.blue() as f32 / 255.,
                         a: c.alpha() as f32 / 255.,
                     }),
-                    delay: (w - x) / w * 0.56 + rnd(i, 1) * 0.16 + (y - mid).abs() * 0.0012,
+                    delay: (w - x) / w * SPREAD + rnd(i, 1) * JITTER + (y - mid).abs() * 0.0012,
                     v: point(-(50. + rnd(i, 2) * 150.), -(25. + rnd(i, 3) * 75.)),
                 });
             }
@@ -152,7 +158,7 @@ pub fn overlay() -> impl IntoElement {
         |_, _, window, _| {
             let alive = BURSTS.with(|b| {
                 let mut b = b.borrow_mut();
-                b.retain(|burst| burst.at.elapsed().as_secs_f32() < 0.56 + 0.16 + 0.1 + LIFE);
+                b.retain(|burst| burst.at.elapsed().as_secs_f32() < SPREAD + JITTER + 0.1 + LIFE);
                 for burst in b.iter() {
                     let t = burst.at.elapsed().as_secs_f32();
                     for (i, g) in burst.grains.iter().enumerate() {

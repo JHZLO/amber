@@ -37,6 +37,16 @@ impl Tag for Div {
     }
 }
 
+/// 지운 줄이 남긴 틈(§8.8) — 1초 안에만 그린다(그 뒤엔 스프링도 다 가라앉았다)
+pub struct Closing {
+    id: i64,
+    overdue: bool,
+    parent: Option<i64>,
+    before: Option<i64>,
+    h: f32,
+    at: std::time::Instant,
+}
+
 /// 지우기 전에 묻는 것 — 라이브 항목(하위 수를 말한다) 또는 이 날짜에 남은 이월 기록 한 줄
 pub(crate) enum Confirm {
     Delete {
@@ -506,17 +516,21 @@ impl Spike {
                             .filter(|r| !self.dragging(r.id()))
                             .collect();
                         let mut prev_group = false;
-                        roots
-                            .iter()
-                            .enumerate()
-                            .map(|(i, r)| {
-                                let group = self.rows().iter().any(|c| c.parent() == Some(r.id()));
-                                // 묶음 앞뒤는 22px 띄운다(.todo-unit.is-group + .todo-unit)
-                                let gap = i > 0 && (prev_group || group);
-                                prev_group = group;
-                                self.unit(r, 0, k, cx).when(gap, |d| d.mt(px(22.)))
-                            })
-                            .collect::<Vec<_>>()
+                        let mut out: Vec<AnyElement> = Vec::new();
+                        for (i, r) in roots.iter().enumerate() {
+                            let group = self.rows().iter().any(|c| c.parent() == Some(r.id()));
+                            // 묶음 앞뒤는 22px 띄운다(.todo-unit.is-group + .todo-unit)
+                            let gap = i > 0 && (prev_group || group);
+                            prev_group = group;
+                            out.extend(self.closing_gap(false, None, Some(r.id()), cx));
+                            out.push(
+                                self.unit(r, 0, k, cx)
+                                    .when(gap, |d| d.mt(px(22.)))
+                                    .into_any_element(),
+                            );
+                        }
+                        out.extend(self.closing_gap(false, None, None, cx));
+                        out
                     })
                     // 끄는 동안 — 빠진 줄 자리만큼 아래를 남긴다(밀려 내려간 마지막 줄이 잘리지 않게)
                     .when_some(self.row_drag.as_ref().map(|d| d.gap), |d, g| {
@@ -695,6 +709,12 @@ impl Spike {
             .into_iter()
             .filter(|c| !self.dragging(c.id()))
             .collect();
+        let mut kid_els: Vec<AnyElement> = Vec::new();
+        for c in kids {
+            kid_els.extend(self.closing_gap(false, Some(node.id()), Some(c.id()), cx));
+            kid_els.push(self.unit(c, depth + 1, k, cx).into_any_element());
+        }
+        kid_els.extend(self.closing_gap(false, Some(node.id()), None, cx));
         div()
             .flex()
             .flex_col()
@@ -703,7 +723,7 @@ impl Spike {
                 d.border_l_1().border_color(k.border).pl(px(10.))
             })
             .child(self.row(node, group, depth >= 2, false, k, cx))
-            .children(kids.into_iter().map(|c| self.unit(c, depth + 1, k, cx)))
+            .children(kid_els)
             .when_some(
                 self.adding_child
                     .as_ref()
@@ -1301,7 +1321,95 @@ impl Spike {
         self.reload_calendar();
     }
 
-    /// 지울 할 일 줄을 먼지로 — 그 줄 자리(바탕, 체크 칸, 첫 줄 글자)를 굽는다(DESIGN §8.8)
+    /// 지울 줄이 남길 틈을 적는다 — 하위째 사라진 높이와, 틈이 설 자리(같은 부모 안 다음 형제 앞)
+    fn start_closing(&mut self, id: i64) {
+        let overdue = self.overdue.iter().any(|r| r.id() == id);
+        let list: &[Row] = if overdue { &self.overdue } else { self.rows() };
+        let mut gone = vec![id];
+        let mut i = 0;
+        while i < gone.len() {
+            let p = gone[i];
+            gone.extend(
+                list.iter()
+                    .filter(|r| r.parent() == Some(p))
+                    .map(|r| r.id()),
+            );
+            i += 1;
+        }
+        let (top, bottom) = {
+            let bounds = self.row_bounds.borrow();
+            gone.iter()
+                .filter_map(|g| bounds.get(g))
+                .fold((f32::MAX, f32::MIN), |(t, b), r| {
+                    (t.min(f32::from(r.top())), b.max(f32::from(r.bottom())))
+                })
+        };
+        if top >= bottom {
+            return;
+        }
+        let (parent, before) = if overdue {
+            let flat = tree::flatten_subset(&self.overdue);
+            let next = flat
+                .iter()
+                .skip_while(|r| r.id != id)
+                .find(|r| !gone.contains(&r.id))
+                .map(|r| r.id);
+            (None, next)
+        } else {
+            let parent = list.iter().find(|r| r.id() == id).and_then(|r| r.parent());
+            let sibs: Vec<i64> = match parent {
+                None => tree::visible_roots(list).iter().map(|r| r.id()).collect(),
+                Some(p) => list
+                    .iter()
+                    .filter(|r| r.parent() == Some(p))
+                    .map(|r| r.id())
+                    .collect(),
+            };
+            (
+                parent,
+                sibs.iter().skip_while(|s| **s != id).nth(1).copied(),
+            )
+        };
+        self.closing = Some(Closing {
+            id,
+            overdue,
+            parent,
+            before,
+            h: bottom - top,
+            at: std::time::Instant::now(),
+        });
+    }
+
+    /// 지운 줄의 틈 — 그 자리에서 0 으로 줄어 아래 줄이 튀지 않고 미끄러져 올라온다
+    fn closing_gap(
+        &self,
+        overdue: bool,
+        parent: Option<i64>,
+        before: Option<i64>,
+        cx: &App,
+    ) -> Option<AnyElement> {
+        let c = self.closing.as_ref().filter(|c| {
+            (c.overdue, c.parent, c.before) == (overdue, parent, before)
+                && c.at.elapsed().as_secs_f32() < 1.
+        })?;
+        let s = crate::motion::spring_from(
+            &format!("todo-close/{}", c.id),
+            c.h,
+            0.,
+            320.,
+            36.,
+            cx.reduce_motion(),
+        );
+        Some(
+            div()
+                .flex_shrink_0()
+                .h(px(s.x.max(0.)))
+                .children(crate::motion::frames(s.moving))
+                .into_any_element(),
+        )
+    }
+
+    /// 지울 할 일 줄을 먼지로 — 그 줄 자리(체크 칸, 첫 줄 글자)를 굽는다(DESIGN §8.8)
     fn dust_row(&self, id: i64, cx: &mut Context<Self>) {
         let (Some(row), Some(text)) = (
             self.row_bounds.borrow().get(&id).copied(),
@@ -1323,7 +1431,7 @@ impl Spike {
         crate::dust::burst(
             crate::dust::Strip {
                 rect: row,
-                bg: k.surface,
+                bg: None,
                 radius: 8.,
                 // 체크 칸(20px)은 글자 왼쪽 12px 간격 앞, 위가 맞는다
                 ring: Some((dx - 12. - 10., dy + 10., k.border_strong)),
@@ -1352,7 +1460,7 @@ impl Spike {
         crate::dust::burst(
             crate::dust::Strip {
                 rect: card,
-                bg: k.surface_2,
+                bg: Some(k.surface_2),
                 radius: 8.,
                 ring: None,
                 text: content,
@@ -1370,6 +1478,7 @@ impl Spike {
         let r = match self.confirm.take() {
             Some(Confirm::Delete { id, parent, .. }) => {
                 self.dust_row(id, cx);
+                self.start_closing(id);
                 amber_gpui::todos::delete_todo(&self.db, id)
                     .and_then(|_| amber_gpui::todos::recompute_chain_from(&self.db, parent))
             }
@@ -1483,14 +1592,17 @@ impl Spike {
                             .pb(px(6.))
                             .flex()
                             .flex_col()
-                            .children(rows.iter().take(OVERDUE_LIMIT).filter_map(|r| {
-                                let todo = self.overdue.iter().find(|o| o.id() == r.id)?;
-                                Some(
+                            .children(rows.iter().take(OVERDUE_LIMIT).flat_map(|r| {
+                                let todo = self.overdue.iter().find(|o| o.id() == r.id);
+                                let gap = self.closing_gap(true, None, Some(r.id), cx);
+                                gap.into_iter().chain(todo.map(|todo| {
                                     div()
                                         .ml(px(r.depth as f32 * INDENT))
-                                        .child(self.row(todo, false, false, true, k, cx)),
-                                )
+                                        .child(self.row(todo, false, false, true, k, cx))
+                                        .into_any_element()
+                                }))
                             }))
+                            .children(self.closing_gap(true, None, None, cx))
                             .when(self.overdue.len() > OVERDUE_LIMIT, |d| {
                                 d.child(
                                     div()
