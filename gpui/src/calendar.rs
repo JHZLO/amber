@@ -263,15 +263,15 @@ impl Spike {
                 let sel_vac = cal.unit == Unit::Day && selected && vac.is_some();
                 let accent_fill = selected && !sel_vac;
                 let sheen = k.glass_shadow(true)[0].clone();
+                // 오늘 링은 glass_edge_accent 로 그리지 않는다 — Bookmark 에서 상자 테를 없애며 투명이 됐다
+                let today_ring = Tokens::ring(k.text_mix(0.3), 1.5);
                 let shadow = match cal.unit {
-                    Unit::Day if is_today => {
-                        vec![Tokens::ring(k.glass_edge_accent, 1.5), sheen.clone()]
-                    }
+                    Unit::Day if is_today => vec![today_ring.clone(), sheen.clone()],
                     Unit::Day if sel_vac => vec![Tokens::ring(k.text_3, 1.5)],
                     Unit::Day if selected => {
                         vec![Tokens::ring(k.glass_edge_accent, 1.), sheen.clone()]
                     }
-                    Unit::Week if is_today => vec![Tokens::ring(k.glass_edge_accent, 1.5), sheen],
+                    Unit::Week if is_today => vec![today_ring, sheen],
                     Unit::Week if selected => vec![Tokens::ring(k.glass_edge_accent, 1.)],
                     _ => Vec::new(),
                 };
@@ -469,7 +469,7 @@ impl Spike {
             let seat = k.glass_shadow(false)[1..].to_vec();
             let mut shadow = Vec::new();
             if is_today {
-                shadow.push(Tokens::ring(k.glass_edge_accent, 1.5));
+                shadow.push(Tokens::ring(k.text_mix(0.3), 1.5));
                 shadow.push(sheen.clone());
             }
             if selected {
