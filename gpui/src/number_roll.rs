@@ -10,6 +10,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::motion;
+use crate::theme::TabularNums;
 
 thread_local! {
     /// 키마다 (지금 값, 옛 값, 방향 1 = 커짐)
@@ -46,6 +47,7 @@ pub fn roll(key: &str, value: i64, line: f32, reduce: bool) -> Div {
     );
     let rx = r.x.clamp(-1., 1.);
     div()
+        .tabular_nums()
         .relative()
         .h(px(line))
         .overflow_hidden()

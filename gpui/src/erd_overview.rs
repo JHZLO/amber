@@ -10,7 +10,7 @@ use gpui_kit::*;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 fn is_audit(name: &str) -> bool {
     name.ends_with("_aud")
@@ -368,6 +368,7 @@ impl Spike {
                         .font_weight(FontWeight::BOLD)
                         .line_height(relative(1.3))
                         .text_color(k.text)
+                        .tabular_nums()
                         .child(v.to_string()),
                 )
         };

@@ -363,6 +363,7 @@ impl Spike {
                                 div()
                                     .text_size(px(11.))
                                     .text_color(k.text_3)
+                                    .tabular_nums()
                                     .child(self.parked_n.to_string()),
                             )
                         }),
@@ -786,6 +787,7 @@ impl Spike {
                     16.,
                     cx.reduce_motion(),
                 ))
+                .tabular_nums()
                 .child(format!("/{}", kids.len()))
         });
 

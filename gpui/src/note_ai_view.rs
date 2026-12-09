@@ -20,7 +20,7 @@ use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::{Tag, button, primary_button};
 use crate::note_ai::{Kind, Phase, Run, StartCompose};
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 const PRESETS: [&str; 5] = [
     "notes.ai.preset1",
@@ -1649,12 +1649,14 @@ pub(crate) fn diff_view(d: &(Vec<Row>, usize, usize), k: &Tokens) -> Div {
                 div()
                     .font_weight(FontWeight::BOLD)
                     .text_color(k.diff_add.2)
+                    .tabular_nums()
                     .child(format!("+{add}")),
             )
             .child(
                 div()
                     .font_weight(FontWeight::BOLD)
                     .text_color(k.diff_del.2)
+                    .tabular_nums()
                     .child(format!("\u{2212}{del}")),
             )
             .child(div().text_color(k.text_3).child(t("diagrams.diff.lines")))

@@ -13,7 +13,7 @@ use crate::agent_steps::ease_out;
 use crate::check_motion::drawn_check;
 use crate::day_card::Tag;
 use crate::motion;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 use crate::tip::tip;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -170,6 +170,7 @@ pub fn list(
                             16.,
                             reduce,
                         ))
+                        .tabular_nums()
                         .child(format!("/{}", tasks.len())),
                 )
                 .children(right),

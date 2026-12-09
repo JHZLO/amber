@@ -22,7 +22,7 @@ use crate::menu::{MenuItem, select_menu};
 use crate::note_ai_view::{Note, field_label, hint, note_box};
 use crate::report_probe::{Account, GhState, Server, Tools};
 use crate::settings_view::{glass, set_section};
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 use crate::tip::tip;
 
 /// 앱이 직접 긁는 소스 둘
@@ -651,6 +651,7 @@ impl Spike {
                     .when(rank.is_none(), |d| {
                         d.border_color(k.border_strong).text_color(k.text_3)
                     })
+                    .tabular_nums()
                     .child(rank.map_or("\u{2014}".to_string(), |n| n.to_string())),
             )
             .child(

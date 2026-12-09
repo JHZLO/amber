@@ -23,7 +23,7 @@ use gpui_kit::*;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 use crate::tip::tip;
 
 pub const LIST_PANE: crate::pane::PaneGrab = crate::pane::PaneGrab {
@@ -1193,7 +1193,11 @@ impl Spike {
                             d.when(starred, |d| {
                                 d.child(icon("star-fill", 11.).text_color(k.text_2))
                             })
-                            .children(snap.as_ref().map(|s| s.tables.len().to_string()))
+                            .children(
+                                snap.as_ref().map(|s| {
+                                    div().tabular_nums().child(s.tables.len().to_string())
+                                }),
+                            )
                         }),
                 )
                 .child({

@@ -15,7 +15,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::Spike;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 /// 줄마다 잰 자리 — 틈을 뺀(틈이 없을 때의) 위치다. 그래야 틈이 슬롯 계산을 흔들지 않는다
 pub type RowBounds = Rc<RefCell<HashMap<i64, Bounds<Pixels>>>>;
@@ -172,6 +172,7 @@ impl Render for RowGhost {
                         .rounded_full()
                         .text_size(px(11.))
                         .text_color(k.text_3)
+                        .tabular_nums()
                         .child(format!("+{}", self.kids)),
                 )
             })

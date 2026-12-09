@@ -20,7 +20,7 @@ use crate::assets::icon;
 use crate::day_card::{Tag, button, primary_button};
 use crate::menu::{MenuItem, select_menu};
 use crate::note_ai_view::{field_label, hint};
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 const ENVS: [&str; 3] = ["dev", "staging", "prod"];
 const TLS: [&str; 3] = ["preferred", "required", "disabled"];
@@ -1373,6 +1373,7 @@ impl Spike {
                                 .justify_end()
                                 .text_size(px(11.5))
                                 .text_color(k.text_3)
+                                .tabular_nums()
                                 .child(s.tables.to_string()),
                         ),
                 };

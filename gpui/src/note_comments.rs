@@ -22,7 +22,7 @@ use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::{Confirm, Tag, button, primary_button};
 use crate::notes_view::{text_states, time_ago};
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Pop {
@@ -1230,6 +1230,7 @@ impl Spike {
                                                             icon("message", 9.)
                                                                 .text_color(k.text_2),
                                                         )
+                                                        .tabular_nums()
                                                         .child(turns.len().to_string()),
                                                 )
                                             }),
