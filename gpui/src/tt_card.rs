@@ -423,7 +423,8 @@ impl Spike {
                 .left(relative((c as f64 * col_w / 100.) as f32))
                 .w(relative((col_w / 100.) as f32))
                 .h(px(1.))
-                .bg(k.glass_edge_accent)
+                // 달력 오늘 링과 같은 농도 — glass_edge_accent 는 Bookmark 에서 투명이 됐다
+                .bg(k.text_mix(0.3))
                 .child(
                     div()
                         .absolute()
