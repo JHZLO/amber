@@ -124,6 +124,9 @@ const RAIL: [(Section, &str, &str, &str); 4] = [
     ),
 ];
 
+/// 열린 탭(노트, 다이어그램, ERD) — save_tabs, restore_tabs
+const TABS_KEY: &str = "amber.tabs";
+
 struct Spike {
     db: Db,
     date: String,
@@ -208,6 +211,8 @@ struct Spike {
     mmd_zoom: Option<mermaid_zoom::MmdZoom>,
     started: Instant,
     first_frame: bool,
+    /// 마지막으로 적어 둔 열린 탭(doc_tabs::save) — 바뀔 때만 다시 쓴다
+    tabs_saved: String,
     /// Esc 로 닫기 전에 묻기 — 모달마다 연 뒤 친 게 있나(close_dirty.rs)
     close_dirty: close_dirty::CloseDirty,
     /// 창 높이(그릴 때마다) — vh 로 잰 최대 높이(내용 보기의 50vh 등)
@@ -395,6 +400,7 @@ impl Spike {
             },
             started,
             first_frame: false,
+            tabs_saved: String::new(),
             close_dirty: Default::default(),
             view_h: 920.,
             view_w: 1440.,
@@ -576,11 +582,13 @@ impl Render for Spike {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.first_frame {
             self.first_frame = true;
+            self.restore_tabs(cx);
             let started = self.started;
             window.on_next_frame(move |_, _| {
                 eprintln!("첫 화면까지 {} ms", started.elapsed().as_millis())
             });
         }
+        self.save_tabs();
         let k = Tokens::get(cx);
         let fg = k.text;
         // 창 밖에서 놓으면 GPUI 는 놓기(on_drop)를 건너뛰고 끌기를 취소한다. 지금 앱은 어디서 놓든
@@ -1423,6 +1431,63 @@ impl Spike {
             || self.erd.conn.is_some()
             || self.erd.confirm_disconnect.is_some()
             || self.erd.confirm_legacy
+    }
+
+    /// 열린 탭(노트, 다이어그램, ERD)을 settings 에 적는다 — 앱을 다시 켜면 restore_tabs 가 되살린다
+    fn save_tabs(&mut self) {
+        let doc = |w| {
+            let ui = self.ui(w);
+            serde_json::json!({ "tabs": ui.tabs, "selected": ui.selected })
+        };
+        let v = serde_json::json!({
+            "notes": doc(vault_pane::Which::Notes),
+            "diagrams": doc(vault_pane::Which::Diagrams),
+            "erd": self.erd.tabs,
+        })
+        .to_string();
+        if v != self.tabs_saved {
+            amber_gpui::prefs::set(&self.db, TABS_KEY, &v);
+            self.tabs_saved = v;
+        }
+    }
+
+    /// 첫 화면에서 — 남아 있는 파일의 탭만 되살리고, 고른 탭을 다시 연다(ERD 의 고른 스키마는 erd_view 가 따로 기억한다)
+    fn restore_tabs(&mut self, cx: &mut Context<Self>) {
+        let Some(v) = amber_gpui::prefs::get(&self.db, TABS_KEY)
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        else {
+            return;
+        };
+        for (w, key) in [
+            (vault_pane::Which::Notes, "notes"),
+            (vault_pane::Which::Diagrams, "diagrams"),
+        ] {
+            let tree = vault_pane::tree_of(&self.db, w);
+            let tabs: Vec<String> = v[key]["tabs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t.as_str())
+                .filter(|t| tree.abs(t).is_file())
+                .map(str::to_string)
+                .collect();
+            let selected = v[key]["selected"]
+                .as_str()
+                .filter(|s| tabs.iter().any(|t| t == s))
+                .map(str::to_string);
+            self.ui_mut(w).tabs = tabs;
+            if let Some(rel) = selected {
+                match w {
+                    vault_pane::Which::Notes => self.open_note(&rel, cx),
+                    vault_pane::Which::Diagrams => self.open_diagram(&rel, cx),
+                }
+            }
+        }
+        if let Ok(tabs) = serde_json::from_value::<Vec<(String, String)>>(v["erd"].clone()) {
+            for t in tabs {
+                doc_tabs::remember(&mut self.erd.tabs, t);
+            }
+        }
     }
 
     /// ⌘W — 지금 판의 탭을 X 와 같은 길로 닫는다. 닫을 탭이 없으면 false(창 닫기로 넘긴다)
