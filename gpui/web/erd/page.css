@@ -344,3 +344,62 @@ button {
 [hidden] {
   display: none !important;
 }
+/* 표 패널 = resin 플레이그라운드의 떠 있는 카드(playground/index.html .inspector) — 가장자리에서 떨어져 내용만큼
+   높고, 깊은 그림자에 서며, 뒤 판은 패널 쪽으로 어두워진다. 스크롤 막대는 얇고 조용하게, 가로 막대는 없다 */
+.erd-panel {
+  top: 14px;
+  right: 14px;
+  bottom: auto;
+  max-height: calc(100% - 28px);
+  width: min(var(--erd-panel-w, 640px), calc(100% - 148px));
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 30px 80px rgba(0, 0, 0, 0.45),
+    0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.erd-panel-head {
+  height: 48px;
+  border-bottom: 0;
+}
+.erd-panel-body {
+  flex: 0 1 auto;
+  overflow-x: hidden;
+  padding: 4px 24px 28px;
+}
+.erd-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 30%, rgba(0, 0, 0, 0.32));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.erd-stage:has(> .erd-panel:not([hidden]))::after {
+  opacity: 1;
+}
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent;
+}
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text) 30%, transparent);
+}
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-track,
+:is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-corner {
+  background: transparent;
+}

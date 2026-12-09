@@ -427,10 +427,10 @@ function buildControls() {
 // 패널이 열리면 오른쪽 아래 조작과 찾기 바가 패널 왼쪽으로 비켜선다. 찾기 바가 [보기]와 부딪히면 한 줄 내려간다
 function layoutFloats() {
   stage.style.setProperty("--erd-panel-w", `${state.panelWidth}px`);
-  const right = panel.hidden ? "" : `calc(min(${state.panelWidth}px, 100% - 120px) + 10px)`;
+  const right = panel.hidden ? "" : `calc(min(${state.panelWidth}px, 100% - 148px) + 24px)`;
   br.style.right = right;
   findBar.style.right = right;
-  findBar.style.maxWidth = panel.hidden ? "" : `calc(100% - min(${state.panelWidth}px, 100% - 120px) - 20px)`;
+  findBar.style.maxWidth = panel.hidden ? "" : `calc(100% - min(${state.panelWidth}px, 100% - 148px) - 34px)`;
   if (!findBar.hidden) {
     const free = stage.clientWidth - covered();
     findBar.toggleAttribute("data-low", tl.offsetLeft + tl.offsetWidth + 8 > free - 10 - findBar.offsetWidth);
@@ -444,7 +444,7 @@ resize.addEventListener("pointerdown", (e) => {
   resize.setPointerCapture(e.pointerId);
   const max = () => Math.max(PANEL_MIN, stage.clientWidth - 120);
   const move = (ev) => {
-    state.panelWidth = Math.round(Math.min(max(), Math.max(PANEL_MIN, stage.getBoundingClientRect().right - ev.clientX)));
+    state.panelWidth = Math.round(Math.min(max(), Math.max(PANEL_MIN, stage.getBoundingClientRect().right - 14 - ev.clientX)));
     layoutFloats();
   };
   const up = () => {
