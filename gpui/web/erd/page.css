@@ -403,3 +403,21 @@ button {
 :is(.erd-panel-body, .erd-pop, .erd-panel-body .t-wrap)::-webkit-scrollbar-corner {
   background: transparent;
 }
+/* 앱 화면은 플레이그라운드보다 촘촘하다 — 같은 패널을 한 단계 작게: 이름, 지도, 탭, 행 높이 */
+.erd-panel .rz-details .d-name {
+  font-size: 18px;
+}
+.erd-panel .rz-details .d-map {
+  padding: 10px 12px 8px;
+}
+.erd-panel .rz-details .m-svg {
+  max-width: 440px;
+}
+.erd-panel .rz-details .d-tabs button {
+  padding: 9px 10px 10px;
+  font-size: 12.5px;
+}
+.erd-panel .rz-details .t-fixed td {
+  height: 36px;
+  font-size: 12.5px;
+}
