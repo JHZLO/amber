@@ -1392,7 +1392,9 @@ fn erd(s: &mut Shots) {
     s.shot("erd-sync-fail");
     let pill = s
         .window
-        .update(&mut s.cx, |_, _, _| crate::motion::bounds("erd-sync-fail", 0))
+        .update(&mut s.cx, |_, _, _| {
+            crate::motion::bounds("erd-sync-fail", 0)
+        })
         .unwrap()
         .expect("동기화 단추가 접힌 오류가 아니다");
     s.mouse(pill.center(), false);
@@ -1409,7 +1411,9 @@ fn erd(s: &mut Shots) {
     s.settle();
     let pill = s
         .window
-        .update(&mut s.cx, |_, _, _| crate::motion::bounds("erd-build-fail", 0))
+        .update(&mut s.cx, |_, _, _| {
+            crate::motion::bounds("erd-build-fail", 0)
+        })
         .unwrap()
         .expect("빌드 실패 알약이 없다");
     s.mouse(pill.center(), false);

@@ -7,7 +7,7 @@
 use std::ops::Range;
 
 use amber_gpui::i18n::t;
-use gpui_kit::component::input::{BufferPoint, Input, InputEvent, InputState, EditorState};
+use gpui_kit::component::input::{BufferPoint, EditorState, Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 

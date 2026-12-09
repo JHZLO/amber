@@ -135,7 +135,10 @@ pub fn svg_files_out(db: &Db, dir: &str, md: &str) -> Result<String> {
                 let hash = Sha256::digest(svg.as_bytes());
                 let name = format!(
                     "fig-{}.svg",
-                    hash[..6].iter().map(|b| format!("{b:02x}")).collect::<String>()
+                    hash[..6]
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect::<String>()
                 );
                 let folder = db.at(&format!("{dir}/{ASSET_DIR}"));
                 std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;

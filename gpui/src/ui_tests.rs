@@ -4206,7 +4206,10 @@ fn a_failed_sync_folds_into_the_sync_button(cx: &mut TestAppContext) {
     assert!(ui.debug_bounds("erd-sync-fail-card").is_some(), "고정됐다");
     ui.simulate_keystrokes("escape");
     ui.run_until_parked();
-    assert!(ui.debug_bounds("erd-sync-fail-card").is_none(), "Esc 로 접힌다");
+    assert!(
+        ui.debug_bounds("erd-sync-fail-card").is_none(),
+        "Esc 로 접힌다"
+    );
 }
 
 #[gpui_kit::test]

@@ -524,7 +524,11 @@ mod tests {
         let md = "a\n![흐름](_assets/flow.svg)\nb ![x](y.svg) c\n![p](_assets/a.png)\n```\n![c](z.svg)\n```\n";
         let segs = split(md);
         assert!(matches!(&segs[1], Segment::SvgFile(p) if p == "_assets/flow.svg"));
-        assert_eq!(segs.len(), 3, "글 사이, 그림이 아닌 확장자, 코드 펜스 안은 글로 남는다");
+        assert_eq!(
+            segs.len(),
+            3,
+            "글 사이, 그림이 아닌 확장자, 코드 펜스 안은 글로 남는다"
+        );
     }
 
     #[test]
