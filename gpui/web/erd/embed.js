@@ -105,7 +105,7 @@
 
   // ---- Amber 안에서 뜻이 없는 것만 숨긴다: 홈 링크, 문서 고르기, 테마(Amber 를 따른다), 문서, GitHub ----
   var style = document.createElement("style");
-  style.textContent = ".corner-left > .corner:first-child, #theme, .link-docs, .link-source { display: none !important; }";
+  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; }";
   document.head.appendChild(style);
 
   var byId = function (id) { return document.getElementById(id); };
