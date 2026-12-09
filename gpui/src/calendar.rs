@@ -12,7 +12,7 @@ use gpui_kit::*;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Unit {
@@ -372,6 +372,7 @@ impl Spike {
                                         .text_size(px(10.5))
                                         .line_height(px(10.5))
                                         .text_color(k.text_3)
+                                        .tabular_nums()
                                         .child(format!("{done}/{total}")),
                                 )
                             },

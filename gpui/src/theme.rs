@@ -3,7 +3,11 @@
 // 테마는 지금 앱의 기본값(system)처럼 macOS 화면 모드를 따른다.
 
 use gpui_kit::component::theme::{Theme, ThemeMode};
-use gpui_kit::{App, BoxShadow, Global, Hsla, Rgba, WindowAppearance, point, px, rgb};
+use std::sync::Arc;
+
+use gpui_kit::{
+    App, BoxShadow, FontFeatures, Global, Hsla, Rgba, Styled, WindowAppearance, point, px, rgb,
+};
 
 #[derive(Clone, Copy)]
 pub struct Tokens {
@@ -258,6 +262,17 @@ impl Tokens {
         ]
     }
 }
+
+/// 자릿수 정렬이 필요한 숫자(개수, 시각, 퍼센트) — 앱 글꼴(Apple SD Gothic Neo)엔 고정폭 숫자가 없어
+/// 숫자 자리만 시스템 글꼴의 tnum 으로 그린다(DESIGN §2.5)
+pub trait TabularNums: Styled + Sized {
+    fn tabular_nums(self) -> Self {
+        self.font_family(".SystemUIFont")
+            .font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
+    }
+}
+
+impl<E: Styled> TabularNums for E {}
 
 /// 토큰을 바꾸고 gpui-component 테마에도 옮긴다. pref 는 지금 앱의 til.theme — "light", "dark", 없으면 macOS 화면 모드
 pub fn apply(pref: Option<&str>, appearance: WindowAppearance, cx: &mut App) {

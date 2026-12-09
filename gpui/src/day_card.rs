@@ -16,7 +16,7 @@ use crate::assets::icon;
 use crate::calendar::Unit;
 use crate::menu::{MenuItem, select_menu};
 use crate::row_drag::DragRow;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 /// 화면 조작 시험대(ui_tests)가 이 이름으로 요소를 찾는다 — 시험 빌드가 아니면 아무 일도 안 한다
 pub trait Tag {
@@ -610,7 +610,7 @@ impl Spike {
                         .text_size(px(13.))
                         .when(i < last, |d| d.border_b_1().border_color(k.border))
                         .child(div().text_color(k.text_2).child(label))
-                        .child(div().text_color(k.text).child(value))
+                        .child(div().text_color(k.text).tabular_nums().child(value))
                 })),
         )
     }

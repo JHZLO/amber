@@ -15,7 +15,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
@@ -352,7 +352,13 @@ pub fn agent_steps(
                 .child(title),
         )
         .when(running.is_some(), |d| {
-            d.child(div().flex_none().text_color(k.text_3).child(duration(secs)))
+            d.child(
+                div()
+                    .flex_none()
+                    .text_color(k.text_3)
+                    .tabular_nums()
+                    .child(duration(secs)),
+            )
         });
 
     let n = steps.len();
@@ -472,6 +478,7 @@ pub fn agent_steps(
                                             .flex_none()
                                             .text_size(px(12.))
                                             .text_color(k.text_3)
+                                            .tabular_nums()
                                             .child(step_time(t)),
                                     )
                                 }),

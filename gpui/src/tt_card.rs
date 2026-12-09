@@ -14,7 +14,7 @@ use serde_json::Value as Json;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 use crate::tt_drag::{Nothing, TtGrab};
 use gpui_kit::component::input::Input;
 
@@ -136,6 +136,7 @@ fn tt_ghost_box(p: &timetable::Placed, (grid_w, k): (f64, &Tokens)) -> Div {
                 .text_size(px(10.))
                 .line_height(relative(1.35))
                 .text_color(k.text_2)
+                .tabular_nums()
                 .child(format!("{} – {}", hhmm(start as i64), hhmm(end as i64))),
         )
 }
@@ -443,6 +444,7 @@ impl Spike {
                 .top(px(h as f32 * HOUR_H - 7.))
                 .text_size(px(10.5))
                 .text_color(k.text_3)
+                .tabular_nums()
                 .child(format!("{h:02}:00"))
         });
 
@@ -671,6 +673,7 @@ impl Spike {
                             .text_size(px(10.))
                             .font_weight(FontWeight::NORMAL)
                             .text_color(if running { k.text_2 } else { k.text_3 })
+                            .tabular_nums()
                             .child(format!("{} – {}", hhmm(start as i64), hhmm(end as i64))),
                     )
                 })
@@ -787,6 +790,7 @@ impl Spike {
                                     .flex_shrink_0()
                                     .text_size(px(11.))
                                     .text_color(k.text_3)
+                                    .tabular_nums()
                                     .child(format!("{} – {}", hhmm(s), hhmm(e))),
                             )
                             .child(

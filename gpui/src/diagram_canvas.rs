@@ -23,7 +23,7 @@ use resvg::usvg;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 const MIN_ZOOM: f32 = 0.1;
 const MAX_ZOOM: f32 = 20.;
@@ -786,6 +786,7 @@ impl Spike {
                 div()
                     .id("dgm-search-count")
                     .tag("dgm-search-count")
+                    .tabular_nums()
                     .min_w(px(34.))
                     .flex()
                     .justify_end()

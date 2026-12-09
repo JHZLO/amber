@@ -15,7 +15,7 @@ use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::{Tag, button};
 use crate::figure::Figure;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 
 const MIN: f32 = 0.2;
 const MAX: f32 = 1.2;
@@ -272,6 +272,7 @@ impl Spike {
             .child(
                 div()
                     .tag("mmd-zoom-pct")
+                    .tabular_nums()
                     .min_w(px(44.))
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)

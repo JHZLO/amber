@@ -16,7 +16,7 @@ use crate::assets::icon;
 use crate::day_card::Tag;
 use crate::markdown::{CustomFind, Piece};
 use crate::notes_view::text_states;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 use gpui_kit::base::text::{RangeHighlight, TextViewState};
 
 /// 한 번에 칠할 상한 — 넘는 만큼은 개수에 '+'로만 알린다
@@ -559,6 +559,7 @@ impl Spike {
                     div()
                         .id("page-find-count")
                         .tag("page-find-count")
+                        .tabular_nums()
                         .min_w(px(34.))
                         .flex()
                         .justify_end()

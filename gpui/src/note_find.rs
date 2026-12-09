@@ -11,7 +11,7 @@ use gpui_kit::*;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::Tag;
-use crate::theme::Tokens;
+use crate::theme::{TabularNums, Tokens};
 use crate::vault_pane::Which;
 
 pub struct TreeFindState {
@@ -220,6 +220,7 @@ impl Spike {
                     div()
                         .id(SharedString::from(w.tag("tree-find-count")))
                         .tag(w.tag("tree-find-count"))
+                        .tabular_nums()
                         .min_w(px(34.))
                         .flex()
                         .justify_end()
