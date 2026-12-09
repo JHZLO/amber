@@ -63,7 +63,7 @@ pub fn compact(n: f64) -> String {
             to_fixed(n / 1_000., if n >= 10_000. { 0 } else { 1 })
         )
     } else {
-        amber_gpui::resin::svg::js(n as f64)
+        amber_gpui::resin::js_number(n as f64)
     }
 }
 

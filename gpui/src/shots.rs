@@ -1404,7 +1404,7 @@ fn erd(s: &mut Shots) {
     s.window
         .update(&mut s.cx, |sp, _, cx| {
             sp.erd.sync_failed.clear();
-            sp.erd.canvas.error = Some("line 4: unknown type `bigintt`".into());
+            sp.erd.web_error = Some("line 4: unknown type `bigintt`".into());
             cx.notify();
         })
         .unwrap();
@@ -1422,7 +1422,7 @@ fn erd(s: &mut Shots) {
     s.mouse(point(px(5.), px(5.)), false);
     s.window
         .update(&mut s.cx, |sp, _, cx| {
-            sp.erd.canvas.error = None;
+            sp.erd.web_error = None;
             cx.notify();
         })
         .unwrap();
@@ -1443,159 +1443,7 @@ fn erd(s: &mut Shots) {
         })
         .unwrap();
     s.settle();
-    // 한 표를 크게 — 멈추고 보이는 곳을 화면 배율로 다시 굽는다(찍기의 실행기 시계는 밀어야 간다)
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd.canvas.zoom_by(3., None, false);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.shot("erd-zoom");
-    s.wait(200);
-    s.wait(400);
-    s.shot("erd-zoom-sharp");
-    // 크게 본 채로 카드를 끈다 — 흐린 전체로 내려가지 않고 보이는 곳이 선명한 채로 바뀐다
-    let (table, at) = s
-        .window
-        .update(&mut s.cx, |sp, _, _| {
-            let c = &sp.erd.canvas;
-            let b = c.viewport.get();
-            let (x, y, k) = c.shown();
-            let mid = (
-                ((f32::from(b.size.width) / 2. - x) / k) as f64,
-                ((f32::from(b.size.height) / 2. - y) / k) as f64,
-            );
-            let card = c
-                .drawn
-                .as_ref()
-                .unwrap()
-                .cards
-                .iter()
-                .min_by(|a, b| {
-                    let d = |c: &&amber_gpui::resin::viewer::Card| {
-                        (c.x + c.w / 2. - mid.0).hypot(c.y + c.h / 2. - mid.1)
-                    };
-                    d(a).total_cmp(&d(b))
-                })
-                .unwrap()
-                .clone();
-            (card.table, (card.x + 30., card.y + 50.))
-        })
-        .unwrap();
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_shot_move(&table, at, true, cx);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.shot("erd-zoom-moving");
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_drop(cx);
-            cx.notify();
-        })
-        .unwrap();
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd.canvas.fit(false);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    // 머리글을 잡아 카드를 옮긴다 — 끄는 동안은 놓일 자리에 테, 놓으면 선이 새 자리로
-    let at = s
-        .window
-        .update(&mut s.cx, |sp, _, _| {
-            let card = sp
-                .erd
-                .canvas
-                .drawn
-                .as_ref()
-                .unwrap()
-                .card("products")
-                .unwrap()
-                .clone();
-            (card.x - 280., card.y - 330.)
-        })
-        .unwrap();
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_shot_move("products", at, true, cx);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.shot("erd-moving");
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_drop(cx);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.settle();
-    s.shot("erd-moved");
-    // 표 이름 = 오른쪽 패널(초점), 컬럼 = 정보창
-    s.window
-        .update(&mut s.cx, |sp, window, cx| {
-            use amber_gpui::resin::details::Act;
-            sp.erd_act(&Act::Open("orders".into()), window, cx);
-            sp.erd_act(&Act::Pick("orders".into(), "user_id".into()), window, cx);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.settle();
-    s.settle();
-    s.shot("erd-panel");
-    // [보기] 판 — 키만, 타입 빼기
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_escape(cx);
-            sp.erd_escape(cx);
-            sp.erd.canvas.view_open = true;
-            sp.erd.view.columns = amber_gpui::resin::svg::Columns::Keys;
-            sp.erd.view.hide = vec![amber_gpui::resin::svg::CardPart::Types];
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.settle();
-    s.settle();
-    s.shot("erd-view");
-    // ⌘F — "order" 는 표 둘(orders, order_items)과 컬럼 둘(order_items.order_id, payments.order_id)
-    s.window
-        .update(&mut s.cx, |sp, window, cx| {
-            sp.erd.canvas.view_open = false;
-            sp.erd.view.columns = amber_gpui::resin::svg::Columns::All;
-            sp.erd.view.hide = Vec::new();
-            sp.erd_open_find(window, cx);
-            let f = sp.erd.canvas.find.as_mut().unwrap();
-            f.query = "order".into();
-            f.input.update(cx, |i, cx| i.set_value("order", window, cx));
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.settle();
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_run_find(true, cx);
-            cx.notify();
-        })
-        .unwrap();
-    s.settle();
-    s.settle();
-    s.settle();
-    s.shot("erd-find");
-    s.window
-        .update(&mut s.cx, |sp, _, cx| {
-            sp.erd_close_find(cx);
-            cx.notify();
-        })
-        .unwrap();
+    // 캔버스 안(확대, 카드 옮기기, 패널, 보기, 찾기)은 resin 뷰어가 웹뷰에서 그린다 — 화면 밖 창의 찍기엔 웹뷰가 안 찍힌다
     // DB 연결 모달 — 편집(키체인에 저장됨), 연결 확인 실패(찍기는 DB 가 없다), 스키마 고르기
     s.window
         .update(&mut s.cx, |sp, window, cx| {

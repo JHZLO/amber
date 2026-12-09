@@ -21,7 +21,6 @@ mod doc_tabs;
 mod drawer;
 mod dust;
 mod erd_conn;
-mod erd_details;
 mod erd_overview;
 mod erd_sync;
 mod erd_view;
@@ -324,7 +323,6 @@ impl Spike {
             .and_then(|v| v.parse::<f32>().ok())
             .filter(|v| (erd_view::LIST_PANE.min..=erd_view::LIST_PANE.max).contains(v))
             .unwrap_or(notes_view::LIST_DEFAULT);
-        let erd_panel = erd_view::panel_width(&db);
         let mut this = Spike {
             db,
             date,
@@ -392,13 +390,9 @@ impl Spike {
                 ..Default::default()
             },
             mmd_zoom: None,
-            erd: {
-                let mut e = erd_view::ErdState {
-                    width: erd_w,
-                    ..Default::default()
-                };
-                e.canvas.panel_w = erd_panel;
-                e
+            erd: erd_view::ErdState {
+                width: erd_w,
+                ..Default::default()
             },
             started,
             first_frame: false,
@@ -645,6 +639,10 @@ impl Render for Spike {
             self.prepare_diagram_canvas(cx);
             self.prepare_flow(window, cx);
             self.prepare_seq(window, cx);
+        }
+        // ERD 웹뷰는 창 위에 뜬 NSView 다 — 이번 그리기에서 캔버스가 자리를 잡을 때만 다시 보인다
+        if let Some(w) = self.erd.web.as_mut() {
+            w.set_hidden(true);
         }
         if self.section == Section::Erd {
             self.prepare_erd(window, cx);
@@ -1229,28 +1227,6 @@ impl Render for Spike {
             ))
             .on_drop(cx.listener(|this, _: &seq_view::SeqGrab, _, cx| {
                 this.seq_drop(cx);
-                cx.notify();
-            }))
-            .on_drag_move::<erd_view::ErdGrab>(cx.listener(
-                |this, e: &DragMoveEvent<erd_view::ErdGrab>, _, cx| {
-                    if this.erd_pan_to(e.event.position, cx) {
-                        cx.notify();
-                    }
-                },
-            ))
-            .on_drop(cx.listener(|this, _: &erd_view::ErdGrab, _, cx| {
-                this.erd_drop(cx);
-                cx.notify();
-            }))
-            .on_drag_move::<erd_view::ErdPanelGrab>(cx.listener(
-                |this, e: &DragMoveEvent<erd_view::ErdPanelGrab>, _, cx| {
-                    if this.erd_panel_to(e.event.position) {
-                        cx.notify();
-                    }
-                },
-            ))
-            .on_drop(cx.listener(|this, _: &erd_view::ErdPanelGrab, _, cx| {
-                this.erd_panel_drop();
                 cx.notify();
             }))
             .on_drag_move::<mermaid_zoom::ZoomGrab>(cx.listener(

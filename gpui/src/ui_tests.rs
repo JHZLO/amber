@@ -3467,15 +3467,10 @@ fn seed_erd(db: &PathBuf) {
     std::fs::write(path.join("schema.json"), snap.to_string()).unwrap();
 }
 
-fn erd_canvas(ui: &mut VisualTestContext) -> (bool, f32, (f32, f32)) {
-    for _ in 0..3 {
-        ui.update(|window, _| window.refresh());
-        ui.run_until_parked();
-    }
-    ui.update(|_, cx| {
-        let c = &spike().read(cx).erd.canvas;
-        (c.raster.full.is_some(), c.scale, (c.x, c.y))
-    })
+/// 그릴 원문을 웹에 보냈는가(웹뷰는 시험 창에 붙지 않는다 — 그리기는 resin 뷰어의 몫)
+fn erd_drawn(ui: &mut VisualTestContext) -> String {
+    ui.run_until_parked();
+    ui.update(|_, cx| spike().read(cx).erd.web_key.clone())
 }
 
 /// 시험용 DB — 스키마마다 읽을 답, 연결 확인의 답을 정하고 키체인에 넣고 뺀 것을 적어 둔다
@@ -3555,41 +3550,6 @@ fn plug_db(ui: &mut VisualTestContext, db: FakeDb) {
     ui.update(|_, cx| spike().update(cx, |s, _| s.erd.db = Some(std::rc::Rc::new(db))));
 }
 
-/// ERD 그림의 한 자리(표 머리글, 또는 컬럼 행 가운데)가 화면 어디인가
-fn erd_spot(ui: &mut VisualTestContext, table: &str, column: Option<&str>) -> Point<Pixels> {
-    ui.update(|_, cx| {
-        let c = &spike().read(cx).erd.canvas;
-        let card = c.drawn.as_ref().unwrap().card(table).unwrap().clone();
-        let (gx, gy) = match column {
-            None => (card.x + 20., card.y + 10.),
-            Some(col) => {
-                let r = card.rows.iter().find(|r| r.column == col).unwrap();
-                (card.x + card.w / 2., r.y + r.h / 2.)
-            }
-        };
-        let (x, y, s) = c.shown();
-        let o = c.viewport.get().origin;
-        point(o.x + px(x + gx as f32 * s), o.y + px(y + gy as f32 * s))
-    })
-}
-
-/// 패널의 표, 정보창의 컬럼, 칠한 초점
-fn erd_state(ui: &mut VisualTestContext) -> (Option<String>, Option<(String, String)>, bool) {
-    for _ in 0..3 {
-        ui.update(|window, _| window.refresh());
-        ui.run_until_parked();
-    }
-    ui.update(|_, cx| {
-        let c = &spike().read(cx).erd.canvas;
-        let styled = !std::sync::Arc::ptr_eq(c.tree.as_ref().unwrap(), &c_plain(c));
-        (c.inspected.clone(), c.popped.clone(), styled)
-    })
-}
-
-fn c_plain(c: &crate::erd_view::ErdCanvas) -> std::sync::Arc<resvg::usvg::Tree> {
-    c.plain_tree().unwrap()
-}
-
 #[gpui_kit::test]
 fn the_erd_tab_lists_schemas_and_draws_the_snapshot(cx: &mut TestAppContext) {
     let db = seeded("erd-tab", &[]);
@@ -3604,12 +3564,11 @@ fn the_erd_tab_lists_schemas_and_draws_the_snapshot(cx: &mut TestAppContext) {
     // 스냅샷이 없는 스키마는 안내만
     click(&mut ui, "erd-c1/svc_empty");
     ui.run_until_parked();
-    assert!(ui.update(|_, cx| spike().read(cx).erd.canvas.tree.is_none()));
-    // 스냅샷이 있으면 그린다 — 표 행도 펼쳐진다
+    assert_eq!(erd_drawn(&mut ui), "", "그릴 것이 없다");
+    // 스냅샷이 있으면 그 원문을 웹에 보낸다 — 표 행도 펼쳐진다
     click(&mut ui, "erd-c1/svc_shop");
-    let (baked, scale, _) = erd_canvas(&mut ui);
-    assert!(baked, "그렸다");
-    assert!(scale > 0. && scale <= 1.25);
+    assert!(erd_drawn(&mut ui).contains("/svc_shop/f1/"));
+    assert!(ui.debug_bounds("erd-canvas").is_some());
     assert!(ui.debug_bounds("erd-c1/svc_shop/orders").is_some());
     let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
     assert!(
@@ -3618,36 +3577,6 @@ fn the_erd_tab_lists_schemas_and_draws_the_snapshot(cx: &mut TestAppContext) {
             .contains("svc_shop"),
         "고른 스키마를 기억한다"
     );
-    // 확대 — 단추는 1.25배, 100% 는 실제 크기, 맞춤은 처음으로
-    click(&mut ui, "erd-zoom-in");
-    assert!((erd_canvas(&mut ui).1 - scale * 1.25).abs() < 1e-3);
-    click(&mut ui, "erd-pct");
-    assert_eq!(erd_canvas(&mut ui).1, 1.);
-    click(&mut ui, "erd-fit");
-    assert_eq!(erd_canvas(&mut ui).1, scale);
-    // 휠 — 포인터 자리를 붙잡고
-    let stage = bounds(&mut ui, "erd-canvas");
-    ui.simulate_event(ScrollEvent {
-        position: stage.center(),
-        delta: ScrollDelta::Pixels(point(px(0.), px(50.))),
-        ..Default::default()
-    });
-    ui.run_until_parked();
-    assert!(
-        (erd_canvas(&mut ui).1 - scale * (50f32 * 0.0018).exp()).abs() < 1e-3,
-        "위로 굴리면 커진다"
-    );
-    // 보기를 바꾸면 다시 그리고 기억한다 — 격자는 캔버스가 칠하니 다시 그리지 않는다
-    let before = ui.update(|_, cx| spike().read(cx).erd.canvas.key.clone());
-    click(&mut ui, "erd-grid");
-    erd_canvas(&mut ui);
-    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.canvas.key, before));
-    click(&mut ui, "erd-view");
-    click(&mut ui, "erd-view-edges-curved");
-    erd_canvas(&mut ui);
-    ui.update(|_, cx| assert!(spike().read(cx).erd.canvas.key.contains("Curved")));
-    let saved_view = amber_gpui::prefs::get(&saved, "amber.erd.view").unwrap();
-    assert!(saved_view.contains("\"curved\"") && saved_view.contains("\"grid\":false"));
 }
 
 #[gpui_kit::test]
@@ -3699,7 +3628,11 @@ fn erd_schemas_open_as_tabs_and_the_board_goes_full_screen(cx: &mut TestAppConte
     assert_eq!(sel(&mut ui).as_deref(), Some("svc_shop"));
     // 전체 화면 — 판이 레일과 트리까지 덮고, Esc 로 닫는다
     let tree_left = ui.debug_bounds("erd-c1/svc_shop").unwrap().left();
-    click(&mut ui, "erd-fullscreen");
+    // 단추는 웹(resin 뷰어 둘레)에 있다 — 누르면 웹이 'fullscreen' 을 보낸다
+    ui.update(|window, cx| {
+        spike().update(cx, |s, cx| s.erd_web_message(r#"{"kind":"fullscreen"}"#, window, cx))
+    });
+    ui.run_until_parked();
     assert!(full(&mut ui));
     assert!(ui.debug_bounds("erd-tabs").unwrap().left() < tree_left);
     ui.simulate_keystrokes("escape");
@@ -3716,342 +3649,13 @@ fn erd_schemas_open_as_tabs_and_the_board_goes_full_screen(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-fn dragging_an_erd_header_moves_the_card_and_its_body_pans(cx: &mut TestAppContext) {
-    let db = seeded("erd-move", &[]);
-    seed_erd(&db);
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.erd");
-    click(&mut ui, "erd-c1/svc_shop");
-    let (baked, scale, pan) = erd_canvas(&mut ui);
-    assert!(baked, "그렸다");
-    let card = |ui: &mut VisualTestContext, t: &str| {
-        ui.update(|_, cx| {
-            let c = spike()
-                .read(cx)
-                .erd
-                .canvas
-                .drawn
-                .as_ref()
-                .unwrap()
-                .card(t)
-                .unwrap()
-                .clone();
-            (c.x, c.y)
-        })
-    };
-    let (x0, y0) = card(&mut ui, "orders");
-    let other = card(&mut ui, "users");
-    // 머리글을 끌면 그 카드가 포인터를 따라간다 — 판은 그대로, 패널도 열리지 않는다
-    let from = erd_spot(&mut ui, "orders", None);
-    drag_points(
-        &mut ui,
-        from,
-        point(from.x, from.y + px(120.)),
-        Modifiers::none(),
-    );
-    let (_, _, after) = erd_canvas(&mut ui);
-    let (x1, y1) = card(&mut ui, "orders");
-    assert!((x1 - x0).abs() < 0.5, "{x0} -> {x1}");
-    assert!((y1 - y0 - 120. / scale as f64).abs() < 0.5, "{y0} -> {y1}");
-    assert_eq!(card(&mut ui, "users"), other, "다른 카드는 그대로");
-    assert_eq!(after, pan, "판은 그대로");
-    assert_eq!(erd_state(&mut ui).0, None, "끌기는 패널을 열지 않는다");
-    // 행(몸통)을 끌면 판이 움직이고 카드는 그 자리
-    let row = erd_spot(&mut ui, "orders", Some("id"));
-    drag_points(
-        &mut ui,
-        row,
-        point(row.x + px(60.), row.y),
-        Modifiers::none(),
-    );
-    let (_, _, panned) = erd_canvas(&mut ui);
-    assert!(
-        (panned.0 - pan.0 - 60.).abs() < 0.5,
-        "{pan:?} -> {panned:?}"
-    );
-    assert_eq!(card(&mut ui, "orders"), (x1, y1));
-    // 다시 그리면(보기를 바꾸면) 처음 배치로
-    click(&mut ui, "erd-view");
-    click(&mut ui, "erd-view-edges-curved");
-    erd_canvas(&mut ui);
-    assert_eq!(card(&mut ui, "orders"), (x0, y0));
-}
-
-#[gpui_kit::test]
-fn moving_an_erd_card_while_zoomed_keeps_the_view_sharp(cx: &mut TestAppContext) {
-    let db = seeded("erd-move-sharp", &[]);
-    seed_erd(&db);
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.erd");
-    click(&mut ui, "erd-c1/svc_shop");
-    assert!(erd_canvas(&mut ui).0, "그렸다");
-    // 크게 보고 멈추면 보이는 곳을 선명하게 다시 굽는다
-    ui.update(|_, cx| spike().update(cx, |s, _| s.erd.canvas.zoom_by(3., None, false)));
-    erd_canvas(&mut ui);
-    ui.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
-    erd_canvas(&mut ui);
-    let sharp = |ui: &mut VisualTestContext| {
-        ui.update(|_, cx| spike().read(cx).erd.canvas.raster.sharp.is_some())
-    };
-    assert!(sharp(&mut ui), "선명 층");
-    // 카드를 끄는 동안 선명 층을 걷지 않는다 — 걷으면 흐린 전체가 드러난다. 그림은 다시 그리지 않고(뚝뚝 끊긴다)
-    // 그 카드만 구운 그림을 띄워 옮긴다
-    let card_y = |ui: &mut VisualTestContext| {
-        ui.update(|_, cx| {
-            let c = &spike().read(cx).erd.canvas;
-            c.drawn.as_ref().unwrap().card("orders").unwrap().y
-        })
-    };
-    let y0 = card_y(&mut ui);
-    let from = erd_spot(&mut ui, "orders", None);
-    ui.simulate_mouse_move(from, None, Modifiers::none());
-    ui.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
-    for i in 1..=4 {
-        let p = point(from.x + px(10. * i as f32), from.y + px(20. * i as f32));
-        ui.simulate_mouse_move(p, MouseButton::Left, Modifiers::none());
-        erd_canvas(&mut ui);
-        assert!(sharp(&mut ui), "끄는 중 {i}");
-        assert_eq!(card_y(&mut ui), y0, "끄는 중엔 다시 그리지 않는다 {i}");
-        // 첫 움직임은 끌기를 시작할 뿐이다
-        if i == 1 {
-            continue;
-        }
-        assert_eq!(
-            ui.update(|_, cx| spike().read(cx).erd.canvas.lifted()),
-            Some(("orders".into(), true)),
-            "들어 올린 카드 {i}"
-        );
-    }
-    ui.simulate_mouse_up(
-        point(from.x + px(40.), from.y + px(80.)),
-        MouseButton::Left,
-        Modifiers::none(),
-    );
-    erd_canvas(&mut ui);
-    assert!(sharp(&mut ui), "놓은 뒤");
-    assert!(card_y(&mut ui) > y0, "놓으면 그 자리로 다시 그린다");
-    assert_eq!(
-        ui.update(|_, cx| spike().read(cx).erd.canvas.lifted()),
-        None,
-        "구워지면 띄운 카드를 걷는다"
-    );
-}
-
-#[gpui_kit::test]
-fn copying_a_column_name_from_the_erd_popover_and_panel(cx: &mut TestAppContext) {
-    let db = seeded("erd-copy", &[]);
-    seed_erd(&db);
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.erd");
-    click(&mut ui, "erd-c1/svc_shop");
-    assert!(erd_canvas(&mut ui).0, "그렸다");
-    let clipboard = |ui: &mut VisualTestContext| ui.read_from_clipboard().and_then(|c| c.text());
-    // 컬럼 정보창의 복사 단추 — 정보창은 그대로
-    let p = erd_spot(&mut ui, "users", Some("email"));
-    ui.simulate_click(p, Modifiers::none());
-    erd_state(&mut ui);
-    click(&mut ui, "erd-copy-email");
-    assert_eq!(clipboard(&mut ui).as_deref(), Some("email"));
-    assert_eq!(erd_state(&mut ui).1, Some(("users".into(), "email".into())));
-    // 표 패널의 컬럼 행 — 복사만 하고 그 컬럼을 고르지 않는다(정보창은 닫고)
-    ui.simulate_keystrokes("escape");
-    assert_eq!(erd_state(&mut ui).1, None);
-    let head = erd_spot(&mut ui, "orders", None);
-    ui.simulate_click(head, Modifiers::none());
-    assert_eq!(erd_state(&mut ui).0.as_deref(), Some("orders"));
-    click(&mut ui, "erd-copy-user_id");
-    assert_eq!(clipboard(&mut ui).as_deref(), Some("user_id"));
-    assert_eq!(erd_state(&mut ui).1, None, "행을 고르지 않았다");
-    // 패널 머리의 표 이름 옆 단추는 표 이름을
-    click(&mut ui, "erd-copy-orders");
-    assert_eq!(clipboard(&mut ui).as_deref(), Some("orders"));
-}
-
-#[gpui_kit::test]
-fn tapping_the_erd_opens_the_table_panel_and_column_popover(cx: &mut TestAppContext) {
-    let db = seeded("erd-tap", &[]);
-    seed_erd(&db);
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.erd");
-    click(&mut ui, "erd-c1/svc_shop");
-    assert!(erd_canvas(&mut ui).0, "그렸다");
-    assert_eq!(erd_state(&mut ui), (None, None, false));
-    // 표 머리글 = 패널 + 그 표에 초점(흐림)
-    let p = erd_spot(&mut ui, "orders", None);
-    ui.simulate_click(p, Modifiers::none());
-    let (open, pop, styled) = erd_state(&mut ui);
-    assert_eq!(open.as_deref(), Some("orders"));
-    assert!(pop.is_none() && styled, "초점을 칠했다");
-    assert!(ui.debug_bounds("erd-panel").is_some());
-    // 컬럼 = 정보창, 같은 컬럼을 다시 누르면 닫히고 초점은 패널의 표로
-    let p = erd_spot(&mut ui, "users", Some("email"));
-    ui.simulate_click(p, Modifiers::none());
-    let (open, pop, _) = erd_state(&mut ui);
-    assert_eq!(open.as_deref(), Some("orders"), "패널은 그대로");
-    assert_eq!(pop, Some(("users".into(), "email".into())));
-    assert!(ui.debug_bounds("erd-pop").is_some());
-    let p = erd_spot(&mut ui, "users", Some("email"));
-    ui.simulate_click(p, Modifiers::none());
-    assert_eq!(erd_state(&mut ui).1, None);
-    ui.update(|_, cx| {
-        assert_eq!(
-            spike().read(cx).erd.canvas.focus_target(),
-            Some(("orders".to_string(), None))
-        )
-    });
-    // 패널의 행 = 그 컬럼의 정보창, 참조 링크 = 그 표의 패널
-    click(&mut ui, "erd-col-orders.user_id");
-    assert_eq!(
-        erd_state(&mut ui).1,
-        Some(("orders".into(), "user_id".into()))
-    );
-    click(&mut ui, "erd-link-users");
-    let (open, pop, _) = erd_state(&mut ui);
-    assert_eq!((open.as_deref(), pop), (Some("users"), None));
-    // Esc 는 안쪽부터 — 정보창, 그다음 패널(초점도 걷는다)
-    let p = erd_spot(&mut ui, "users", Some("id"));
-    ui.simulate_click(p, Modifiers::none());
-    assert!(erd_state(&mut ui).1.is_some());
-    ui.simulate_keystrokes("escape");
-    assert_eq!(erd_state(&mut ui).0.as_deref(), Some("users"));
-    assert_eq!(erd_state(&mut ui).1, None);
-    ui.simulate_keystrokes("escape");
-    assert_eq!(erd_state(&mut ui), (None, None, false));
-    // 빈 곳 = 아무것도 안 연다
-    let stage = bounds(&mut ui, "erd-canvas");
-    ui.simulate_click(stage.origin + point(px(4.), px(4.)), Modifiers::none());
-    assert_eq!(erd_state(&mut ui), (None, None, false));
-    // 트리의 표 = 그 표의 패널, X 로 닫는다
-    click(&mut ui, "erd-c1/svc_shop/users");
-    assert_eq!(erd_state(&mut ui).0.as_deref(), Some("users"));
-    click(&mut ui, "erd-panel-close");
-    assert_eq!(erd_state(&mut ui), (None, None, false));
-    // 패널 폭은 왼쪽 가장자리를 끌어서 — 기억한다
-    click(&mut ui, "erd-c1/svc_shop/orders");
-    let edge = bounds(&mut ui, "erd-panel-resize").center();
-    drag_points(
-        &mut ui,
-        edge,
-        edge - point(px(60.), px(0.)),
-        Modifiers::none(),
-    );
-    let w = ui.update(|_, cx| spike().read(cx).erd.canvas.panel_w);
-    assert!((w - 620.).abs() <= 1., "560 + 60: {w}");
-    let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    let kept: f32 = amber_gpui::prefs::get(&saved, "amber.erd.panel")
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert_eq!(kept, w, "놓을 때 기억한다");
-}
-
-#[gpui_kit::test]
-fn the_erd_view_menu_grid_and_find(cx: &mut TestAppContext) {
-    let db = seeded("erd-view", &[]);
-    seed_erd(&db);
-    let mut ui = open(cx, &db);
-    click(&mut ui, "app.rail.erd");
-    click(&mut ui, "erd-c1/svc_shop");
-    assert!(erd_canvas(&mut ui).0);
-    let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
-    let view = || amber_gpui::prefs::get(&saved, "amber.erd.view").unwrap_or_default();
-    // [보기] — 행을 키만으로 바꾸면 다시 그리고 기억한다
-    click(&mut ui, "erd-view");
-    assert!(ui.debug_bounds("erd-view-panel").is_some());
-    click(&mut ui, "erd-view-rows-keys");
-    erd_canvas(&mut ui);
-    ui.update(|_, cx| assert!(spike().read(cx).erd.canvas.key.contains("Keys")));
-    assert!(view().contains("\"keys\""));
-    // 항목 — 누른 부분을 빼고, 이름만 보기에서는 잠긴다
-    click(&mut ui, "erd-part-types");
-    assert!(view().contains("\"types\""));
-    click(&mut ui, "erd-view-rows-none");
-    click(&mut ui, "erd-part-keys");
-    assert!(!view().contains("\"keys\",") && view().contains("\"hide\":[\"types\"]"));
-    click(&mut ui, "erd-view-rows-all");
-    click(&mut ui, "erd-part-types");
-    assert!(view().contains("\"hide\":[]"));
-    // 방향, 선, 감사
-    click(&mut ui, "erd-view-dir-right");
-    click(&mut ui, "erd-view-edges-curved");
-    click(&mut ui, "erd-view-audit");
-    let v = view();
-    assert!(
-        v.contains("\"right\"") && v.contains("\"curved\"") && v.contains("\"expand\""),
-        "{v}"
-    );
-    // Esc 는 판부터 닫는다
-    ui.simulate_keystrokes("escape");
-    assert!(ui.debug_bounds("erd-view-panel").is_none());
-    // 바깥을 누르면 닫힌다
-    click(&mut ui, "erd-view");
-    let stage = bounds(&mut ui, "erd-canvas");
-    ui.simulate_click(
-        stage.origin + point(px(4.), stage.size.height - px(4.)),
-        Modifiers::none(),
-    );
-    assert!(ui.debug_bounds("erd-view-panel").is_none());
-    click(&mut ui, "erd-view");
-    click(&mut ui, "erd-view-dir-down");
-    ui.simulate_keystrokes("escape");
-    // 격자는 캔버스가 칠한다 — 꺼도 그림(트리)은 그대로, 보기만 기억한다
-    erd_canvas(&mut ui);
-    click(&mut ui, "erd-grid");
-    erd_canvas(&mut ui);
-    ui.update(|_, cx| {
-        let c = &spike().read(cx).erd.canvas;
-        assert!(!spike().read(cx).erd.view.grid);
-        assert!(std::sync::Arc::ptr_eq(
-            c.tree.as_ref().unwrap(),
-            &c.plain_tree().unwrap()
-        ));
-    });
-    assert!(view().contains("\"grid\":false"));
-    click(&mut ui, "erd-grid");
-    // ⌘F — 표 이름(users)과 컬럼 이름(orders.user_id)에서, Enter 로 다음
-    ui.simulate_keystrokes("cmd-f");
-    ui.simulate_input("user");
-    erd_canvas(&mut ui);
-    let hits = ui.update(|_, cx| {
-        let f = spike()
-            .read(cx)
-            .erd
-            .canvas
-            .find
-            .as_ref()
-            .map(|f| (f.hits.len(), f.idx));
-        f.unwrap()
-    });
-    assert_eq!(hits, (2, 0));
-    ui.simulate_keystrokes("enter");
-    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.canvas.find.as_ref().unwrap().idx, 1));
-    // 찾는 동안 표 패널을 열어도 — 닫으면 패널의 초점으로 돌아온다
-    click(&mut ui, "erd-c1/svc_shop/orders");
-    click(&mut ui, "erd-find-next");
-    ui.update(|_, cx| {
-        assert_eq!(
-            spike().read(cx).erd.canvas.focus_target(),
-            None,
-            "찾는 동안 흐림을 걷는다"
-        )
-    });
-    click(&mut ui, "erd-find-close");
-    ui.update(|_, cx| {
-        let c = &spike().read(cx).erd.canvas;
-        assert!(c.find.is_none());
-        assert_eq!(c.focus_target(), Some(("orders".to_string(), None)));
-    });
-}
-
-#[gpui_kit::test]
 fn the_erd_overview_lists_tables_and_opens_one_in_the_erd(cx: &mut TestAppContext) {
     let db = seeded("erd-overview", &[]);
     seed_erd(&db);
     let mut ui = open(cx, &db);
     click(&mut ui, "app.rail.erd");
     click(&mut ui, "erd-c1/svc_shop");
-    assert!(erd_canvas(&mut ui).0);
+    assert!(!erd_drawn(&mut ui).is_empty());
     click(&mut ui, "erd-mode-overview");
     assert!(ui.debug_bounds("erd-overview").is_some());
     assert!(ui.debug_bounds("erd-canvas").is_none(), "캔버스 대신 개요");
@@ -4067,7 +3671,7 @@ fn the_erd_overview_lists_tables_and_opens_one_in_the_erd(cx: &mut TestAppContex
     // 행을 누르면 ERD 보기로 돌아가 그 표의 패널
     click(&mut ui, "erd-ov-users");
     assert!(ui.debug_bounds("erd-canvas").is_some());
-    assert_eq!(erd_state(&mut ui).0.as_deref(), Some("users"));
+    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.revealed.as_deref(), Some("users")));
 }
 
 #[gpui_kit::test]
@@ -4091,27 +3695,21 @@ fn finding_in_the_erd_tree_filters_and_opens_a_table(cx: &mut TestAppContext) {
     );
     // Enter — 표를 열고 찾기를 닫는다
     ui.simulate_keystrokes("enter");
-    assert!(erd_canvas(&mut ui).0);
-    assert_eq!(erd_state(&mut ui).0.as_deref(), Some("users"));
+    assert!(!erd_drawn(&mut ui).is_empty());
+    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.revealed.as_deref(), Some("users")));
     ui.update(|_, cx| assert!(spike().read(cx).erd.tree_find.is_none()));
     // 임시로 펼친 것은 걷힌다 — 웹도 표를 열 때 연결만 펼친다
     assert!(ui.debug_bounds("erd-c1/svc_shop").is_some());
     assert!(ui.debug_bounds("erd-c1/svc_shop/orders").is_none());
-    // ⌘F — 트리에 포커스가 있으면 트리 찾기, 캔버스를 눌렀으면 캔버스 찾기
+    // ⌘F — 트리에 포커스가 있으면 트리 찾기, 캔버스를 눌렀으면 캔버스 찾기(웹뷰의 찾기 바)
     click(&mut ui, "erd-c1/svc_shop");
     ui.simulate_keystrokes("cmd-f");
-    ui.update(|_, cx| {
-        let s = spike().read(cx);
-        assert!(s.erd.tree_find.is_some() && s.erd.canvas.find.is_none());
-    });
+    ui.update(|_, cx| assert!(spike().read(cx).erd.tree_find.is_some()));
     ui.simulate_keystrokes("escape");
     let stage = bounds(&mut ui, "erd-canvas");
     ui.simulate_click(stage.origin + point(px(4.), px(4.)), Modifiers::none());
     ui.simulate_keystrokes("cmd-f");
-    ui.update(|_, cx| {
-        let s = spike().read(cx);
-        assert!(s.erd.tree_find.is_none() && s.erd.canvas.find.is_some());
-    });
+    ui.update(|_, cx| assert!(spike().read(cx).erd.tree_find.is_none()));
 }
 
 // 동기화 실패는 띠가 아니라 그 스키마의 동기화 단추가 접힌 오류가 된다 — 손이 닿으면 펴지고, 다시 시도와 오류 복사
@@ -4132,7 +3730,7 @@ fn a_failed_sync_folds_into_the_sync_button(cx: &mut TestAppContext) {
     click(&mut ui, "app.rail.erd");
     // 오래된 스냅샷이라 열면 다시 읽는다 — 가짜 DB 는 늘 실패한다
     click(&mut ui, "erd-c1/svc_shop");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     assert!(
         ui.update(|_, cx| spike().read(cx).erd.error.is_none()),
         "띠는 없다"
@@ -4188,7 +3786,7 @@ fn a_failed_sync_folds_into_the_sync_button(cx: &mut TestAppContext) {
             .map(|f| f.at)
     });
     click(&mut ui, "erd-sync-retry");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     let after = ui.update(|_, cx| {
         spike()
             .read(cx)
@@ -4243,7 +3841,7 @@ fn syncing_an_erd_schema_writes_the_snapshot_and_shows_what_changed(cx: &mut Tes
     plug_db(&mut ui, fake);
     // 들어오면 스냅샷이 없는 스키마(svc_empty)를 한 번 채워 본다 — 실패는 연결 행과 띠에
     click(&mut ui, "app.rail.erd");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     let err = ui.update(|_, cx| {
         let s = spike().read(cx);
         s.erd
@@ -4265,7 +3863,7 @@ fn syncing_an_erd_schema_writes_the_snapshot_and_shows_what_changed(cx: &mut Tes
     assert_eq!(row()["last_error"], "DB_AUTH");
     // 오래된 스냅샷(synced_at 0)을 열면 다시 읽는다 — 파일을 쓰고, 바뀐 것을 띠로
     click(&mut ui, "erd-c1/svc_shop");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     let file = db
         .parent()
         .unwrap()
@@ -4572,7 +4170,7 @@ fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
     assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::Schemas);
     click(&mut ui, "erd-conn-schema-svc_b");
     click(&mut ui, "erd-conn-save");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     assert!(state(&mut ui).is_none(), "저장하면 닫힌다");
     let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
     let row = amber_gpui::dbconn::get_connection(&saved, 1)
@@ -4606,7 +4204,7 @@ fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
     ui.simulate_keystrokes("cmd-a");
     ui.simulate_input("Shop");
     click(&mut ui, "erd-conn-save");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     let row = amber_gpui::dbconn::get_connection(&saved, 1)
         .unwrap()
         .unwrap();
@@ -4654,7 +4252,7 @@ fn disconnecting_and_cleaning_up_old_erds(cx: &mut TestAppContext) {
     let secrets = fake.secrets.clone();
     plug_db(&mut ui, fake);
     click(&mut ui, "app.rail.erd");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     // 스냅샷은 말없이 복사, 남은 것은 띠로 묻는다
     let copied = dir.join("vault/erd/Local DB/svc_empty/schema.json");
     assert!(copied.exists(), "옛 스냅샷을 ERD 저장소로");
@@ -4670,7 +4268,7 @@ fn disconnecting_and_cleaning_up_old_erds(cx: &mut TestAppContext) {
     // 연결 끊기 — 확인하면 키체인, 행, 스냅샷 폴더가 사라진다
     click(&mut ui, "erd-disconnect-c1");
     click(&mut ui, "erd-disconnect-ok");
-    erd_canvas(&mut ui);
+    erd_drawn(&mut ui);
     let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
     assert!(
         amber_gpui::dbconn::get_connection(&saved, 1)
