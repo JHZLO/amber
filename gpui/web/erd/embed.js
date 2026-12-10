@@ -107,8 +107,10 @@
   // 이 스타일은 플레이그라운드의 <style> 보다 앞에 들어가 같은 선택자면 진다 — 덮어써야 하는 값은 !important
   // 표, 서비스 정보창: 머리의 이름은 본문 큰 제목과 겹쳐 뺀다. 단추마다 margin-left: auto 라 가운데 단추가 빈 칸 한가운데 떠
   // 있었다 — 단추는 닫기 옆에 모은다
+  // 작업 공간(Import, Explore, Compare): 본문이 flex: 1(기준 0)이라 WebKit 은 높이가 정해지지 않은 대화 상자를 본문 0 으로
+  // 접는다(Chromium 은 내용으로 잰다). 정보창이 쓰는 것처럼 내용 높이에서 줄어들게 한다
   var style = document.createElement("style");
-  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; } @media (min-width: 701px) { .pane-source { top: 14px !important; } } .inspector:not(.is-sql) .ins-bar { justify-content: flex-end; } .inspector:not(.is-sql) .ins-bar :is(.ins-label, .ins-title) { display: none !important; } .inspector:not(.is-sql) .ins-bar .btn { margin-left: 0 !important; }";
+  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; } @media (min-width: 701px) { .pane-source { top: 14px !important; } } .inspector:not(.is-sql) .ins-bar { justify-content: flex-end; } .inspector:not(.is-sql) .ins-bar :is(.ins-label, .ins-title) { display: none !important; } .inspector:not(.is-sql) .ins-bar .btn { margin-left: 0 !important; } .workspace .workspace-body { flex: 0 1 auto; }";
   document.head.appendChild(style);
 
   var byId = function (id) { return document.getElementById(id); };
