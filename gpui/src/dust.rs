@@ -1,5 +1,5 @@
 // 먼지로 지우기(Dust delete) — designbookmark Dust delete(.claude/DESIGN.md §8.8). 지운 줄을 2px 알갱이로 바꿔
-// 오른쪽부터 날려 보낸다: 알갱이마다 시작이 오른쪽 끝에서 멀수록 늦고(0.3 + 무작위 0.1), 왼쪽 위로 불려 가며
+// 오른쪽부터 날려 보낸다: 알갱이마다 시작이 글자 오른쪽 끝에서 멀수록 늦고(0.3 + 무작위 0.1), 왼쪽 위로 불려 가며
 // 조금 떨어지고(아래로 60px/s²) 0.7초에 사라진다. 원본(0.56 + 0.16, 1.15초)은 2초 가까이 끌려 렉처럼 보여 줄였다.
 // 되돌리기는 우리 앱에 없어(지우기는 확인 창을 거친다) 날아가기만 옮겼다.
 //
@@ -134,13 +134,20 @@ pub fn burst(s: Strip, reduce: bool) {
                         b: c.blue() as f32 / 255.,
                         a: c.alpha() as f32 / 255.,
                     }),
-                    delay: (w - x) / w * SPREAD + rnd(i, 1) * JITTER + (y - mid).abs() * 0.0012,
+                    delay: rnd(i, 1) * JITTER + (y - mid).abs() * 0.0012,
                     v: point(-(50. + rnd(i, 2) * 150.), -(25. + rnd(i, 3) * 75.)),
                 });
             }
             x += GRAIN;
         }
         y += GRAIN;
+    }
+    // 줄 폭이 아니라 알갱이가 있는 폭으로 잰다 — 줄의 빈 오른쪽을 기다리느라 글자 전체가 0.3초 멈춰 있었다
+    let right = grains.iter().map(|g| g.home.x).fold(0., f32::max);
+    let left = grains.iter().map(|g| g.home.x).fold(right, f32::min);
+    let span = (right - left).max(1.);
+    for g in &mut grains {
+        g.delay += (right - g.home.x) / span * SPREAD;
     }
     BURSTS.with(|b| {
         b.borrow_mut().push(Burst {
