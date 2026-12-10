@@ -1114,6 +1114,7 @@ body { display: block; overflow: hidden; }
   color: var(--rz-ink);
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none; /* WebKit still needs the prefix: without it a drag selects every label */
   user-select: none;
 }
 /* the dot grid: one dot per tile, the tiles sized and placed from the view by the canvas (canvas.ts),

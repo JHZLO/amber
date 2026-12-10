@@ -14,7 +14,7 @@
     "parity:record": "PARITY_RECORD=1 vitest run parity/parity.test.ts"
   },
   "dependencies": {
-    "@jhzlo/resin": "1.0.7",
+    "@jhzlo/resin": "1.0.8",
     "@mermaid-js/layout-elk": "^0.2.2",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/api": "^2",
