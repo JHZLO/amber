@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@jhzlo/resin':
-        specifier: 1.0.6
-        version: 1.0.6(elkjs@0.12.0)
+        specifier: 1.0.7
+        version: 1.0.7(elkjs@0.12.0)
       '@mermaid-js/layout-elk':
         specifier: ^0.2.2
         version: 0.2.2(mermaid@11.16.0)
@@ -437,8 +437,8 @@ packages:
   '@iconify/utils@3.1.4':
     resolution: {integrity: sha512-b1S7B1k9ohZ+iNTi2ATxbRYG9fTrJmUT0rc46bvVnNxqNRGW7dyo/vRREwyniI5IRN2RSJHDcm+s3BjWrSAjHw==}
 
-  '@jhzlo/resin@1.0.6':
-    resolution: {integrity: sha512-94wkoNbHSxId8/U8g0onY8s1n77eD8eNM4kfKzcVAAO0Oq34JEuHwX2StIfwZUZhuzPv7yQBeNEvvnlf6SNTyw==}
+  '@jhzlo/resin@1.0.7':
+    resolution: {integrity: sha512-xl3NiCWrOxe2n35jeAHf477MLmPlmCd3iG7iqEMj4warWG+kw//oYzCDAPXaJSZ+O4+8n/+onQhLxcVfGPQT4A==}
     engines: {node: '>=22.18'}
     hasBin: true
     peerDependencies:
@@ -3093,7 +3093,7 @@ snapshots:
       '@iconify/types': 2.0.0
       import-meta-resolve: 4.2.0
 
-  '@jhzlo/resin@1.0.6(elkjs@0.12.0)':
+  '@jhzlo/resin@1.0.7(elkjs@0.12.0)':
     optionalDependencies:
       elkjs: 0.12.0
 
