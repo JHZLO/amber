@@ -5,7 +5,7 @@
 // - 새 원문(동기화)은 플레이그라운드가 원래 읽는 #erd: 공유 링크로 넣는다 — 지금 보기 설정(컬럼, 감사 표, 선)은 그대로
 // - 전체 화면 단추는 Amber 의 판 전체 화면으로, 내려받기는 Amber 가 받아 ~/Downloads 에 쓴다
 // Rust → 웹: amber.load(source, title), amber.theme(dark), amber.fullscreen(on), amber.reveal(table), amber.find(), amber.escape()
-// 웹 → Rust(window.webkit.messageHandlers.amber): ready, focus, open, fullscreen, download
+// 웹 → Rust(window.webkit.messageHandlers.amber): ready, focus, cursor, fullscreen, download
 (function () {
   "use strict";
   var seed = window.__amberSeed || { code: "", title: "Schema", dark: false };
@@ -126,11 +126,6 @@
     var pop = byId("pop"), ins = byId("inspector");
     return Boolean((pop && !pop.hidden) || (ins && !ins.hidden) || paletteOpen() || document.querySelector("dialog[open]") || byId("related-pill") && !byId("related-pill").hidden);
   }
-  var wasOpen = null;
-  function reportOpen() {
-    var now = openNow();
-    if (now !== wasOpen) { wasOpen = now; post({ kind: "open", open: now }); }
-  }
   var key = function (k, meta) {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: Boolean(meta), bubbles: true, cancelable: true }));
   };
@@ -183,19 +178,28 @@
       });
     },
     find: function () { key("k", true); },
-    escape: function () { key("Escape"); },
+    // 맨 위의 대화 상자(Explore 등)는 합성 Esc 로 닫히지 않는다 — 직접 닫는다
+    escape: function () {
+      var dlg = document.querySelectorAll("dialog[open]");
+      if (dlg.length) dlg[dlg.length - 1].close(); else key("Escape");
+    },
   };
 
   // 안쪽이 다 닫힌 뒤의 Esc 는 Amber 의 전체 화면을 닫는다(진짜 전체 화면에서 Esc 가 하는 일)
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && full && !openNow()) post({ kind: "fullscreen" });
   }, true);
+  // 커서는 GPUI 가 창 전체에 덮어쓴다 — 웹 아래의 커서를 알려 GPUI 가 같은 모양을 쓰게
+  var cursorNow = "";
+  document.addEventListener("mousemove", function (e) {
+    var c = e.target instanceof Element ? getComputedStyle(e.target).cursor : "auto";
+    if (c !== cursorNow) { cursorNow = c; post({ kind: "cursor", cursor: c }); }
+  }, true);
   // 웹뷰를 눌렀다 — Amber 의 입력칸이 쥔 포커스를 놓게
   window.addEventListener("focus", function () { post({ kind: "focus" }); });
   window.addEventListener("pointerdown", function () { post({ kind: "focus" }); }, true);
   document.addEventListener("DOMContentLoaded", function () {
     setTheme(seed.dark);
-    new MutationObserver(reportOpen).observe(document.body, { attributes: true, attributeFilter: ["hidden", "open"], subtree: true });
   });
   window.addEventListener("load", function () { post({ kind: "ready" }); });
 })();

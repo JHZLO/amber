@@ -80,8 +80,8 @@ pub struct ErdState {
     /// 웹에 보낸 그림(erd_drawing_id)과 테마(어두운가)
     pub web_key: String,
     pub web_dark: Option<bool>,
-    /// 웹에 Esc 로 닫을 것(정보창, 컬럼 카드, 찾기, 대화 상자)이 열려 있다
-    pub web_open: bool,
+    /// 웹 아래의 커서 — GPUI 가 창 전체 커서를 쥐어서 웹뷰의 커서를 덮으니 웹이 알려 준 모양을 그 자리에 쓴다
+    pub web_cursor: CursorStyle,
     /// 웹의 전체 화면 단추가 보이는 상태
     pub web_full: Option<bool>,
     /// 트리나 개요가 마지막으로 웹에 열어 달라고 한 표
@@ -376,7 +376,18 @@ impl Spike {
             }
             // resin 의 전체 화면 단추 — Amber 의 판이 창을 덮는다
             "fullscreen" => self.erd.fullscreen = !self.erd.fullscreen,
-            "open" => self.erd.web_open = v["open"].as_bool().unwrap_or(false),
+            "cursor" => {
+                self.erd.web_cursor = match v["cursor"].as_str().unwrap_or_default() {
+                    "pointer" => CursorStyle::PointingHand,
+                    "grab" => CursorStyle::OpenHand,
+                    "grabbing" => CursorStyle::ClosedHand,
+                    "text" => CursorStyle::IBeam,
+                    "col-resize" | "ew-resize" => CursorStyle::ResizeLeftRight,
+                    "row-resize" | "ns-resize" => CursorStyle::ResizeUpDown,
+                    "not-allowed" => CursorStyle::OperationNotAllowed,
+                    _ => CursorStyle::Arrow,
+                }
+            }
             // resin 의 내려받기(PNG, SVG, .erd, SQL) — 웹뷰는 파일을 받지 않으니 받은 내용을 ~/Downloads 에 쓴다
             "download" => {
                 if let (Some(name), Some(data)) = (v["name"].as_str(), v["data"].as_str()) {
@@ -390,13 +401,13 @@ impl Spike {
         cx.notify();
     }
 
-    /// Esc — 안쪽부터: 펴 둔 오류 판, 그다음 웹의 컬럼 카드, 정보창(키보드가 GPUI 쪽에 있을 때. 웹뷰에 있으면 resin 이 받는다)
+    /// Esc — 안쪽부터: 펴 둔 오류 판, 그다음 웹(맨 위의 대화 상자, 컬럼 카드, 정보창. 다 닫혀 있으면 웹이 전체 화면을 닫는다)
     pub(crate) fn erd_escape(&mut self, _cx: &mut Context<Self>) -> bool {
         if crate::error_fold::unpin_all() {
             return true;
         }
-        if std::mem::take(&mut self.erd.web_open)
-            && let Some(w) = self.erd.web.as_mut()
+        if let Some(w) = self.erd.web.as_mut()
+            && w.is_ready()
         {
             w.eval("amber.escape()".into());
             return true;
@@ -1645,6 +1656,7 @@ impl Spike {
             .min_h_0()
             .flex()
             .flex_col()
+            .cursor(self.erd.web_cursor)
             .child(
                 canvas(
                     |_, _, _| {},
