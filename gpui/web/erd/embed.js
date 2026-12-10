@@ -25,7 +25,7 @@
   };
   try { Object.defineProperty(window, "localStorage", { value: store, configurable: true }); } catch (e) {}
   try { Object.defineProperty(window, "indexedDB", { value: { open: function () { throw new Error("no storage in Amber"); } }, configurable: true }); } catch (e) {}
-  var initial = { code: seed.code, columns: "all", audit: "collapse", edges: "angular", layout: "down", related: null, base: null };
+  var initial = { code: seed.code, columns: "all", audit: "collapse", edges: "angular", layout: "down", hide: ["indexes"], related: null, base: null };
   store.setItem("resin.documents.v1", JSON.stringify({
     version: 1, active: "amber",
     documents: [{ id: "amber", title: seed.title, updated: 0, state: initial, revisions: [], views: [], imported: null }],
