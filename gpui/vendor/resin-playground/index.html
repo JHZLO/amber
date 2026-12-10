@@ -669,7 +669,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   }
 }
 /* Workspace tools reuse the palette surface, inspector tables and existing control tokens. */
-.workspace { position: fixed; inset: 0; margin: auto; translate: none; transform: none; width: min(720px, calc(100vw - 24px)); max-width: none; max-height: min(860px, calc(100dvh - 32px)); padding: 0; color: var(--ink); }
+.workspace { position: fixed; inset: 0; margin: auto; translate: none; transform: none; width: min(720px, calc(100vw - 24px)); max-width: none; max-height: min(860px, calc(100% - 32px)); padding: 0; color: var(--ink); }
 .workspace:not([open]) { display: none; }
 .workspace[open] { display: flex; flex-direction: column; }
 .workspace::backdrop { background: var(--bg); opacity: .7; }
@@ -746,7 +746,7 @@ body { display: block; overflow: hidden; }
 .docks { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); translate: -50% 0; z-index: 6; display: flex; gap: 10px; align-items: center; }
 .docks .float { position: static; translate: none; }
 /* with the details docked at the right, the docks and the view options center in the canvas left of it */
-@media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered)) :is(.docks, .float.view.view-pop) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); } }
+@media (min-width: 701px) { .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) :is(.docks, .float.view.view-pop) { left: calc((100% - min(var(--ins-w, 640px), 100% - 24px) - 12px) / 2); } }
 .float.dock { height: 46px; padding: 0 6px; gap: 2px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
 .float.dock button { height: 34px; border-radius: 10px; padding: 0 10px; gap: 7px; }
 .dock .find-btn { min-width: 0; border: 0; background: transparent; color: var(--muted); height: 34px; padding: 0 10px; }
@@ -847,8 +847,8 @@ body { display: block; overflow: hidden; }
 }
 .toast { height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 14px; background: var(--g-glass); color: var(--g-text); font-weight: 500; backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border: 1px solid var(--g-hair); box-shadow: 0 10px 30px rgba(0,0,0,.28); z-index: 12; white-space: nowrap; }
 /* editor and docked panel both open: the docks stack and drop their labels to fit the gap between them */
-@media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered)) .docks { flex-direction: column-reverse; gap: 8px; }
-  .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
+@media (min-width: 701px) { .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks { flex-direction: column-reverse; gap: 8px; }
+  .work:not(.is-folded) .panel.has-inspector:not(:has(.inspector.is-centered, .inspector.is-sql)) .docks :is(.find-label, .kbd, button > span) { display: none; } }
 /* overhaul-v3 motion: panels arrive on a spring that overshoots a little and settles */
 @media (prefers-reduced-motion: no-preference) {
   .pane-source { transition: transform .6s var(--g-spring), opacity .25s ease, visibility 0s linear 0s; }

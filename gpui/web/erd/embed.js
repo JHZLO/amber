@@ -108,7 +108,7 @@
   // 표, 서비스 정보창: 머리의 이름은 본문 큰 제목과 겹쳐 뺀다. 단추마다 margin-left: auto 라 가운데 단추가 빈 칸 한가운데 떠
   // 있었다 — 단추는 닫기 옆에 모은다
   var style = document.createElement("style");
-  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; } @media (min-width: 701px) { .pane-source { top: 14px !important; } .panel.has-inspector:has(.inspector.is-sql) :is(.docks, .float.view.view-pop) { left: 50% !important; } } .workspace { max-height: min(860px, calc(100% - 32px)) !important; } .inspector:not(.is-sql) .ins-bar { justify-content: flex-end; } .inspector:not(.is-sql) .ins-bar :is(.ins-label, .ins-title) { display: none !important; } .inspector:not(.is-sql) .ins-bar .btn { margin-left: 0 !important; }";
+  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; } @media (min-width: 701px) { .pane-source { top: 14px !important; } } .inspector:not(.is-sql) .ins-bar { justify-content: flex-end; } .inspector:not(.is-sql) .ins-bar :is(.ins-label, .ins-title) { display: none !important; } .inspector:not(.is-sql) .ins-bar .btn { margin-left: 0 !important; }";
   document.head.appendChild(style);
 
   var byId = function (id) { return document.getElementById(id); };
