@@ -96,6 +96,39 @@ fn to_ns(s: &str) -> *mut AnyObject {
     unsafe { msg_send![cls, stringWithUTF8String: c.as_ptr()] }
 }
 
+/// ERD 판만 호버가 없었다 — 웹뷰의 마우스 이동 추적은 키 창에서만 켜지는 영역이고(ActiveInKeyWindow), GPUI 창은
+/// acceptsMouseMovedEvents 를 끄고 자기 뷰에 늘 켜진 영역을 단다. 웹뷰의 추적 관찰자에게 GPUI 와 같은 늘 켜진 영역을 더한다
+fn track_hover(web: &AnyObject) {
+    const ENTER_EXIT: usize = 0x01;
+    const MOVED: usize = 0x02;
+    const ALWAYS: usize = 0x80;
+    const VISIBLE_RECT: usize = 0x200;
+    let Some(cls) = AnyClass::get(c"NSTrackingArea") else {
+        return;
+    };
+    unsafe {
+        let areas: *mut AnyObject = msg_send![web, trackingAreas];
+        let n: usize = msg_send![areas, count];
+        for i in 0..n {
+            let area: *mut AnyObject = msg_send![areas, objectAtIndex: i];
+            let options: usize = msg_send![area, options];
+            if options & MOVED == 0 {
+                continue;
+            }
+            let owner: *mut AnyObject = msg_send![area, owner];
+            let zero = CgRect {
+                origin: CgPoint { x: 0., y: 0. },
+                size: CgSize { w: 0., h: 0. },
+            };
+            let alloc: *mut AnyObject = msg_send![cls, alloc];
+            let always: *mut AnyObject = msg_send![alloc, initWithRect: zero, options: ENTER_EXIT | MOVED | ALWAYS | VISIBLE_RECT, owner: owner, userInfo: std::ptr::null_mut::<AnyObject>()];
+            let _: () = msg_send![web, addTrackingArea: always];
+            let _: () = msg_send![always, release];
+            return;
+        }
+    }
+}
+
 pub struct ErdWeb {
     web: Retained<AnyObject>,
     _bridge: Retained<Bridge>,
@@ -141,6 +174,7 @@ impl ErdWeb {
             let _: () = msg_send![&*web, setValue: no, forKey: to_ns("drawsBackground")];
             let _: () = msg_send![&*web, setHidden: true];
             let _: () = msg_send![parent, addSubview: &*web];
+            track_hover(&web);
             Some((
                 Self {
                     web,
