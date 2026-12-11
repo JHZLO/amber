@@ -165,6 +165,24 @@ const ko = {
   "erd.db.banner.changed": "DB 스키마가 바뀌었어요",
   "erd.db.banner.detail": "테이블 +{ta} −{tr} · 컬럼 +{ca} −{cr} · 변경 {cc}",
   "erd.db.audit.modalLabel": "감사(_aud) 테이블을 ERD 에 포함",
+  // DB 연결 창 (GPUI) — 계정 방식 카드 + 단계 판
+  "erd.db.path.one": "계정 하나",
+  "erd.db.path.oneDesc": "모든 스키마를 읽는 사용자와 비밀번호 하나. 비밀번호는 macOS 키체인에만 저장돼요.",
+  "erd.db.path.per": "스키마마다 계정",
+  "erd.db.path.perDesc": "스키마마다 명령을 실행해 잠깐 쓰는 계정을 받아요. 아무것도 저장하지 않아요.",
+  "erd.db.step.where": "접속할 곳",
+  "erd.db.step.signIn": "로그인",
+  "erd.db.step.schemas": "스키마",
+  "erd.db.step.name": "이름",
+  "erd.db.step.whereSum": "{host}:{port}, TLS {tls}",
+  "erd.db.step.commandSum": "계정 명령, 스키마 {n}개",
+  "erd.db.step.schemasSum": "{total}개 중 {n}개",
+  "erd.db.step.edit": "수정",
+  "erd.db.continue": "계속",
+  "erd.db.connect": "연결",
+  "erd.db.connected": "연결됐어요: {server}, 스키마 {n}개, {ms}ms",
+  "erd.db.useList": "{name} 목록 가져오기",
+  "erd.db.prod.note": "운영 DB 예요. Amber 는 스키마 구조만 읽고 데이터는 조회하지 않아요. 이 연결에는 어디서나 운영 표식이 붙어요.",
 } as const;
 
 const en: Record<keyof typeof ko, string> = {
@@ -328,6 +346,23 @@ const en: Record<keyof typeof ko, string> = {
   "erd.db.banner.changed": "The database schema changed",
   "erd.db.banner.detail": "tables +{ta} −{tr} · columns +{ca} −{cr} · changed {cc}",
   "erd.db.audit.modalLabel": "Include audit (_aud) tables in ERDs",
+  "erd.db.path.one": "One account",
+  "erd.db.path.oneDesc": "A user and password that can read every schema. The password stays in the macOS Keychain.",
+  "erd.db.path.per": "An account per schema",
+  "erd.db.path.perDesc": "Amber runs your command for each schema to get a short-lived account. Nothing is stored.",
+  "erd.db.step.where": "Where",
+  "erd.db.step.signIn": "Sign in",
+  "erd.db.step.schemas": "Schemas",
+  "erd.db.step.name": "Name it",
+  "erd.db.step.whereSum": "{host}:{port}, TLS {tls}",
+  "erd.db.step.commandSum": "Credential command, {n} schemas",
+  "erd.db.step.schemasSum": "{n} of {total}",
+  "erd.db.step.edit": "Edit",
+  "erd.db.continue": "Continue",
+  "erd.db.connect": "Connect",
+  "erd.db.connected": "Connected: {server}, {n} schemas, {ms}ms",
+  "erd.db.useList": "Use {name}\u2019s list",
+  "erd.db.prod.note": "This is a production database. Amber reads only the schema structure, never the data, and marks this connection everywhere.",
 };
 
 export const erdMessages = { ko, en };

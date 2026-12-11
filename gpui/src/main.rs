@@ -1036,13 +1036,11 @@ impl Render for Spike {
                         return;
                     }
                 }
-                // DB 연결 모달(ERD 탭, 설정 위) — Esc 는 위의 확인부터, 그다음 모달(입력이 있으면 묻는다)
+                // DB 연결 모달(ERD 탭, 설정 위) — Esc 는 모달을 닫는다(입력이 있으면 묻는다)
                 if e.keystroke.key == "escape"
                     && let Some(m) = this.erd.conn.as_mut()
                 {
-                    if m.prod_confirm {
-                        m.prod_confirm = false;
-                    } else if !m.busy {
+                    if !m.busy {
                         this.esc_close("erd-conn", window, cx, |s, w, cx| {
                             s.close_conn_modal(w, cx)
                         });

@@ -4128,13 +4128,6 @@ fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
     let secrets = fake.secrets.clone();
     plug_db(&mut ui, fake);
     click(&mut ui, "app.rail.erd");
-    // 연결이 없으면 빈 화면의 [DB 연결] — 모달은 이름 칸에서 시작한다
-    click(&mut ui, "erd-connect");
-    ui.simulate_input("Shop DB");
-    click(&mut ui, "erd-conn-user");
-    ui.simulate_input("reader");
-    click(&mut ui, "erd-conn-password");
-    ui.simulate_input("pw");
     let state = |ui: &mut VisualTestContext| {
         ui.update(|_, cx| {
             let m = spike().read(cx).erd.conn.as_ref().map(|m| {
@@ -4150,25 +4143,43 @@ fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
             m
         })
     };
-    // [다음] 은 연결 확인이 된 뒤에만 — 표가 있는 스키마만 켜 둔다
-    click(&mut ui, "erd-conn-test-run");
+    // 연결이 없으면 빈 화면의 [DB 연결] — 모달은 계정 방식 카드부터. 고르기 전엔 단계 판이 없다
+    click(&mut ui, "erd-connect");
+    assert!(ui.debug_bounds("erd-conn-host").is_none());
+    click(&mut ui, "erd-conn-path-password");
+    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::Where);
+    click(&mut ui, "erd-conn-continue");
+    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::SignIn);
+    click(&mut ui, "erd-conn-user");
+    ui.simulate_input("reader");
+    click(&mut ui, "erd-conn-password");
+    ui.simulate_input("pw");
+    // [연결] = 확인. 붙으면 스키마 단계로 — 표가 있는 스키마만 켜 둔다
+    click(&mut ui, "erd-conn-connect");
     let (step, tested, prefs) = state(&mut ui).unwrap();
-    assert_eq!(step, crate::erd_conn::Step::Form);
+    assert_eq!(step, crate::erd_conn::Step::Schemas);
     assert!(tested);
     assert_eq!(
         prefs,
         [("svc_a".to_string(), true), ("svc_b".to_string(), false)]
     );
-    // 접속 정보를 고치면 확인을 버린다
+    // 접속 정보를 고치면 확인을 버리고 스키마 단계를 닫는다. Enter = 그 단계의 다음
+    click(&mut ui, "erd-conn-edit-where");
     click(&mut ui, "erd-conn-host");
     ui.simulate_input("x");
     assert!(!state(&mut ui).unwrap().1, "다시 확인하게 한다");
+    assert!(ui.debug_bounds("erd-conn-edit-schemas").is_none());
     ui.simulate_keystrokes("backspace");
     ui.simulate_keystrokes("enter");
-    assert!(state(&mut ui).unwrap().1, "Enter = 확인");
-    click(&mut ui, "erd-conn-next");
-    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::Schemas);
+    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::SignIn);
+    ui.simulate_keystrokes("enter");
+    let (step, tested, _) = state(&mut ui).unwrap();
+    assert_eq!(step, crate::erd_conn::Step::Schemas, "Enter = 연결");
+    assert!(tested);
     click(&mut ui, "erd-conn-schema-svc_b");
+    click(&mut ui, "erd-conn-continue");
+    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::Name);
+    ui.simulate_input("Shop DB");
     click(&mut ui, "erd-conn-save");
     erd_drawn(&mut ui);
     assert!(state(&mut ui).is_none(), "저장하면 닫힌다");
@@ -4197,12 +4208,13 @@ fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
         )],
         "비밀번호는 키체인으로만"
     );
-    // 편집 — 비밀번호는 "키체인에 저장됨", 이름만 고쳐 저장하면 키체인은 건드리지 않는다
+    // 편집 — 이름 단계에서 연다. 비밀번호는 "키체인에 저장됨", 이름만 고쳐 저장하면 키체인은 건드리지 않는다
     click(&mut ui, "erd-edit-c1");
-    assert!(ui.debug_bounds("erd-conn-change-pw").is_some());
-    click(&mut ui, "erd-conn-name");
+    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::Name);
     ui.simulate_keystrokes("cmd-a");
     ui.simulate_input("Shop");
+    click(&mut ui, "erd-conn-edit-signin");
+    assert!(ui.debug_bounds("erd-conn-change-pw").is_some());
     click(&mut ui, "erd-conn-save");
     erd_drawn(&mut ui);
     let row = amber_gpui::dbconn::get_connection(&saved, 1)
@@ -4210,20 +4222,24 @@ fn the_erd_connection_modal_tests_saves_and_edits(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(row["name"], "Shop");
     assert_eq!(secrets.borrow().len(), 1);
-    // 운영 연결을 새로 더하면 [다음] 에서 한 번 묻는다
+    // 운영 연결 — 묻는 창 대신 이름 단계에 안내 한 줄. 이름을 비우면 환경 이름이 된다
     click(&mut ui, "erd-add-conn");
-    ui.simulate_input("Prod");
-    click(&mut ui, "erd-conn-env");
-    click(&mut ui, "erd-conn-menu-2");
+    click(&mut ui, "erd-conn-path-password");
+    ui.simulate_keystrokes("enter");
     click(&mut ui, "erd-conn-user");
     ui.simulate_input("reader");
     click(&mut ui, "erd-conn-password");
     ui.simulate_input("pw");
-    click(&mut ui, "erd-conn-test-run");
-    click(&mut ui, "erd-conn-next");
-    assert!(ui.debug_bounds("erd-prod-ok").is_some());
-    click(&mut ui, "erd-prod-ok");
-    assert_eq!(state(&mut ui).unwrap().0, crate::erd_conn::Step::Schemas);
+    click(&mut ui, "erd-conn-connect");
+    click(&mut ui, "erd-conn-continue");
+    assert!(ui.debug_bounds("erd-conn-prod-note").is_none());
+    click(&mut ui, "erd-conn-env-prod");
+    assert!(ui.debug_bounds("erd-conn-prod-note").is_some());
+    let name = ui.update(|_, cx| {
+        let s = spike().read(cx);
+        s.erd.conn.as_ref().unwrap().name_value(cx)
+    });
+    assert_eq!(name, amber_gpui::dbconn::env_label("prod"));
     ui.simulate_keystrokes("escape");
     discard_typed(&mut ui);
     assert!(state(&mut ui).is_none(), "Esc 로 닫는다");

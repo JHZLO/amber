@@ -1425,12 +1425,43 @@ fn erd(s: &mut Shots) {
         .unwrap();
     s.settle();
     // 캔버스 안(독, 보기, 정보창, 찾기, Explore, SQL)은 resin 플레이그라운드가 웹뷰에서 그린다 — 화면 밖 창의 찍기엔 웹뷰가 안 찍힌다
-    // DB 연결 모달 — 편집(키체인에 저장됨), 연결 확인 실패(찍기는 DB 가 없다), 스키마 고르기
+    // DB 연결 모달 — 새 연결(계정 방식 카드), 스키마마다 계정의 로그인, 편집(이름 단계, 운영 안내), 로그인 확인 실패(찍기는
+    // DB 가 없다), 스키마 고르기
+    s.window
+        .update(&mut s.cx, |sp, window, cx| {
+            sp.open_conn_modal(None, window, cx);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("erd-conn-new");
+    s.window
+        .update(&mut s.cx, |sp, window, cx| {
+            sp.conn_pick_path(true, window, cx);
+            sp.conn_open_step(crate::erd_conn::Step::SignIn, window, cx);
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("erd-conn-command");
     s.window
         .update(&mut s.cx, |sp, window, cx| {
             let c = sp.erd.connections.as_ref().unwrap()[0].clone();
             sp.open_conn_modal(Some(c), window, cx);
-            sp.conn_run_test(cx);
+            if let Some(m) = sp.erd.conn.as_mut() {
+                m.env = "prod".into();
+            }
+            cx.notify();
+        })
+        .unwrap();
+    s.settle();
+    s.shot("erd-conn-edit");
+    s.window
+        .update(&mut s.cx, |sp, window, cx| {
+            if let Some(m) = sp.erd.conn.as_mut() {
+                m.step = crate::erd_conn::Step::SignIn;
+            }
+            sp.conn_run_test(window, cx);
             cx.notify();
         })
         .unwrap();
