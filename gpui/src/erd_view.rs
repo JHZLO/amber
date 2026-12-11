@@ -48,6 +48,8 @@ pub struct ErdState {
     pub tabs: Vec<(String, String)>,
     /// 전체 화면 — 판이 앱 전체를 덮는다(단추, Esc 로 닫는다)
     pub fullscreen: bool,
+    /// 판을 펼치며 창도 macOS 전체 화면으로 올렸다 — 닫을 때 되돌린다
+    pub native_full: bool,
     pub expanded: HashSet<String>,
     pub width: f32,
     pub error: Option<String>,
@@ -363,6 +365,17 @@ impl Spike {
         ))
     }
 
+    /// 판 전체 화면 — 창도 macOS 전체 화면으로 함께 올리고 내린다
+    pub(crate) fn set_erd_fullscreen(&mut self, on: bool, window: &mut Window) {
+        self.erd.fullscreen = on;
+        if on && !window.is_fullscreen() {
+            self.erd.native_full = true;
+            window.toggle_fullscreen();
+        } else if !on && std::mem::take(&mut self.erd.native_full) && window.is_fullscreen() {
+            window.toggle_fullscreen();
+        }
+    }
+
     /// 웹이 보낸 말(gpui/web/erd/embed.js)
     pub(crate) fn erd_web_message(&mut self, msg: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(msg) else {
@@ -375,7 +388,10 @@ impl Spike {
                 }
             }
             // resin 의 전체 화면 단추 — Amber 의 판이 창을 덮는다
-            "fullscreen" => self.erd.fullscreen = !self.erd.fullscreen,
+            "fullscreen" => {
+                let on = !self.erd.fullscreen;
+                self.set_erd_fullscreen(on, window);
+            }
             "cursor" => {
                 self.erd.web_cursor = match v["cursor"].as_str().unwrap_or_default() {
                     "pointer" => CursorStyle::PointingHand,

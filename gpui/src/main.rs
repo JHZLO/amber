@@ -1127,8 +1127,9 @@ impl Render for Spike {
                 // 안쪽이 다 닫힌 뒤의 Esc 는 전체 화면을 닫는다
                 if this.section == Section::Erd
                     && e.keystroke.key == "escape"
-                    && std::mem::take(&mut this.erd.fullscreen)
+                    && this.erd.fullscreen
                 {
+                    this.set_erd_fullscreen(false, window);
                     cx.stop_propagation();
                     cx.notify();
                     return;
