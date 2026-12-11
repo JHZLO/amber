@@ -110,7 +110,7 @@
   // 작업 공간(Import, Explore, Compare): 본문이 flex: 1(기준 0)이라 WebKit 은 높이가 정해지지 않은 대화 상자를 본문 0 으로
   // 접는다(Chromium 은 내용으로 잰다). 정보창이 쓰는 것처럼 내용 높이에서 줄어들게 한다
   var style = document.createElement("style");
-  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; } @media (min-width: 701px) { .pane-source { top: 14px !important; } } .inspector:not(.is-sql) .ins-bar { justify-content: flex-end; } .inspector:not(.is-sql) .ins-bar :is(.ins-label, .ins-title) { display: none !important; } .inspector:not(.is-sql) .ins-bar .btn { margin-left: 0 !important; } .workspace .workspace-body { flex: 0 1 auto; }";
+  style.textContent = ".corner-left > .corner:first-child, .corner-right > .corner:first-child, #share { display: none !important; } @media (min-width: 701px) { .pane-source { top: 14px !important; } } .inspector:not(.is-sql) .ins-bar { justify-content: flex-end; position: relative; z-index: 1; margin-bottom: -16px !important; } .inspector:not(.is-sql) .ins-bar :is(.ins-label, .ins-title) { display: none !important; } .inspector:not(.is-sql) .ins-bar .btn { margin-left: 0 !important; } .workspace .workspace-body { flex: 0 1 auto; }";
   document.head.appendChild(style);
 
   var byId = function (id) { return document.getElementById(id); };
