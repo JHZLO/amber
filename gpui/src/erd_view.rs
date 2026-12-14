@@ -411,7 +411,8 @@ impl Spike {
                 }
             }
             // 웹뷰를 눌렀다 — GPUI 쪽 입력칸이 포커스를 쥐고 있으면 놓는다(⌘F, Esc 가 웹으로 가게)
-            "focus" => window.blur(cx),
+            // 입력칸의 포커스만 놓고 뿌리에 둔다 — 아무것도 안 쥐면 Esc 가 뿌리의 키 처리(erd_escape)에 닿지 않는다
+            "focus" => self.focus.focus(window, cx),
             _ => {}
         }
         cx.notify();
