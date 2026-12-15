@@ -58,7 +58,9 @@ vi.mock("../src/lib/workspace", async (original) => {
 });
 
 const RECORD = process.env.PARITY_RECORD === "1";
-const EXTERNAL = process.env.AMBER_PARITY_ENGINE;
+// 릴리스에서는 Cargo가 만든 엔진으로 전부 대조한다. 포팅 중인 외부 명령만 부분 재생을 허용한다.
+const RUST = process.env.AMBER_PARITY_BINARY;
+const EXTERNAL = RUST ? 'exec "$AMBER_PARITY_BINARY"' : process.env.AMBER_PARITY_ENGINE;
 const REAL_DB_REL = ".claude/parity/real/amber.db";
 const REAL_DB = join(REPO, REAL_DB_REL);
 /** ERD 탭이 동기화한 스냅샷 사본(로컬 전용) — vault/erd 아래 schema.json 만 그대로 떠 온다 */
@@ -99,6 +101,11 @@ describe.runIf(RECORD)("녹화", () => {
   }, 600_000);
 });
 
+function skipUnsupported(reason: string, required: boolean, skip: (reason: string) => void) {
+  if (required) throw new Error(reason);
+  skip(reason);
+}
+
 describe.skipIf(RECORD)("재생", () => {
   const synthetic = readFixtures(FIXTURES);
   const real = readFixtures(REAL_FIXTURES);
@@ -111,13 +118,29 @@ describe.skipIf(RECORD)("재생", () => {
 
   for (const engine of [new TsEngine(), ...(external ? [external] : [])] as Engine[]) {
     describe(engine.name, () => {
-      for (const f of [...synthetic, ...real]) {
+      const fixtures = [...synthetic, ...real];
+      const passed = new Set<Fixture>();
+      let skipped = 0;
+      afterAll(() => {
+        const steps = [...passed].flatMap((f) => f.steps);
+        const ops = new Set(steps.map((s) => s.op));
+        const name = engine instanceof TsEngine ? "TS" : RUST ? "Rust" : "외부 엔진";
+        console.log(
+          `[parity] ${name} 통과 ${passed.size}/${fixtures.length}개, ${steps.length}단계, 동작 ${ops.size}개, 미지원 ${skipped}개`,
+        );
+      });
+
+      for (const f of fixtures) {
         it(f.name, async (ctx) => {
           const known = engine instanceof ExternalEngine ? (await engine.capabilities()).ops : null;
           const missing = known ? [...new Set(f.steps.map((s) => s.op))].filter((op) => !known.has(op)) : [];
-          if (missing.length) ctx.skip(`아직 옮기지 않은 op: ${missing.join(", ")}`);
+          if (missing.length) {
+            skipped++;
+            return skipUnsupported(`[${f.name}] 미지원 동작 ${missing.join(", ")}`, !!RUST, ctx.skip);
+          }
           const miss = await replay(f, engine);
           expect(miss, `[${f.name}] ${miss}`).toBeNull();
+          passed.add(f);
         }, 120_000);
       }
     });
@@ -134,7 +157,9 @@ describe.skipIf(RECORD)("마이그레이션", () => {
   it.runIf(!!EXTERNAL)("옮긴 엔진이 같은 장부와 스키마를 남긴다", async (ctx) => {
     const engine = new ExternalEngine(EXTERNAL!);
     try {
-      if (!(await engine.capabilities()).migrate) ctx.skip("엔진이 아직 migrate 를 모른다");
+      if (!(await engine.capabilities()).migrate) {
+        return skipUnsupported("엔진이 아직 migrate 를 모른다", !!RUST, ctx.skip);
+      }
       expect(firstDiff(golden(), await migrationsBy(engine))).toBeNull();
     } finally {
       engine.dispose();
@@ -187,6 +212,25 @@ describe.skipIf(RECORD)("하네스 자체", () => {
     }
   }
   const fixture = (name: string) => synthetic.find((f) => f.name === name)!;
+
+  it("미지원 동작은 부분 재생에서만 건너뛴다", () => {
+    const skip = vi.fn();
+    expect(() => skipUnsupported("todos.createTodo", true, skip)).toThrow("todos.createTodo");
+    expect(skip).not.toHaveBeenCalled();
+    skipUnsupported("todos.createTodo", false, skip);
+    expect(skip).toHaveBeenCalledWith("todos.createTodo");
+  });
+
+  it.runIf(!!RUST)("Rust 재생이 바뀐 반환값의 단계와 동작을 알린다", async () => {
+    const altered = structuredClone(fixture("todos/park-boundary"));
+    altered.steps[0].result = "wrong";
+    const engine = new ExternalEngine(EXTERNAL!);
+    try {
+      expect(await replay(altered, engine)).toMatch(/1번째 단계 todos\.createTodo.*반환값이 다르다/);
+    } finally {
+      engine.dispose();
+    }
+  });
 
   it("조용히 늘어난 쓰기 한 줄을 잡는다", async () => {
     const miss = await replay(

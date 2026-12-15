@@ -153,6 +153,24 @@ if (branch !== "main") die(`현재 브랜치가 ${branch} 입니다. main 에서
 const dirty = git(["status", "--porcelain"]).trim();
 if (dirty) die(`워킹트리에 커밋되지 않은 변경이 있습니다:\n${dirty}`);
 
+// cargo가 알려 준 실행 파일을 쓴다. 별도 target 디렉터리와 공백이 든 경로도 그대로 전달한다.
+function rustParityEnv() {
+  console.log("\n검증  (gpui) cargo build --bin parity-engine");
+  const messages = execFileSync("cargo", ["build", "--bin", "parity-engine", "--message-format=json-render-diagnostics"], {
+    cwd: join(root, "gpui"),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  for (const line of messages.trim().split("\n")) {
+    const m = JSON.parse(line);
+    if (m.reason === "compiler-artifact" && m.target.name === "parity-engine" && m.executable) {
+      return { AMBER_PARITY_BINARY: m.executable, PARITY_RECORD: "0" };
+    }
+  }
+  die("cargo 출력에서 parity-engine 실행 파일을 찾지 못했습니다.");
+}
+
 // 태그는 공개된다 — 깨진 상태로 나가면 되돌릴 방법이 태그 삭제뿐이다.
 // SKIP_VERIFY=1 로 건너뛸 수 있다(이미 방금 돌린 경우).
 if (!process.env.SKIP_VERIFY) {
@@ -160,7 +178,7 @@ if (!process.env.SKIP_VERIFY) {
     // `pnpm build` = tsc && vite build. tsc 만 돌리면 "타입은 맞는데 번들이 안 나오는" 태그가
     // 나갈 수 있다 — 배포 단위가 소스라 빌드 가능성 자체가 배포물의 품질이다.
     ["pnpm", ["build"]],
-    ["pnpm", ["test:ts"]],
+    ["pnpm", ["test:ts", "--reporter=default"], ".", rustParityEnv],
     ["cargo", ["test", "--manifest-path", "src-tauri/Cargo.toml"]],
     // AI, 리포트 수집, 외부 DB 는 amber-core 에 있다 — src-tauri 의 cargo test 는 의존 크레이트의 테스트를 돌리지 않는다
     ["cargo", ["test", "--manifest-path", "core/Cargo.toml"]],
@@ -172,12 +190,13 @@ if (!process.env.SKIP_VERIFY) {
     // 달력 작업이 서랍(내려놓은 항목)까지 지우지 않는지 — 한 번 데이터가 조용히 날아갔다
     ["node", ["scripts/check-todo-sql.mjs"]],
   ];
-  for (const [cmd, args, dir = "."] of checks) {
-    console.log(`\n검증  ${dir === "." ? "" : `(${dir}) `}${cmd} ${args.join(" ")}`);
+  for (const [cmd, args, dir = ".", prepare] of checks) {
     try {
-      execFileSync(cmd, args, { cwd: join(root, dir), stdio: "inherit" });
-    } catch {
-      die(`검증 실패: ${cmd} ${args.join(" ")} — 고친 뒤 다시 실행하세요.`);
+      const env = prepare ? { ...process.env, ...prepare() } : process.env;
+      console.log(`\n검증  ${dir === "." ? "" : `(${dir}) `}${cmd} ${args.join(" ")}`);
+      execFileSync(cmd, args, { cwd: join(root, dir), stdio: "inherit", env });
+    } catch (error) {
+      die(`검증 실패: ${error.message} — 고친 뒤 다시 실행하세요.`);
     }
   }
 }
