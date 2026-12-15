@@ -34,6 +34,23 @@ pub fn spawn<T: Send + 'static>(
     rx
 }
 
+/// 중단이 PID 등록보다 빠른 경우에도 수신기가 사라지면 실행을 내려놓는다.
+/// 저장처럼 화면이 닫혀도 끝내야 하는 작업은 spawn을 그대로 쓴다.
+pub fn spawn_cancellable<T: Send + 'static>(
+    fut: impl Future<Output = T> + Send + 'static,
+) -> oneshot::Receiver<T> {
+    let (mut tx, rx) = oneshot::channel();
+    runtime().spawn(async move {
+        use futures::future::{Either, select};
+        let result = match select(tx.cancellation(), Box::pin(fut)).await {
+            Either::Left(_) => return,
+            Either::Right((result, _)) => result,
+        };
+        let _ = tx.send(result);
+    });
+    rx
+}
+
 /// 결과를 기다린다 — tokio 스레드가 화면 작업을 직접 깨우게 두지 않고, 화면 실행기의 타이머로 들여다본다.
 /// 시험 실행기는 다른 스레드의 깨우기를 받지 않는다. 답은 초 단위라 50ms 간격이면 충분하다. None = 버려졌다
 pub async fn wait<T>(mut rx: oneshot::Receiver<T>, ex: BackgroundExecutor) -> Option<T> {

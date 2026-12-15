@@ -260,7 +260,7 @@ pub(crate) async fn run_provider_text_with(
             spawn_claude_result(program, model, dur, system_prompt, input, extra_args).await
         }
         ProviderKind::Codex => {
-            spawn_simple_cli_result(program, model, dur, system_prompt, input).await
+            spawn_simple_cli_result(program, model, dur, system_prompt, input, None).await
         }
     }
 }
@@ -298,6 +298,7 @@ async fn spawn_simple_cli_result(
     dur: Duration,
     system_prompt: &str,
     input: String,
+    cancel_key: Option<&str>,
 ) -> Result<(String, MetaOut), AiError> {
     let combined = format!("[지시사항 — 반드시 그대로 따를 것]\n{system_prompt}\n\n{input}");
     let started = std::time::Instant::now();
@@ -328,6 +329,7 @@ async fn spawn_simple_cli_result(
             }
         })?;
 
+    let _live = LiveGuard::new(cancel_key, child.id());
     {
         let mut stdin = child.stdin.take().expect("stdin piped");
         stdin
@@ -1058,16 +1060,10 @@ pub async fn ai_erd_generate_stream(
     }
     input.push_str(&format!("[스키마 DDL]\n{}", ddl.trim()));
 
-    let (result_str, meta) = if kind == ProviderKind::Claude {
-        stream_claude_result(program, model, dur, &sys(ERD_SYSTEM_PROMPT, lang.as_deref()), input, &[], &on_delta, cancel_key.as_deref())
-            .await?
-    } else {
-        // codex 는 스트리밍 미지원 경로 — 완료 후 전체 텍스트를 한 번에 전송
-        let r = run_provider_text(kind, program, model, dur, &sys(ERD_SYSTEM_PROMPT, lang.as_deref()), input)
-            .await?;
-        let _ = on_delta.send(r.0.clone());
-        r
-    };
+    let (result_str, meta) = stream_provider_result(
+        kind, program, model, dur, &sys(ERD_SYSTEM_PROMPT, lang.as_deref()), input,
+        &[], &on_delta, cancel_key.as_deref(),
+    ).await?;
 
     // 전체를 감싼 ```mermaid 펜스만 벗긴다 (mermaid 소스 안에는 코드펜스가 없다)
     let mermaid = strip_outer_fence(&result_str).trim().to_string();
@@ -1504,9 +1500,9 @@ async fn run_note_provider(
     }
 }
 
-/// stream-json 실행: 줄 단위로 읽어 text_delta 를 on_delta 로 흘리고,
-/// 마지막 `result` 봉투에서 최종 .result + 메타를 확정해 돌려준다.
-pub(crate) async fn stream_claude_result(
+/// 리포트와 다이어그램 생성은 두 제공자 모두 같은 취소 키로 실행을 등록한다.
+pub(crate) async fn stream_provider_result(
+    kind: ProviderKind,
     program: String,
     model: String,
     dur: Duration,
@@ -1518,6 +1514,11 @@ pub(crate) async fn stream_claude_result(
     // 취소 키 — 프론트가 실행마다 새로 만들어 넘기고, 중단 버튼이 같은 키로 ai_cancel 을 부른다.
     cancel_key: Option<&str>,
 ) -> Result<(String, MetaOut), AiError> {
+    if kind == ProviderKind::Codex {
+        let r = spawn_simple_cli_result(program, model, dur, system_prompt, input, cancel_key).await?;
+        let _ = on_delta.send(r.0.clone());
+        return Ok(r);
+    }
     stream_claude_result_ext(
         program,
         model,
@@ -2121,6 +2122,36 @@ mod tests {
         assert_eq!(dirs, vec!["/a".to_string(), "/b".to_string()]);
         assert_eq!(ref_dirs_section(&dirs), "\n\n[참고 폴더]\n- /a\n- /b");
         assert_eq!(ref_dirs_section(&[]), "");
+    }
+
+    #[cfg(all(unix, not(feature = "tauri")))]
+    #[tokio::test]
+    async fn codex_report_can_be_stopped_before_its_first_delta() {
+        use std::os::unix::fs::PermissionsExt;
+        let key = format!("test-report-{}", std::process::id());
+        let dir = std::env::temp_dir().join(&key);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("codex");
+        std::fs::write(&bin, "#!/bin/sh\ncat >/dev/null\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let name = key.clone();
+        let job = tokio::spawn(async move {
+            stream_provider_result(
+                ProviderKind::Codex, bin.to_string_lossy().into_owned(), String::new(),
+                Duration::from_secs(10), "report", "test".into(), &[],
+                &Channel::new(|_| panic!("unexpected delta")), Some(&name),
+            ).await
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !live().lock().unwrap().contains_key(&key) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }).await.unwrap();
+        cancel(&key);
+        let result = tokio::time::timeout(Duration::from_secs(2), job).await.unwrap().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(result.is_err());
+        assert!(!live().lock().unwrap().contains_key(&key));
     }
 
     // codex exec --json 의 줄 → 활동/최종 답/실패/사용량 (형태는 codex-rs exec_events.rs 기준)

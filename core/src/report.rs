@@ -15,8 +15,8 @@ use tokio::io::AsyncBufReadExt;
 use tokio::time::timeout;
 
 use crate::ai::{
-    default_binary, lang_directive, provider_kind, resolve_model, run_provider_text,
-    stream_claude_result, strip_outer_fence, AiError, MetaOut, ProviderKind,
+    default_binary, lang_directive, provider_kind, resolve_model, stream_provider_result,
+    strip_outer_fence, AiError, MetaOut, ProviderKind,
 };
 
 const COLLECT_TIMEOUT_SECS: u64 = 20;
@@ -1511,24 +1511,10 @@ pub async fn report_generate(
         extra_args.push("dontAsk".into());
     }
 
-    let (result_str, meta) = if kind == ProviderKind::Claude {
-        stream_claude_result(
-            program,
-            model,
-            dur,
-            &report_sys(lang.as_deref(), context.as_deref()),
-            input,
-            &extra_args,
-            &on_delta,
-            cancel_key.as_deref(),
-        )
-        .await?
-    } else {
-        let sys = report_sys(lang.as_deref(), context.as_deref());
-        let r = run_provider_text(kind, program, model, dur, &sys, input).await?;
-        let _ = on_delta.send(r.0.clone());
-        r
-    };
+    let (result_str, meta) = stream_provider_result(
+        kind, program, model, dur, &report_sys(lang.as_deref(), context.as_deref()),
+        input, &extra_args, &on_delta, cancel_key.as_deref(),
+    ).await?;
 
     let md = strip_outer_fence(&result_str).trim().to_string();
     if md.is_empty() {
@@ -1677,23 +1663,9 @@ pub async fn report_generate_weekly(
     }
 
     let sys = weekly_sys(display_name.as_deref(), lang.as_deref(), context.as_deref());
-    let (result_str, meta) = if kind == ProviderKind::Claude {
-        stream_claude_result(
-            program,
-            model,
-            dur,
-            &sys,
-            input,
-            &[],
-            &on_delta,
-            cancel_key.as_deref(),
-        )
-        .await?
-    } else {
-        let r = run_provider_text(kind, program, model, dur, &sys, input).await?;
-        let _ = on_delta.send(r.0.clone());
-        r
-    };
+    let (result_str, meta) = stream_provider_result(
+        kind, program, model, dur, &sys, input, &[], &on_delta, cancel_key.as_deref(),
+    ).await?;
 
     // 일간 리포트는 PR 링크가 유용하지만 주간 공유본은 아니다 — 주간에만 건다
     let md = strip_code_refs(strip_outer_fence(&result_str).trim());

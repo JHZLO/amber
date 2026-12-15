@@ -183,7 +183,7 @@ impl Spike {
             }
         });
         let current = a.current.clone();
-        let mut rx = crate::ai::spawn(async move {
+        let mut rx = crate::ai::spawn_cancellable(async move {
             core_ai::ai_erd_generate_stream(
                 ddl,
                 Some(instruction),

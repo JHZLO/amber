@@ -4501,11 +4501,11 @@ fn a_stopped_regeneration_keeps_the_previous_report(cx: &mut TestAppContext) {
     wait_report(&mut ui, DATE);
     assert_eq!(
         report_phase(&mut ui, DATE),
-        Some(crate::report_run::Phase::Error)
+        Some(crate::report_run::Phase::Stopped)
     );
     assert!(
         ui.debug_bounds("report-failed-close").is_some(),
-        "실패는 모달로"
+        "중단 후 직전 리포트 보존을 알린다"
     );
     assert!(
         ui.debug_bounds("report-body").is_some(),

@@ -32,6 +32,7 @@ pub enum Phase {
     Streaming,
     Done,
     Empty,
+    Stopped,
     Error,
 }
 
@@ -138,7 +139,7 @@ impl Runs {
     }
 
     pub fn is_live(&self, key: &str, seq: u64) -> bool {
-        self.seq.get(key) == Some(&seq) && self.runs.contains_key(key)
+        self.seq.get(key) == Some(&seq) && self.running(key)
     }
 
     /// 상자의 진행(칩), 단계, 글을 옮긴다. 바뀌었으면 true
@@ -201,9 +202,13 @@ impl Runs {
         self.runs.remove(key).is_some()
     }
 
-    /// 중단 단추 — 취소 키를 돌려준다. CLI 가 죽으면 생성이 에러로 빠져 실패로 마감된다(따로 상태를 바꾸지 않는다)
-    pub fn cancel_key(&self, key: &str) -> Option<String> {
-        self.runs.get(key)?.cancel_key.clone()
+    /// 프로세스 종료를 기다리는 사이 도착한 성공도 저장할 수 없게 먼저 마감한다.
+    fn stop(&mut self, key: &str) -> Option<String> {
+        let run = self.runs.get_mut(key)?;
+        let cancel = run.cancel_key.take()?;
+        run.phase = Phase::Stopped;
+        run.stream.clear();
+        Some(cancel)
     }
 }
 
@@ -327,12 +332,14 @@ enum Outcome {
     Daily {
         digests: Vec<SourceDigest>,
         markdown: String,
+        provider: Option<String>,
         model: String,
         duration_ms: Option<i64>,
     },
     Weekly {
         dates: Vec<String>,
         markdown: String,
+        provider: Option<String>,
         model: String,
         duration_ms: Option<i64>,
     },
@@ -398,7 +405,7 @@ impl Spike {
         let date_s = date.to_string();
         let cancel = key.clone();
         let mcp = plan.mcp.clone();
-        let rx = crate::ai::spawn(async move {
+        let rx = crate::ai::spawn_cancellable(async move {
             let todos = Some(plan.todos_md.clone()).filter(|t| !t.is_empty());
             let digests = amber_core::report::report_collect(
                 date_s.clone(),
@@ -433,7 +440,7 @@ impl Spike {
                     .collect(),
                 model,
                 cli,
-                provider,
+                provider.clone(),
                 None,
                 Some(lang),
                 Some(plan.context),
@@ -444,6 +451,7 @@ impl Spike {
             Ok(Outcome::Daily {
                 digests,
                 markdown: r.markdown,
+                provider,
                 model: r.meta.model,
                 duration_ms: r.meta.duration_ms,
             })
@@ -503,7 +511,7 @@ impl Spike {
             }
         });
         let (ws, we, cancel) = (week_start.to_string(), week_end.to_string(), key.clone());
-        let rx = crate::ai::spawn(async move {
+        let rx = crate::ai::spawn_cancellable(async move {
             let dates = days.iter().map(|d| d.date.clone()).collect();
             let r = amber_core::report::report_generate_weekly(
                 ws,
@@ -512,7 +520,7 @@ impl Spike {
                 Some(display),
                 model,
                 cli,
-                provider,
+                provider.clone(),
                 None,
                 Some(lang),
                 Some(context),
@@ -523,6 +531,7 @@ impl Spike {
             Ok(Outcome::Weekly {
                 dates,
                 markdown: r.markdown,
+                provider,
                 model: r.meta.model,
                 duration_ms: r.meta.duration_ms,
             })
@@ -553,6 +562,9 @@ impl Spike {
                     Err(_) => Some(None),
                 };
                 let keep = this.update(cx, |s, cx| {
+                    if !s.reports.runs.is_live(&run_key, seq) {
+                        return false;
+                    }
                     if let Ok(mut l) = live.lock()
                         && s.reports.runs.pump(&run_key, seq, &l, &cancel_key)
                     {
@@ -565,7 +577,7 @@ impl Spike {
                     let end = match done {
                         Some(Ok(out)) => s.save_report(&run_key, out, &mcp),
                         Some(Err(e)) => End::Error(crate::ai::err_text(&e)),
-                        None => return false,
+                        None => End::Error(amber_gpui::i18n::t("report.interrupted")),
                     };
                     if s.reports.runs.finish(&run_key, seq, end)
                         && s.section != crate::Section::Todo
@@ -585,12 +597,12 @@ impl Spike {
 
     /// 다 만들었다 — 본문 파일과 메타 행을 쓰고 행을 다시 읽는다
     fn save_report(&mut self, run_key: &str, out: Outcome, mcp: &[(String, u8, String)]) -> End {
-        let provider = crate::note_ai::ai_args(&self.db).and_then(|a| a.2);
         let res = match out {
             Outcome::Empty => return End::Empty,
             Outcome::Daily {
                 digests,
                 markdown,
+                provider,
                 model,
                 duration_ms,
             } => report::write_report_file(&self.db, run_key, &markdown).and_then(|file_path| {
@@ -609,6 +621,7 @@ impl Spike {
             Outcome::Weekly {
                 dates,
                 markdown,
+                provider,
                 model,
                 duration_ms,
             } => {
@@ -635,9 +648,8 @@ impl Spike {
         }
     }
 
-    /// 중단 — CLI 를 죽인다. 생성이 에러로 빠져 실패로 마감된다
     pub(crate) fn cancel_report(&mut self, run_key: &str) {
-        if let Some(key) = self.reports.runs.cancel_key(run_key) {
+        if let Some(key) = self.reports.runs.stop(run_key) {
             core_ai::ai_cancel(key);
         }
     }
@@ -747,6 +759,34 @@ mod tests {
         // 끝난 뒤엔 다시 시작할 수 있다(이전 실행을 갈아 끼운다)
         assert!(r.begin("d", Phase::Collecting, vec![]).is_some());
         assert_eq!(r.get("d").unwrap().body, "");
+    }
+
+    #[test]
+    fn stopping_invalidates_daily_and_weekly_results_before_saving() {
+        for key in ["2026-03-02", "w:2026-03-02"] {
+            let mut runs = Runs::default();
+            let seq = runs.begin(key, Phase::Collecting, vec![]).unwrap();
+            let live = Live {
+                streaming: true,
+                changed: true,
+                ..Live::default()
+            };
+            assert!(runs.pump(key, seq, &live, "first"));
+            assert_eq!(runs.stop(key).as_deref(), Some("first"));
+            assert!(!runs.is_live(key, seq));
+            assert!(!runs.pump(key, seq, &live, "first"));
+            assert_eq!(runs.get(key).unwrap().phase, Phase::Stopped);
+            let next = runs.begin(key, Phase::Streaming, vec![]).unwrap();
+            assert!(!runs.finish(
+                key,
+                seq,
+                End::Done {
+                    body: "late".into(),
+                    report: None
+                }
+            ));
+            assert!(runs.is_live(key, next));
+        }
     }
 
     #[test]

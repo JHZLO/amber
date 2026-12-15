@@ -351,7 +351,7 @@ impl Spike {
     ) {
         let run = self.reports.runs.get(key);
         let loaded = self.reports.panel.loaded.as_ref();
-        let failed = run.is_some_and(|r| r.phase == Phase::Error);
+        let failed = run.is_some_and(|r| matches!(r.phase, Phase::Error | Phase::Stopped));
         let shown = if failed && loaded.is_some() {
             None
         } else {
@@ -368,9 +368,13 @@ impl Spike {
             (None, Some((row, body))) => (Some(body.clone()), Some(row.clone())),
             (None, None) => (None, None),
         };
-        let failed_prev = (failed && loaded.is_some())
-            .then(|| run.and_then(|r| r.error.clone()))
-            .flatten();
+        let failed_prev = run.filter(|_| failed && loaded.is_some()).and_then(|r| {
+            if r.phase == Phase::Stopped {
+                Some(t("report.stoppedKept"))
+            } else {
+                r.error.clone()
+            }
+        });
         let error = if failed_prev.is_some() {
             None
         } else {
@@ -960,7 +964,7 @@ impl Spike {
                     )
                     .into_any_element()
             }
-            (None | Some(Phase::Empty | Phase::Error), _) => {
+            (None | Some(Phase::Empty | Phase::Error | Phase::Stopped), _) => {
                 let b = primary_button("report-generate", k, future)
                     .child(icon("sparkles", 13.).text_color(k.text))
                     .child(t(if connected {
@@ -1047,7 +1051,10 @@ impl Spike {
                 let stop = stop_button(k, collecting)
                     .tooltip(tip(t("report.stopHint")))
                     .when(!collecting, |b| {
-                        b.on_click(cx.listener(move |this, _, _, _| this.cancel_report(&key)))
+                        b.on_click(cx.listener(move |this, _, _, cx| {
+                            this.cancel_report(&key);
+                            cx.notify();
+                        }))
                     })
                     .into_any_element();
                 d = d.child(div().mb(px(12.)).child(crate::task_list::list(
@@ -1076,7 +1083,7 @@ impl Spike {
                 };
             }
             Some(Phase::Empty) => d = d.child(empty_note(k, t("report.empty"))),
-            Some(Phase::Error) => {}
+            Some(Phase::Error | Phase::Stopped) => {}
         }
         d
     }
@@ -1339,7 +1346,7 @@ impl Spike {
                     )
                     .into_any_element()
             }
-            None | Some(Phase::Empty | Phase::Error) => {
+            None | Some(Phase::Empty | Phase::Error | Phase::Stopped) => {
                 let off = future || have == Some(0);
                 let b = primary_button("report-generate", k, off)
                     .child(icon("sparkles", 13.).text_color(k.text))
@@ -1447,8 +1454,9 @@ impl Spike {
                     div().flex().justify_end().mt(px(6.)).mb(px(2.)).child(
                         stop_button(k, false)
                             .tooltip(tip(t("report.stopHint")))
-                            .on_click(cx.listener(move |this, _, _, _| {
-                                this.cancel_report(&weekly_key(&wk))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.cancel_report(&weekly_key(&wk));
+                                cx.notify();
                             })),
                     ),
                 );
@@ -1576,23 +1584,30 @@ impl Spike {
             });
         }
         let failed = self.report_shown(&key).4?;
+        let stopped = self.reports.runs.get(&key)?.phase == Phase::Stopped;
         let (k1, k2) = (key.clone(), key);
         Some(crate::dialog::shell(
             k,
             "report-failed",
             440.,
-            t("report.failedTitle"),
+            t(if stopped {
+                "report.stopped"
+            } else {
+                "report.failedTitle"
+            }),
             div()
                 .flex()
                 .flex_col()
                 .gap(px(8.))
                 .child(failed)
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(k.text_3)
-                        .child(t("report.failedKept")),
-                )
+                .when(!stopped, |d| {
+                    d.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(k.text_3)
+                            .child(t("report.failedKept")),
+                    )
+                })
                 .into_any_element(),
             vec![
                 button("report-failed-close", k, false, false)
