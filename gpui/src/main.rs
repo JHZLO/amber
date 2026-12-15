@@ -472,7 +472,13 @@ impl Spike {
 
     /// 밀린 항목을 고른 날로 가져온다. 끝내는 게 아니라 옮기는 것이라 완료 재계산을 하지 않는다
     fn move_here(&mut self, ids: &[i64]) {
-        if let Err(e) = todos::move_todos(&self.db, ids, &self.date) {
+        if let Err(e) = todos::edit_tree(
+            &self.db,
+            todos::TreeEdit::Move {
+                ids,
+                date: &self.date,
+            },
+        ) {
             eprintln!("moveTodos: {e}");
         }
         self.reload();
@@ -480,6 +486,17 @@ impl Spike {
     }
 
     fn toggle(&mut self, id: i64, parent_id: Option<i64>, done: bool) {
+        if let Err(e) = todos::edit_tree(
+            &self.db,
+            todos::TreeEdit::Toggle {
+                id,
+                parent: parent_id,
+                done,
+            },
+        ) {
+            eprintln!("toggle: {e}");
+            return;
+        }
         // 묶음째 끝내면 바뀌는 줄 모두가 같은 순간에 체크 모션을 탄다
         use amber_gpui::tree::Node as _;
         let now = Instant::now();
@@ -498,11 +515,6 @@ impl Spike {
                     stack.push(rid);
                 }
             }
-        }
-        let r = todos::set_subtree_done(&self.db, id, if done { 1 } else { 0 })
-            .and_then(|_| todos::recompute_chain_from(&self.db, parent_id));
-        if let Err(e) = r {
-            eprintln!("toggle: {e}");
         }
         self.reload();
         self.reload_calendar();

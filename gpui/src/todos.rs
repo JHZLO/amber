@@ -7,6 +7,123 @@ use rusqlite::types::Value;
 
 use crate::db::{Db, Result, Row, get_i64, int, opt_int, text};
 
+use crate::tree::{self, DropSlot, Node, TreeRow};
+
+pub enum TreeEdit<'a> {
+    AddChild {
+        content: &'a str,
+        date: &'a str,
+        parent: i64,
+        scope: &'a str,
+    },
+    Toggle {
+        id: i64,
+        parent: Option<i64>,
+        done: bool,
+    },
+    Park {
+        id: i64,
+        parent: Option<i64>,
+    },
+    Restore {
+        id: i64,
+        date: &'a str,
+    },
+    Delete {
+        id: i64,
+        parent: Option<i64>,
+    },
+    Move {
+        ids: &'a [i64],
+        date: &'a str,
+    },
+    Drop {
+        id: i64,
+        rows: &'a [Row],
+        others: &'a [TreeRow],
+        slot: DropSlot,
+        date: &'a str,
+    },
+}
+
+/// 트리 편집과 조상의 완료 상태, 이월 기록은 함께 반영돼야 한다.
+pub fn edit_tree(db: &Db, edit: TreeEdit<'_>) -> Result<()> {
+    let tx = db.conn.unchecked_transaction()?;
+    let parent = match edit {
+        TreeEdit::AddChild {
+            content,
+            date,
+            parent,
+            scope,
+        } => {
+            create_todo(db, content, date, Some(parent), scope)?;
+            Some(parent)
+        }
+        TreeEdit::Toggle { id, parent, done } => {
+            set_subtree_done(db, id, i64::from(done))?;
+            parent
+        }
+        TreeEdit::Park { id, parent } => {
+            park_subtree(db, id)?;
+            parent
+        }
+        TreeEdit::Restore { id, date } => unpark_subtree(db, id, date)?,
+        TreeEdit::Delete { id, parent } => {
+            delete_todo(db, id)?;
+            parent
+        }
+        TreeEdit::Move { ids, date } => {
+            move_todos(db, ids, date)?;
+            None
+        }
+        TreeEdit::Drop {
+            id,
+            rows,
+            others,
+            slot,
+            date,
+        } => {
+            // 밀린 항목을 가져온 뒤 계산한 자리가 무효라면 날짜 이동도 취소한다.
+            let moved;
+            let rows = if rows.iter().any(|row| row.id() == id) {
+                rows
+            } else {
+                move_todos(db, &[id], date)?;
+                moved = list_todos(db, date)?;
+                &moved
+            };
+            let ids = |key: &str| -> HashSet<i64> {
+                rows.iter().filter(|r| r.is(key, 1)).map(Node::id).collect()
+            };
+            let (gone, carried) = (ids("gone"), ids("carried"));
+            let Some(drop) = tree::resolve_drop(rows, others, id, slot, Some(&gone)) else {
+                return Ok(());
+            };
+            let old = rows
+                .iter()
+                .find(|row| row.id() == id)
+                .and_then(Node::parent);
+            let new = drop.new_parent_id;
+            if new != old {
+                reparent_todo(db, id, new)?;
+            }
+            // 이월 기록의 순서는 도착 날짜가 소유한다.
+            let live: Vec<_> = drop
+                .ordered_sibling_ids
+                .into_iter()
+                .filter(|id| !carried.contains(id))
+                .collect();
+            reorder_todos(db, &live)?;
+            if new != old {
+                recompute_chain_from(db, old)?;
+            }
+            new
+        }
+    };
+    recompute_chain_from(db, parent)?;
+    tx.commit()
+}
+
 /// 서브트리 재귀의 경계 — todos.ts parkedBoundary
 fn parked_boundary(seed: &str) -> String {
     format!("(t.parked_at IS NULL) = (SELECT parked_at IS NULL FROM todos WHERE id = {seed})")

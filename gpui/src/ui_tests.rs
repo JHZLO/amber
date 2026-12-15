@@ -395,6 +395,35 @@ fn dragging_an_overdue_item_into_the_day_moves_it_there(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn a_failed_drop_rolls_back_the_move_and_carry(cx: &mut TestAppContext) {
+    let db = seeded("drop-rollback", &[("a", None), ("b", None)]);
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    todos::create_todo(&d, "late", "2026-11-01", None, "day").unwrap();
+    d.conn
+        .execute_batch(
+            "CREATE TRIGGER fail_second BEFORE UPDATE OF sort_order ON todos
+        WHEN NEW.sort_order = 1 BEGIN SELECT RAISE(ABORT, 'reorder'); END;",
+        )
+        .unwrap();
+    let before = d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap();
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    click(&mut ui, "overdue-head");
+    let grip = bounds(&mut ui, "grip-3").center();
+    let first = bounds(&mut ui, "txt-1-false");
+    drag(&mut ui, "grip-3", point(grip.x, first.top() + px(2.)));
+    assert_eq!(
+        d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap(),
+        before
+    );
+    assert!(
+        d.select("SELECT * FROM todo_carries", &[])
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[gpui_kit::test]
 fn an_overdue_item_dropped_inside_the_strip_stays_put(cx: &mut TestAppContext) {
     let db = seeded("drag-overdue-strip", &[("a", None)]);
     {
@@ -422,6 +451,20 @@ fn dragging_right_makes_it_a_sub_item(cx: &mut TestAppContext) {
     drag(&mut ui, "grip-2", point(grip.x + px(30.), grip.y));
     assert_eq!(get_i64(&row(&db, 2).unwrap(), "parent_id"), Some(1));
     assert_eq!(order(&db, None), vec![1]);
+}
+
+#[gpui_kit::test]
+fn a_failed_parent_recount_rolls_back_the_drop(cx: &mut TestAppContext) {
+    let db = seeded("drop-recount", &[("a", None), ("b", None)]);
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    todos::set_subtree_done(&d, 2, 1).unwrap();
+    d.conn.execute_batch("CREATE TRIGGER fail_parent BEFORE UPDATE OF done ON todos
+        WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'recount'); END;").unwrap();
+    let before = d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap();
+    let mut ui = open(cx, &db);
+    let grip = bounds(&mut ui, "grip-2").center();
+    drag(&mut ui, "grip-2", point(grip.x + px(30.), grip.y));
+    assert_eq!(d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap(), before);
 }
 
 #[gpui_kit::test]

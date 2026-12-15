@@ -5,6 +5,7 @@
 use amber_gpui::dates;
 use amber_gpui::db::Row;
 use amber_gpui::i18n::{t, t_with};
+use amber_gpui::todos::{TreeEdit, edit_tree};
 use amber_gpui::tree::{self, Node};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
@@ -592,7 +593,9 @@ impl Spike {
                             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                                 if let Some((_, input)) = this.adding_child.clone() {
                                     let text = input.read(cx).value().trim().to_string();
-                                    this.add_child(&text);
+                                    if !text.is_empty() && !this.add_child(&text) {
+                                        return;
+                                    }
                                 }
                                 this.adding_child = None;
                                 cx.notify();
@@ -1123,8 +1126,9 @@ impl Spike {
                 // 바깥을 누르면 적던 하위 항목을 버리지 않고 저장하며 닫는다
                 InputEvent::Blur => {
                     let text = input.read(cx).value().trim().to_string();
-                    this.add_child(&text);
-                    this.adding_child = None;
+                    if text.is_empty() || this.add_child(&text) {
+                        this.adding_child = None;
+                    }
                     cx.notify();
                 }
                 _ => {}
@@ -1145,10 +1149,15 @@ impl Spike {
             return false;
         }
         let (due, scope) = self.add_target();
-        let r = amber_gpui::todos::create_todo(&self.db, text, &due, Some(parent), scope)
-            .and_then(|_| amber_gpui::todos::recompute_chain_from(&self.db, Some(parent)));
-        if let Err(e) = r {
+        let edit = TreeEdit::AddChild {
+            content: text,
+            date: &due,
+            parent,
+            scope,
+        };
+        if let Err(e) = edit_tree(&self.db, edit) {
             eprintln!("addChild: {e}");
+            return false;
         }
         self.reload();
         self.reload_calendar();
@@ -1157,10 +1166,7 @@ impl Spike {
 
     /// 언젠가(서랍)로 — 날짜를 뗀다. 빠진 자리를 두고 부모 완료를 다시 센다
     fn park(&mut self, id: i64, parent: Option<i64>) {
-        let r = amber_gpui::todos::park_subtree(&self.db, id).and_then(|_| match parent {
-            Some(p) => amber_gpui::todos::recompute_chain_from(&self.db, Some(p)),
-            None => Ok(()),
-        });
+        let r = edit_tree(&self.db, TreeEdit::Park { id, parent });
         if let Err(e) = r {
             eprintln!("park: {e}");
         }
@@ -1324,17 +1330,22 @@ impl Spike {
     pub(crate) fn confirmed(&mut self, cx: &mut Context<Self>) {
         let r = match self.confirm.take() {
             Some(Confirm::Delete { id, parent, .. }) => {
-                self.dust_row(id, cx);
-                self.start_closing(id);
-                amber_gpui::todos::delete_todo(&self.db, id)
-                    .and_then(|_| amber_gpui::todos::recompute_chain_from(&self.db, parent))
+                let result = edit_tree(&self.db, TreeEdit::Delete { id, parent });
+                if result.is_ok() {
+                    self.dust_row(id, cx);
+                    self.start_closing(id);
+                }
+                result
             }
             Some(Confirm::Record { id, .. }) => {
                 amber_gpui::todos::remove_carry(&self.db, id, &self.date)
             }
             Some(Confirm::Parked { id, .. }) => {
-                self.dust_parked(id, cx);
-                amber_gpui::todos::delete_todo(&self.db, id)
+                let result = edit_tree(&self.db, TreeEdit::Delete { id, parent: None });
+                if result.is_ok() {
+                    self.dust_parked(id, cx);
+                }
+                result
             }
             Some(Confirm::Note { rel, .. }) => self.delete_note(&rel).map_err(|e| {
                 eprintln!("deleteNote: {e}");

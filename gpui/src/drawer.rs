@@ -4,6 +4,7 @@
 
 use amber_gpui::db::Row;
 use amber_gpui::i18n::{t, t_with};
+use amber_gpui::todos::{TreeEdit, edit_tree};
 use amber_gpui::tree::{Node, ancestor_path};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -396,13 +397,7 @@ impl Spike {
     /// 서랍에서 오늘로. 붙은 자리(원래 부모 또는 그 날 새로 살아난 묶음)의 완료를 다시 센다
     fn pull(&mut self, id: i64) {
         let today = amber_gpui::dates::today_str(chrono::Local::now().timestamp_millis());
-        let r =
-            amber_gpui::todos::unpark_subtree(&self.db, id, &today).and_then(
-                |parent| match parent {
-                    Some(p) => amber_gpui::todos::recompute_chain_from(&self.db, Some(p)),
-                    None => Ok(()),
-                },
-            );
+        let r = edit_tree(&self.db, TreeEdit::Restore { id, date: &today });
         if let Err(e) = r {
             eprintln!("unpark: {e}");
         }

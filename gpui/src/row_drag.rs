@@ -294,43 +294,16 @@ impl Spike {
         let Some(slot) = d.slot else {
             return;
         };
-        // 밀린 줄을 오늘 목록에 놓았다 — 먼저 이 날로 옮기고(오늘로 버튼과 같은 길), 옮겨진 목록에서 자리를 정한다
-        if !self.rows().iter().any(|r| r.id() == d.id) {
-            if let Err(e) = todos::move_todos(&self.db, &[d.id], &self.date) {
-                eprintln!("drop: {e}");
-                return;
-            }
-            self.reload();
-        }
-        let cur = self.rows().to_vec();
-        let ids = |key: &str| -> HashSet<i64> {
-            cur.iter().filter(|r| r.is(key, 1)).map(Node::id).collect()
-        };
-        // 지워진 기록 밑으로는 못 간다. 넘긴 줄(고스트)은 순서 재부여에서 뺀다 — 그 sort_order 는 도착 날짜의 것이다
-        let (gone, carried) = (ids("gone"), ids("carried"));
-        let Some(r) = tree::resolve_drop(&cur, &d.others, d.id, slot, Some(&gone)) else {
-            return;
-        };
-        let old = cur.iter().find(|x| x.id() == d.id).and_then(Node::parent);
-        let live: Vec<i64> = r
-            .ordered_sibling_ids
-            .into_iter()
-            .filter(|id| !carried.contains(id))
-            .collect();
-        let db = &self.db;
-        let moved = r.new_parent_id != old;
-        let res = (|| {
-            if moved {
-                todos::reparent_todo(db, d.id, r.new_parent_id)?;
-            }
-            todos::reorder_todos(db, &live)?;
-            // 완료 다시 세기: 떠난 묶음(마지막 미완료가 빠졌을 수 있다) + 새 묶음
-            todos::recompute_chain_from(db, old)?;
-            if moved {
-                todos::recompute_chain_from(db, r.new_parent_id)?;
-            }
-            Ok::<_, rusqlite::Error>(())
-        })();
+        let res = todos::edit_tree(
+            &self.db,
+            todos::TreeEdit::Drop {
+                id: d.id,
+                rows: self.rows(),
+                others: &d.others,
+                slot,
+                date: &self.date,
+            },
+        );
         if let Err(e) = res {
             eprintln!("drop: {e}");
         }
