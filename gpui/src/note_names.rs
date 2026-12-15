@@ -278,13 +278,8 @@ impl Spike {
                                 .justify_between()
                                 .rounded(px(6.))
                                 .border_1()
-                                .border_color(k.glass_edge)
-                                .bg(linear_gradient(
-                                    150.,
-                                    linear_color_stop(k.glass_fill.0, 0.),
-                                    linear_color_stop(k.glass_fill.1, 1.),
-                                ))
-                                .shadow(k.glass_shadow(false))
+                                .border_color(transparent_black())
+                                .bg(k.chip_fill)
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(k.text)
@@ -563,16 +558,7 @@ pub(crate) fn row_act(
     danger: bool,
     k: &Tokens,
 ) -> Stateful<Div> {
-    let (soft, red, hover_bg, text) = (
-        k.danger_soft,
-        k.danger,
-        linear_gradient(
-            150.,
-            linear_color_stop(k.glass_fill_hover.0, 0.),
-            linear_color_stop(k.glass_fill_hover.1, 1.),
-        ),
-        k.text,
-    );
+    let (soft, red, hover_bg, text) = (k.danger_soft, k.danger, k.chip_fill_hover, k.text);
     let group: SharedString = format!("{id}-g").into();
     div()
         .id(SharedString::from(id.clone()))

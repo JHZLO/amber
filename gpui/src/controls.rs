@@ -30,7 +30,6 @@ pub fn button(
     ghost: bool,
     disabled: bool,
 ) -> Stateful<Div> {
-    let (fill, edge, shadow) = (k.glass_fill.0, k.glass_edge, k.glass_shadow(false));
     let id: SharedString = id.into();
     div()
         .id(id.clone())
@@ -45,26 +44,15 @@ pub fn button(
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
-        .when(ghost, |d| {
-            d.border_color(transparent_black()).text_color(k.text_2)
-        })
-        .when(!ghost, |d| {
-            d.border_color(edge)
-                .bg(fill.clone())
-                .shadow(shadow.clone())
-                .text_color(k.text)
-        })
+        .border_color(transparent_black())
+        .when(ghost, |d| d.text_color(k.text_2))
+        .when(!ghost, |d| d.bg(k.chip_fill).text_color(k.text))
         .when(disabled, |d| d.text_color(k.text_3).opacity(0.6))
         .when(!disabled, |d| {
-            let hover = k.glass_shadow(true);
-            let fill_hover = linear_gradient(
-                150.,
-                linear_color_stop(k.glass_fill_hover.0, 0.),
-                linear_color_stop(k.glass_fill_hover.1, 1.),
-            );
+            let fill_hover = k.chip_fill_hover;
             let text = k.text;
             d.cursor_pointer()
-                .hover(move |s| s.bg(fill_hover).shadow(hover).text_color(text))
+                .hover(move |s| s.bg(fill_hover).text_color(text))
         })
 }
 
@@ -72,7 +60,7 @@ pub fn button(
 /// 아이콘을 글자색으로 칠해 두어 반전하면 아이콘이 바탕에 묻힌다
 pub fn primary_button(id: impl Into<SharedString>, k: &Tokens, disabled: bool) -> Stateful<Div> {
     let id: SharedString = id.into();
-    let hover = k.glass_fill_accent_hover.0;
+    let hover = k.chip_fill_accent_hover;
     div()
         .id(id.clone())
         .tag(id)
@@ -84,7 +72,7 @@ pub fn primary_button(id: impl Into<SharedString>, k: &Tokens, disabled: bool) -
         .rounded_full()
         .border_1()
         .border_color(transparent_black())
-        .bg(k.glass_fill_accent.0)
+        .bg(k.chip_fill_accent)
         .text_size(px(12.))
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap()
@@ -109,7 +97,7 @@ pub fn danger_button(id: impl Into<SharedString>, k: &Tokens) -> Stateful<Div> {
         .gap(px(6.))
         .rounded_full()
         .border_1()
-        .border_color(k.glass_edge)
+        .border_color(transparent_black())
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(danger)
@@ -117,7 +105,7 @@ pub fn danger_button(id: impl Into<SharedString>, k: &Tokens) -> Stateful<Div> {
         .hover(move |s| s.bg(soft).border_color(danger))
 }
 
-/// 둥근 체크 — 끝낸 일은 강조 유리 필에 체크 표시(.checkbox). ui.tsx 의 Checkbox 도 같은 모양
+/// 둥근 체크 — 끝낸 일은 강조 칩에 체크 표시(.checkbox). ui.tsx 의 Checkbox 도 같은 모양
 pub(crate) fn checkbox(
     id: impl Into<SharedString>,
     k: &Tokens,
@@ -125,11 +113,7 @@ pub(crate) fn checkbox(
     disabled: bool,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
-    let accent = linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill_accent.0, 0.),
-        linear_color_stop(k.glass_fill_accent.1, 1.),
-    );
+    let accent = k.chip_fill_accent;
     div()
         .id(id.clone())
         .tag(id)
@@ -141,7 +125,7 @@ pub(crate) fn checkbox(
         .rounded_full()
         .border(px(1.5))
         .border_color(k.border_strong)
-        .when(checked, |d| d.bg(accent).border_color(k.glass_edge_accent))
+        .when(checked, |d| d.bg(accent).border_color(transparent_black()))
         .when(checked, |d| d.child(icon("check", 13.).text_color(k.text)))
         .when(disabled, |d| d.opacity(0.4))
         .when(!disabled, |d| {
@@ -150,7 +134,7 @@ pub(crate) fn checkbox(
         })
 }
 
-/// .chip — 유리 칩(근거 소스, 요일, 빠른 검색 종류, DB 환경)
+/// .chip — 칩(근거 소스, 요일, 빠른 검색 종류, DB 환경)
 pub(crate) fn chip(k: &Tokens) -> Div {
     div()
         .flex()
@@ -160,10 +144,9 @@ pub(crate) fn chip(k: &Tokens) -> Div {
         .text_size(px(12.))
         .text_color(k.text_2)
         .border_1()
-        .border_color(k.glass_edge)
+        .border_color(transparent_black())
         .rounded(px(6.))
         .px(px(9.))
         .py(px(3.))
-        .bg(k.glass_fill.0)
-        .shadow(k.glass_shadow(false))
+        .bg(k.chip_fill)
 }

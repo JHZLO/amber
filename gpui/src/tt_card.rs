@@ -103,12 +103,12 @@ fn tt_ctor(
     }
 }
 
-/// 만드는 중인 범위(.tt-ghost) — 커서 밑에 뜬 강조 유리, 안에는 시각만
+/// 만드는 중인 범위(.tt-ghost) — 커서 밑에 뜬 강조 칩, 안에는 시각만
 fn tt_ghost_box(p: &timetable::Placed, (grid_w, k): (f64, &Tokens)) -> Div {
     let start = p.b.get("start_min").and_then(|v| v.as_f64()).unwrap_or(0.);
     let end = p.b.get("end_min").and_then(|v| v.as_f64()).unwrap_or(0.);
     let (left, width) = box_px(p.bx, grid_w);
-    let mut shadow = k.glass_shadow(false)[..1].to_vec();
+    let mut shadow = Vec::new();
     if p.depth > 0 {
         shadow.push(Tokens::outer_ring(k.surface, 1.));
     }
@@ -123,14 +123,10 @@ fn tt_ghost_box(p: &timetable::Placed, (grid_w, k): (f64, &Tokens)) -> Div {
         .py(px(3.))
         .rounded(px(6.))
         .border_1()
-        .border_color(k.glass_edge_accent)
+        .border_color(transparent_black())
         .bg(k.surface.opacity(0.86))
         .shadow(shadow)
-        .child(div().absolute().inset_0().bg(linear_gradient(
-            150.,
-            linear_color_stop(k.glass_fill_accent.0, 0.),
-            linear_color_stop(k.glass_fill_accent.1, 1.),
-        )))
+        .child(div().absolute().inset_0().bg(k.chip_fill_accent))
         .child(
             div()
                 .text_size(px(10.))
@@ -258,7 +254,7 @@ impl Spike {
             .pr(px(10.))
             .py(px(6.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .child(
                 div()
                     .text_size(px(11.))
@@ -279,10 +275,9 @@ impl Spike {
             .flex_col()
             .overflow_hidden()
             .border_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .rounded(px(16.))
             .bg(k.box_fill)
-            .shadow(k.glass_shadow(false))
             .child(head);
 
         if self.tt_view == View::Month {
@@ -322,7 +317,7 @@ impl Spike {
                         .rounded(px(6.))
                         .cursor_pointer()
                         .when_some(fill, |d, bg| d.bg(bg))
-                        .when(!sel, |d| d.hover(|s| s.bg(k.glass_fill.0)))
+                        .when(!sel, |d| d.hover(|s| s.bg(k.chip_fill)))
                         .shadow(ring)
                         .child(
                             div()
@@ -377,15 +372,6 @@ impl Spike {
             );
         }
 
-        let lines = (0..24).map(|h| {
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(px(h as f32 * HOUR_H))
-                .h(px(1.))
-                .bg(k.glass_edge)
-        });
         let vlines = (1..days.len()).map(|i| {
             div()
                 .absolute()
@@ -425,7 +411,7 @@ impl Spike {
                 .left(relative((c as f64 * col_w / 100.) as f32))
                 .w(relative((col_w / 100.) as f32))
                 .h(px(1.))
-                // 달력 오늘 링과 같은 농도 — glass_edge_accent 는 Bookmark 에서 투명이 됐다
+                // 달력의 오늘 링과 같은 농도
                 .bg(k.text_mix(0.3))
                 .child(
                     div()
@@ -459,7 +445,7 @@ impl Spike {
             .right(px(GRID_PAD_R))
             .h(px(HOUR_H * 24.))
             .border_l_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             // 맨 그리드 = 끌어서 만들기
             .cursor(CursorStyle::Crosshair)
             .on_mouse_down(
@@ -486,7 +472,6 @@ impl Spike {
                     .left_0()
                     .size_full()
             })
-            .children(lines)
             .children(vlines)
             .children(sitting)
             .children(now)
@@ -544,42 +529,17 @@ impl Spike {
             .as_ref()
             .filter(|(eid, _)| *eid == id)
             .map(|(_, s)| s.clone());
-        let fill = |pair: (Hsla, Hsla)| {
-            linear_gradient(
-                150.,
-                linear_color_stop(pair.0, 0.),
-                linear_color_stop(pair.1, 1.),
-            )
-        };
-        let (accent, accent_hover) = (fill(k.glass_fill_accent), fill(k.glass_fill_accent_hover));
-        let (plain, plain_hover) = (fill(k.glass_fill), fill(k.glass_fill_hover));
-        let edge = if running {
-            k.glass_edge_accent
-        } else {
-            k.glass_edge
-        };
-        let edge_hover = if running {
-            k.glass_edge_accent
-        } else {
-            k.glass_edge_hover
-        };
+        let (accent, accent_hover) = (k.chip_fill_accent, k.chip_fill_accent_hover);
+        let (plain, plain_hover) = (k.chip_fill, k.chip_fill_hover);
         let shadow = if lifted {
-            // 들린 블록은 앉은 그림자 대신 뜬 그림자(.tt-block.dragging)
-            let mut v = k.glass_shadow(true)[..1].to_vec();
-            v.extend(k.shadow());
-            v
+            k.shadow()
         } else if p.depth > 0 {
-            // 얹힌 블록은 바탕색 1px 테로 아래 블록과 갈라 보인다(.tt-block.cascade)
-            let mut v = vec![
-                k.glass_shadow(false)[0].clone(),
-                Tokens::outer_ring(k.surface, 1.),
-            ];
-            v.extend(k.shadow());
-            v
+            let mut shadow = vec![Tokens::outer_ring(k.surface, 1.)];
+            shadow.extend(k.shadow());
+            shadow
         } else {
-            k.glass_shadow(false)
+            Vec::new()
         };
-        let shadow_hover = k.glass_shadow_hover();
         let this = cx.entity().downgrade();
         let tag = format!("tt-block-{id}");
         div()
@@ -599,15 +559,9 @@ impl Spike {
             .overflow_hidden()
             .rounded(px(6.))
             .border_1()
-            .border_color(edge)
+            .border_color(transparent_black())
             .bg(k.surface)
             .shadow(shadow)
-            .when(!lifted && p.depth == 0, |d| {
-                d.hover(move |s| s.border_color(edge_hover).shadow(shadow_hover))
-            })
-            .when(!lifted && p.depth > 0, |d| {
-                d.hover(move |s| s.border_color(edge_hover))
-            })
             .cursor(if lifted {
                 CursorStyle::ClosedHand
             } else {

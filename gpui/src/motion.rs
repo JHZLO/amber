@@ -238,11 +238,10 @@ pub fn spring_at(t: f32, k: f32, c: f32) -> f32 {
     }
 }
 
-/// 움직이는 표시(알약 등)의 겉 — 칠하기 단계에서 paint 로 그린다(그림자 → 바탕 → 테 → 안쪽 그림자, CSS 와 같은 순서)
+/// 움직이는 표시(알약 등)의 겉 — 칠하기 단계에서 paint 로 그린다(그림자 → 바탕 → 안쪽 그림자, CSS 와 같은 순서)
 #[derive(Clone)]
 pub struct Skin {
-    pub bg: Background,
-    pub edge: Option<Hsla>,
+    pub bg: Hsla,
     pub shadows: Vec<BoxShadow>,
     pub radius: f32,
 }
@@ -257,8 +256,8 @@ impl Skin {
             rect,
             r,
             self.bg,
-            px(if self.edge.is_some() { 1. } else { 0. }),
-            self.edge.unwrap_or(transparent_black()),
+            px(0.),
+            transparent_black(),
             BorderStyle::default(),
         ));
         window.paint_inset_shadows(rect, r, &self.shadows);

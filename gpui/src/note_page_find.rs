@@ -503,7 +503,7 @@ impl Spike {
         let f = self.notes.page_find.as_ref()?;
         let count = if f.in_src { f.src.len() } else { f.hits.len() };
         let nav = |id: &'static str, name: &'static str, enabled: bool| {
-            let (bg, fg) = (k.glass_fill_hover.0, k.text_2);
+            let (bg, fg) = (k.chip_fill_hover, k.text_2);
             div()
                 .id(id)
                 .tag(id)

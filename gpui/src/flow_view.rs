@@ -1679,7 +1679,6 @@ impl Spike {
                             .bg(k.box_fill)
                             .border_1()
                             .border_color(k.border_strong)
-                            .shadow(k.glass_shadow(false))
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(k.text)
@@ -2057,8 +2056,8 @@ pub(crate) fn tool_button(
         .justify_center()
         .rounded(px(11.))
         .cursor_pointer()
-        .when(on, |d| d.bg(k.glass_fill_accent.0))
-        .when(!on, |d| d.hover(|s| s.bg(k.glass_fill_hover.0)))
+        .when(on, |d| d.bg(k.chip_fill_accent))
+        .when(!on, |d| d.hover(|s| s.bg(k.chip_fill_hover)))
         .child(icon(name, 17.).text_color(if on { k.text } else { k.text_2 }))
         .when(!key.is_empty(), |d| {
             d.child(
@@ -2124,7 +2123,7 @@ pub(crate) fn gesture_card(
                         .justify_center()
                         .rounded(px(6.))
                         .cursor_pointer()
-                        .hover(|s| s.bg(k.glass_fill_hover.0))
+                        .hover(|s| s.bg(k.chip_fill_hover))
                         .child(icon("x", 12.).text_color(k.text_3))
                         .on_click(on_close),
                 ),
@@ -2216,12 +2215,12 @@ pub(crate) fn zoom_chip(id: &'static str, k: &Tokens) -> Stateful<Div> {
         .items_center()
         .justify_center()
         .rounded_full()
-        .bg(k.glass_fill.0)
+        .bg(k.chip_fill)
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(k.text_2)
         .cursor_pointer()
-        .hover(|s| s.bg(k.glass_fill_hover.0))
+        .hover(|s| s.bg(k.chip_fill_hover))
 }
 
 /// 제자리 이름 입력 — 가운데 at 에 폭 w. 알약(pill)은 판 색 바탕에 강조 테, 아니면 테 없이 글자만

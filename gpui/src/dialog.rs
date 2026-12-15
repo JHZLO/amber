@@ -131,11 +131,7 @@ fn shell_with(
     buttons: Vec<Stateful<Div>>,
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let glass_bg = linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill.0, 0.),
-        linear_color_stop(k.glass_fill.1, 1.),
-    );
+    let chip_bg = k.chip_fill;
     // 펴지는 중이면: (열림 o, 잰 판 크기, 지금 폭/키). 판 크기를 아직 못 쟀으면 한 프레임 안 보이게 그려 잰다
     let opening = grow.map(|(key, reduce)| {
         let o = crate::motion::spring_from(&format!("{key}/o"), 0., 1., 300., 28., reduce);
@@ -174,19 +170,9 @@ fn shell_with(
         .flex_col()
         .rounded(px(16.))
         .border_1()
-        .border_color(k.glass_edge)
+        .border_color(transparent_black())
         .bg(k.surface)
-        .child(div().absolute().inset_0().rounded(px(16.)).bg(glass_bg))
-        .shadow(vec![
-            k.glass_shadow(false)[0].clone(),
-            BoxShadow {
-                color: k.seat.opacity(0.5),
-                offset: point(px(0.), px(10.)),
-                blur_radius: px(30.),
-                spread_radius: px(-8.),
-                inset: false,
-            },
-        ])
+        .child(div().absolute().inset_0().rounded(px(16.)).bg(chip_bg))
         .child(
             div()
                 .flex()
@@ -283,7 +269,7 @@ fn shell_with(
                 .overflow_hidden()
                 .rounded(px(22. - 10. * o))
                 .border_1()
-                .border_color(k.glass_edge)
+                .border_color(transparent_black())
                 .bg(k.surface)
                 .shadow(k.shadow())
                 .child(

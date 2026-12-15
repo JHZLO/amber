@@ -604,10 +604,9 @@ impl Spike {
                             .size_full()
                             .overflow_hidden()
                             .border_1()
-                            .border_color(k.glass_edge)
+                            .border_color(transparent_black())
                             .rounded(px(16.))
                             .bg(k.box_fill)
-                            .shadow(k.glass_shadow(false))
                             .when(!self.erd.fullscreen, |d| {
                                 d.child(self.erd_card(k, window, cx))
                             }),
@@ -651,10 +650,9 @@ impl Spike {
                         .size_full()
                         .overflow_hidden()
                         .border_1()
-                        .border_color(k.glass_edge)
+                        .border_color(transparent_black())
                         .rounded(px(16.))
                         .bg(k.box_fill)
-                        .shadow(k.glass_shadow(false))
                         .child(self.erd_card(k, window, cx)),
                 )
         })
@@ -869,10 +867,9 @@ impl Spike {
                     .flex_col()
                     .overflow_hidden()
                     .border_1()
-                    .border_color(k.glass_edge)
+                    .border_color(transparent_black())
                     .rounded(px(16.))
                     .bg(k.box_fill)
-                    .shadow(k.glass_shadow(false))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, window, cx| {
@@ -904,13 +901,6 @@ impl Spike {
     }
 
     fn erd_row(id: String, depth: usize, selected: bool, k: &Tokens) -> Stateful<Div> {
-        let fill = |pair: (Hsla, Hsla)| {
-            linear_gradient(
-                150.,
-                linear_color_stop(pair.0, 0.),
-                linear_color_stop(pair.1, 1.),
-            )
-        };
         div()
             .id(SharedString::from(id.clone()))
             .tag(id)
@@ -928,14 +918,10 @@ impl Spike {
             .cursor_pointer()
             .text_size(px(13.5))
             .when(!selected, |d| {
-                let bg = fill(k.glass_fill);
+                let bg = k.row_hover();
                 d.hover(move |s| s.bg(bg))
             })
-            .when(selected, |d| {
-                d.bg(fill(k.glass_fill_accent))
-                    .border_color(k.glass_edge_accent)
-                    .shadow(k.glass_shadow(true)[..1].to_vec())
-            })
+            .when(selected, |d| d.bg(k.chip_fill_accent))
     }
 
     fn erd_conn_rows(
@@ -1371,7 +1357,7 @@ impl Spike {
             .px(px(16.))
             .py(px(10.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .child(
                 div()
                     .flex()
@@ -1518,7 +1504,7 @@ impl Spike {
                         .when(green > 0.01, |b| {
                             b.bg(crate::check_motion::mix(k.surface_2, k.success, green))
                                 .border_color(crate::check_motion::mix(
-                                    k.glass_edge,
+                                    transparent_black(),
                                     k.success,
                                     green,
                                 ))
@@ -1614,7 +1600,7 @@ impl Spike {
             .px(px(16.))
             .py(px(8.))
             .border_t_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .text_size(px(11.5))
             .text_color(k.text_3)
             .child(format!(

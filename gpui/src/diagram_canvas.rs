@@ -1193,7 +1193,7 @@ impl Spike {
             .py(px(4.))
             .rounded(px(6.))
             .cursor_pointer()
-            .hover(|st| st.bg(k.glass_fill_hover.0))
+            .hover(|st| st.bg(k.chip_fill_hover))
             .child(
                 div()
                     .min_w_0()
@@ -1292,7 +1292,7 @@ impl Spike {
             .p(px(5.))
             .rounded(px(6.))
             .cursor_pointer()
-            .hover(|st| st.bg(k.glass_fill_hover.0))
+            .hover(|st| st.bg(k.chip_fill_hover))
             .child(
                 icon("x", 14.)
                     .text_color(k.text_3)

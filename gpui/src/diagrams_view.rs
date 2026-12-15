@@ -362,10 +362,9 @@ impl Spike {
                             .flex_col()
                             .overflow_hidden()
                             .border_1()
-                            .border_color(k.glass_edge)
+                            .border_color(transparent_black())
                             .rounded(px(16.))
                             .bg(k.box_fill)
-                            .shadow(k.glass_shadow(false))
                             .children(self.doc_tab_strip(w, k, cx))
                             .child(div().relative().flex_1().min_h_0().child(
                                 match self.diagrams.selected.clone() {
@@ -407,7 +406,7 @@ impl Spike {
             .px(px(14.))
             .py(px(9.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .child(
                 div()
                     .min_w_0()
@@ -594,7 +593,7 @@ impl Spike {
                     .pt(px(6.))
                     .pb(px(7.))
                     .border_t_1()
-                    .border_color(k.glass_edge)
+                    .border_color(transparent_black())
                     .text_size(px(12.))
                     .text_color(k.text_3)
                     .child(meta),

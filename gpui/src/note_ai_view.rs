@@ -161,14 +161,6 @@ pub(crate) fn hash2(a: &str, b: &str) -> u64 {
     h.finish()
 }
 
-pub(crate) fn glass(pair: (Hsla, Hsla)) -> Background {
-    linear_gradient(
-        150.,
-        linear_color_stop(pair.0, 0.),
-        linear_color_stop(pair.1, 1.),
-    )
-}
-
 /// .chip.chip-choice — 누르면 '요청에 포함'만 켠다. 켜짐 = 결과 색 채움 + 체크
 pub(crate) fn choice_chip(
     id: SharedString,
@@ -177,7 +169,7 @@ pub(crate) fn choice_chip(
     icon_name: &'static str,
     k: &Tokens,
 ) -> Stateful<Div> {
-    let (hover_fill, hover_edge) = (glass(k.glass_fill_hover), k.glass_edge_hover);
+    let hover_fill = k.chip_fill_hover;
     div()
         .id(id.clone())
         .tag(id)
@@ -199,10 +191,10 @@ pub(crate) fn choice_chip(
                 .text_color(k.success_text)
         })
         .when(!on, |d| {
-            d.bg(glass(k.glass_fill))
-                .border_color(k.glass_edge)
+            d.bg(k.chip_fill)
+                .border_color(transparent_black())
                 .text_color(k.text)
-                .hover(move |s| s.bg(hover_fill).border_color(hover_edge))
+                .hover(move |s| s.bg(hover_fill))
         })
         .child(
             icon(if on { "check" } else { icon_name }, 12.)
@@ -229,8 +221,7 @@ pub(crate) fn peek_chip(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     peek: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let (hover_fill, hover_edge, part_hover) =
-        (glass(k.glass_fill_hover), k.glass_edge_hover, k.surface_2);
+    let (hover_fill, part_hover) = (k.chip_fill_hover, k.surface_2);
     let main_id = SharedString::from(format!("ai-chip-{key}"));
     let peek_id = SharedString::from(format!("ai-peek-{key}"));
     let eye_group = SharedString::from(format!("ai-peek-g-{key}"));
@@ -250,10 +241,10 @@ pub(crate) fn peek_chip(
                 .text_color(k.success_text)
         })
         .when(!on, |d| {
-            d.bg(glass(k.glass_fill))
-                .border_color(k.glass_edge)
+            d.bg(k.chip_fill)
+                .border_color(transparent_black())
                 .text_color(k.text)
-                .hover(move |s| s.bg(hover_fill).border_color(hover_edge))
+                .hover(move |s| s.bg(hover_fill))
         })
         .child(
             div()
@@ -1404,7 +1395,7 @@ impl Spike {
                         .px(px(14.))
                         .py(px(10.))
                         .rounded(px(14.))
-                        .bg(k.glass_fill.0)
+                        .bg(k.chip_fill)
                         .child(crate::spinner::ai_ring(k, reduce))
                         .child(
                             div()

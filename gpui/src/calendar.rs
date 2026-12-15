@@ -1,6 +1,6 @@
 // 할 일 탭의 달력 카드 — 지금 앱 MiniCalendar.tsx 와 styles.css 의 .todo-cal, .cal-* 를 옮긴 것.
 // 날짜 칸은 타일이다: 판이 넓으면(안쪽 520px 이상) 칸이 64px 로 커지고 공휴일/휴가 이름과 개수가 들어간다.
-// 오늘 = 링, 고른 날 = 강조 유리 필(둘은 다른 축이라 겹치면 둘 다 읽힌다). 일요일, 공휴일 = 빨강, 토요일 = 파랑, 휴가 = 호박.
+// 오늘 = 링, 고른 날 = 강조 채움(둘은 다른 축이라 겹치면 둘 다 읽힌다). 일요일, 공휴일 = 빨강, 토요일 = 파랑, 휴가 = 호박.
 
 use std::collections::HashMap;
 
@@ -99,7 +99,7 @@ impl Spike {
                 .rounded(px(6.))
                 .text_color(k.text_2)
                 .cursor_pointer()
-                .hover(|s| s.bg(k.glass_fill_hover.0).text_color(k.text))
+                .hover(|s| s.bg(k.chip_fill_hover).text_color(k.text))
                 .child(icon(name, 15.).text_color(k.text_2))
                 // 화살표 한 번 = 지금 보고 있는 판 하나(달, 해, 10년)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -136,7 +136,7 @@ impl Spike {
             .pr(px(10.))
             .py(px(6.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             // .segmented 는 inline-flex — 내용 폭만 차지한다. 월/연 판에선 고를 날이 없어 숨기되 자리는 둔다
             .child(
                 div()
@@ -158,7 +158,7 @@ impl Spike {
                     .child(title)
                     .when(level != Level::Year, |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.bg(k.glass_fill_hover.0))
+                            .hover(|s| s.bg(k.chip_fill_hover))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.cal.level = match this.cal.level {
                                     Level::Day => Level::Month,
@@ -382,10 +382,9 @@ impl Spike {
             .px(px(12.))
             .pb(px(12.))
             .border_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .rounded(px(16.))
             .bg(k.box_fill)
-            .shadow(k.glass_shadow(false))
             .child(head);
         if level == Level::Day {
             return card
@@ -461,7 +460,7 @@ impl Spike {
                 })
                 .text_color(if adjacent { k.text_3 } else { k.text })
                 .when_some(fill, |d, bg| d.bg(bg))
-                .when(!selected, |d| d.hover(|s| s.bg(k.glass_fill.0)))
+                .when(!selected, |d| d.hover(|s| s.bg(k.chip_fill)))
                 .shadow(shadow)
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {

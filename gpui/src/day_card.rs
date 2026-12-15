@@ -102,14 +102,6 @@ fn edit_box(focused: bool, k: &Tokens) -> Div {
 }
 const OVERDUE_LIMIT: usize = 20;
 
-fn glass(k: &Tokens) -> Background {
-    linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill.0, 0.),
-        linear_color_stop(k.glass_fill.1, 1.),
-    )
-}
-
 impl Spike {
     pub(crate) fn day_card(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let today = dates::today_str(chrono::Local::now().timestamp_millis());
@@ -251,7 +243,7 @@ impl Spike {
             } else {
                 transparent_black()
             })
-            .bg(k.glass_fill.0)
+            .bg(k.chip_fill)
             .child(icon("plus", 15.).text_color(if quick_focus { k.text } else { k.text_3 }))
             .child(
                 div()
@@ -285,7 +277,7 @@ impl Spike {
                             .h(px(6.))
                             .rounded(px(3.))
                             .overflow_hidden()
-                            .bg(k.glass_fill_accent.0)
+                            .bg(k.chip_fill_accent)
                             .child(
                                 div()
                                     .h_full()
@@ -735,7 +727,7 @@ impl Spike {
             .py(px(10.))
             .rounded(px(8.))
             // 끄는 동안엔 hover 배경을 끈다 — 들고 있는 줄만 보이게
-            .when(self.row_drag.is_none(), |d| d.hover(|s| s.bg(glass(k))))
+            .when(self.row_drag.is_none(), |d| d.hover(|s| s.bg(k.chip_fill)))
             .child(
                 div()
                     .id(row_id.clone())
@@ -960,7 +952,7 @@ impl Spike {
             .unwrap_or_default()
             .to_string();
         let act = |key: &str, icon_name: &str, danger: bool| {
-            let (danger_c, soft, hover_bg, text) = (k.danger, k.danger_soft, glass(k), k.text);
+            let (danger_c, soft, hover_bg, text) = (k.danger, k.danger_soft, k.chip_fill, k.text);
             div()
                 .id(SharedString::from(format!("{key}-{id}")))
                 .tag(format!("{key}-{id}"))
@@ -1379,7 +1371,7 @@ impl Spike {
             .flex_col()
             .mx(px(-14.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .child(
                 div()
                     .id("overdue-head")

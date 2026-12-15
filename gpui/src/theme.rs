@@ -46,25 +46,14 @@ pub struct Tokens {
     pub cal_sat: Hsla,
     pub vacation: Hsla,
     /// 분절 선택의 고른 칸처럼 한 단 솟은 면(불투명)
-    pub glass_raise: Hsla,
+    pub raised: Hsla,
     /// --shadow-sm
     pub shadow_sm: Hsla,
     /// 칩(§3): 단추, 칸, 행 hover 의 테두리 없는 반투명 채움 — 흰 상자 위에서도 회색 판 위에서도 한 단 진하다.
-    /// 이름은 유리 시절 그대로 둔다(쓰는 곳 수백 군데). 양 끝 두 칸은 같은 값이다
-    pub glass_fill: (Hsla, Hsla),
-    pub glass_edge: Hsla,
-    /// 손이 닿은 유리(--glass-fill-hover, --glass-edge-hover)
-    pub glass_fill_hover: (Hsla, Hsla),
-    pub glass_edge_hover: Hsla,
-    pub glass_fill_accent: (Hsla, Hsla),
-    pub glass_fill_accent_hover: (Hsla, Hsla),
-    pub glass_edge_accent: Hsla,
-    /// 유리의 빛줄기와 두께 — 상자에는 없다(투명). glass_shadow 의 자리만 남긴다
-    pub sheen: Hsla,
-    pub sheen_hover: Hsla,
-    pub seat_in: Hsla,
-    pub seat: Hsla,
-    pub seat_hover: Hsla,
+    pub chip_fill: Hsla,
+    pub chip_fill_hover: Hsla,
+    pub chip_fill_accent: Hsla,
+    pub chip_fill_accent_hover: Hsla,
 }
 
 impl Global for Tokens {}
@@ -82,13 +71,6 @@ fn a(r: u8, g: u8, b: u8, alpha: f32) -> Hsla {
     }
     .into()
 }
-
-const NONE: Hsla = Hsla {
-    h: 0.,
-    s: 0.,
-    l: 0.,
-    a: 0.,
-};
 
 const LIGHT: fn() -> Tokens = || Tokens {
     dark: false,
@@ -118,20 +100,12 @@ const LIGHT: fn() -> Tokens = || Tokens {
     cal_sun: c(0xff3b30),
     cal_sat: c(0x007aff),
     vacation: c(0xc93400),
-    glass_raise: c(0xffffff),
+    raised: c(0xffffff),
     shadow_sm: a(0, 0, 0, 0.12),
-    glass_fill: (a(0, 0, 0, 0.05), a(0, 0, 0, 0.05)),
-    glass_edge: NONE,
-    glass_fill_hover: (a(0, 0, 0, 0.085), a(0, 0, 0, 0.085)),
-    glass_edge_hover: NONE,
-    glass_fill_accent: (a(0, 0, 0, 0.1), a(0, 0, 0, 0.1)),
-    glass_fill_accent_hover: (a(0, 0, 0, 0.14), a(0, 0, 0, 0.14)),
-    glass_edge_accent: NONE,
-    sheen: NONE,
-    sheen_hover: NONE,
-    seat_in: NONE,
-    seat: NONE,
-    seat_hover: NONE,
+    chip_fill: a(0, 0, 0, 0.05),
+    chip_fill_hover: a(0, 0, 0, 0.085),
+    chip_fill_accent: a(0, 0, 0, 0.1),
+    chip_fill_accent_hover: a(0, 0, 0, 0.14),
 };
 
 const DARK: fn() -> Tokens = || Tokens {
@@ -162,20 +136,12 @@ const DARK: fn() -> Tokens = || Tokens {
     cal_sun: c(0xff6961),
     cal_sat: c(0x409cff),
     vacation: c(0xffb340),
-    glass_raise: c(0x3a3a3c),
+    raised: c(0x3a3a3c),
     shadow_sm: a(0, 0, 0, 0.5),
-    glass_fill: (a(255, 255, 255, 0.05), a(255, 255, 255, 0.05)),
-    glass_edge: NONE,
-    glass_fill_hover: (a(255, 255, 255, 0.09), a(255, 255, 255, 0.09)),
-    glass_edge_hover: NONE,
-    glass_fill_accent: (a(255, 255, 255, 0.12), a(255, 255, 255, 0.12)),
-    glass_fill_accent_hover: (a(255, 255, 255, 0.18), a(255, 255, 255, 0.18)),
-    glass_edge_accent: NONE,
-    sheen: NONE,
-    sheen_hover: NONE,
-    seat_in: NONE,
-    seat: NONE,
-    seat_hover: NONE,
+    chip_fill: a(255, 255, 255, 0.05),
+    chip_fill_hover: a(255, 255, 255, 0.09),
+    chip_fill_accent: a(255, 255, 255, 0.12),
+    chip_fill_accent_hover: a(255, 255, 255, 0.18),
 };
 
 impl Tokens {
@@ -200,7 +166,7 @@ impl Tokens {
         vacation: bool,
     ) -> (Option<Hsla>, Vec<BoxShadow>) {
         let vacation_ring = selected && vacation && !today;
-        let fill = (selected && !vacation_ring).then_some(self.glass_fill_accent.0);
+        let fill = (selected && !vacation_ring).then_some(self.chip_fill_accent);
         let ring = if today {
             vec![Self::ring(self.text_mix(0.3), 1.5)]
         } else if vacation_ring {
@@ -233,19 +199,6 @@ impl Tokens {
         }
     }
 
-    /// 손이 닿은 유리의 겹: 빛줄기(hover) + 두께 + 한 단 들린 그림자(--glass-seat-hover)
-    pub fn glass_shadow_hover(&self) -> Vec<BoxShadow> {
-        let mut v = self.glass_shadow(true);
-        v[2] = BoxShadow {
-            color: self.seat_hover,
-            offset: point(px(0.), px(2.)),
-            blur_radius: px(6.),
-            spread_radius: px(0.),
-            inset: false,
-        };
-        v
-    }
-
     /// --shadow: 떠 있는 것(끌고 있는 줄, 메뉴)
     pub fn shadow(&self) -> Vec<BoxShadow> {
         let (far, near) = if self.dark {
@@ -261,28 +214,6 @@ impl Tokens {
             inset: false,
         };
         vec![layer(far, 10., 30., -8.), layer(near, 4., 10., -4.)]
-    }
-
-    /// 유리의 그림자 겹: 빛줄기(sheen 또는 sheen-hover) + 두께(seat). CSS 의 box-shadow 와 같은 순서
-    pub fn glass_shadow(&self, bright: bool) -> Vec<BoxShadow> {
-        let line = |color, y: f32| BoxShadow {
-            color,
-            offset: point(px(0.), px(y)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        };
-        vec![
-            line(if bright { self.sheen_hover } else { self.sheen }, 0.5),
-            line(self.seat_in, -0.5),
-            BoxShadow {
-                color: self.seat,
-                offset: point(px(0.), px(1.)),
-                blur_radius: px(2.),
-                spread_radius: px(0.),
-                inset: false,
-            },
-        ]
     }
 }
 
@@ -363,7 +294,7 @@ fn today_and_selection_are_independent_in_both_themes() {
         }
         let (fill, outline) = k.date_mark(false, true, true);
         assert!(fill.is_none() && outline.len() == 1);
-        assert!(k.row_hover().a < k.glass_fill.0.a);
-        assert!(k.glass_fill.0.a < k.glass_fill_accent.0.a);
+        assert!(k.row_hover().a < k.chip_fill.a);
+        assert!(k.chip_fill.a < k.chip_fill_accent.a);
     }
 }

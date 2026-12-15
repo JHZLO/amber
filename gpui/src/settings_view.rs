@@ -188,8 +188,7 @@ impl Spike {
             return Some(self.prompt_editor(e, k, cx));
         }
         let cur = self.settings.tab;
-        let (hover_fill, hover_edge, hover_shadow) =
-            (glass(k.glass_fill), k.glass_edge, k.glass_shadow(false));
+        let hover_fill = k.row_hover();
         let text = k.text;
         let on = TABS.iter().position(|r| r.0 == cur).unwrap_or(0);
         let nav = div()
@@ -198,9 +197,8 @@ impl Spike {
                 "set-nav",
                 on,
                 crate::motion::Skin {
-                    bg: glass(k.glass_fill_accent),
-                    edge: Some(k.glass_edge_accent),
-                    shadows: k.glass_shadow(true),
+                    bg: k.chip_fill_accent,
+                    shadows: Vec::new(),
                     radius: 8.,
                 },
                 cx.reduce_motion(),
@@ -216,7 +214,6 @@ impl Spike {
             .border_color(k.border)
             .children(TABS.iter().enumerate().map(|(i, &(tab, id, label, name))| {
                 let active = tab == cur;
-                let (hf, he, hs) = (hover_fill.clone(), hover_edge, hover_shadow.clone());
                 div()
                     .id(id)
                     .tag(id)
@@ -240,7 +237,7 @@ impl Spike {
                     .when(!active, |d| {
                         d.border_color(transparent_black())
                             .text_color(k.text_2)
-                            .hover(move |s| s.bg(hf).border_color(he).shadow(hs).text_color(text))
+                            .hover(move |s| s.bg(hover_fill).text_color(text))
                             .child(icon(name, 15.).text_color(k.text_3))
                     })
                     .child(t(label))
@@ -386,14 +383,6 @@ impl Spike {
             cx.listener(|this, _, _, cx| this.request_close_settings(cx)),
         ))
     }
-}
-
-pub(crate) fn glass(pair: (Hsla, Hsla)) -> Background {
-    linear_gradient(
-        150.,
-        linear_color_stop(pair.0, 0.),
-        linear_color_stop(pair.1, 1.),
-    )
 }
 
 /// .set-section 의 머리 — 작은 대문자 제목 | 빈칸 | 동작 하나, 그 아래 설명

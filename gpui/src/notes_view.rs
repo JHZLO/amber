@@ -1,5 +1,5 @@
 // 노트 탭 — 지금 앱 NotesView.tsx. 왼쪽 카드 = 보관함 트리(vault/notes 또는 고른 작업 폴더), 오른쪽 카드 = 고른 노트.
-// 트리 행은 세 단계가 서로 다르다: hover = 틴트, 열린 폴더 = 면 유리 + 왼쪽 회색 바, 고른 파일 = 강조 유리 + 왼쪽 글자색 바.
+// 트리 행은 세 단계가 서로 다르다: hover = 틴트, 열린 폴더 = 칩, 고른 파일 = 강조 칩.
 // 펼친 폴더와 고른 노트는 저장하지 않는다(지금 앱도 앱을 다시 열면 처음부터). 탭에 들어올 때마다 트리를 다시 읽는다.
 
 use std::cell::{Cell, RefCell};
@@ -497,10 +497,9 @@ impl Spike {
         let width = crate::pane::effective(self.notes.width, LIST_PANE.min, body_w);
         let card = |d: Div| {
             d.border_1()
-                .border_color(k.glass_edge)
+                .border_color(transparent_black())
                 .rounded(px(16.))
                 .bg(k.box_fill)
-                .shadow(k.glass_shadow(false))
         };
         div()
             .size_full()
@@ -935,7 +934,7 @@ impl Spike {
         }
     }
 
-    /// 마크다운 토글(.md-toggle) — 앉은 유리 카드 한 장이 머리이자 그릇이다. 안쪽 토글은 테만 남긴다
+    /// 마크다운 토글(.md-toggle) — 바깥 토글에만 칩 바탕을 둔다
     #[allow(clippy::too_many_arguments)]
     fn toggle_card(
         &self,
@@ -951,7 +950,7 @@ impl Spike {
         let open = open_default != self.notes.toggled.contains(key);
         let nested = key.contains('/');
         let group: SharedString = format!("toggle-{key}").into();
-        let (edge_hover, shadow_hover, text) = (k.glass_edge_hover, k.glass_shadow_hover(), k.text);
+        let text = k.text;
         let key_owned = key.to_string();
         let id_base = key
             .bytes()
@@ -962,16 +961,9 @@ impl Spike {
         div()
             .my(px(4.))
             .border_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .rounded(px(12.))
-            .when(!nested, |d| {
-                d.bg(linear_gradient(
-                    150.,
-                    linear_color_stop(k.glass_fill.0, 0.),
-                    linear_color_stop(k.glass_fill.1, 1.),
-                ))
-                .shadow(k.glass_shadow(false))
-            })
+            .when(!nested, |d| d.bg(k.chip_fill))
             .child(
                 div()
                     .id(SharedString::from(format!("toggle-{key}")))
@@ -1035,18 +1027,13 @@ impl Spike {
                         .pl(px(34.))
                         .pr(px(16.))
                         .pb(px(12.))
-                        // 머리와 몸통 사이 한 줄 — 꺾쇠 자리부터(왼쪽 -22px)
-                        .child(div().h(px(1.)).ml(px(-22.)).mb(px(10.)).bg(k.glass_edge))
+                        .pt(px(11.))
                         .children(blocks.iter().enumerate().map(|(i, b)| {
                             self.note_block(b, id_base.wrapping_add(i as u64 + 1), on_link, k, cx)
                         }))
                         .into_any_element()
                 },
             ))
-            // 머리에 손이 닿으면 카드 테와 빛줄기가 함께 짙어진다
-            .group_hover(group, move |s| {
-                s.border_color(edge_hover).shadow(shadow_hover)
-            })
             .into_any_element()
     }
 

@@ -1718,7 +1718,7 @@ impl Spike {
             z,
             k: SceneInk {
                 fill: k.box_fill,
-                tab: k.glass_fill_hover.0,
+                tab: k.chip_fill_hover,
                 line: k.border_strong,
                 life: k.border_strong,
                 accent,
@@ -2118,7 +2118,6 @@ impl Spike {
                             .bg(k.box_fill)
                             .border_1()
                             .border_color(k.border_strong)
-                            .shadow(k.glass_shadow(false))
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(k.text)
@@ -2233,7 +2232,7 @@ impl Spike {
                 .text_size(px(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(k.text_2)
-                .hover(|s| s.bg(k.glass_fill.0))
+                .hover(|s| s.bg(k.chip_fill))
                 .child(label)
         };
         let trash = div()
@@ -2260,7 +2259,6 @@ impl Spike {
             .bg(k.box_fill)
             .border_1()
             .border_color(k.border_strong)
-            .shadow(k.glass_shadow(false))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let anchor: (f32, f32);
         match &sel {

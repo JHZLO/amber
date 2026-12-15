@@ -21,7 +21,6 @@ use crate::assets::icon;
 use crate::controls::{Tag, button, primary_button};
 use crate::form::{field_label, hint};
 use crate::menu::{MenuItem, select_menu};
-use crate::note_ai_view::glass;
 use crate::step_panel::{self, Mark};
 use crate::theme::{TabularNums, Tokens};
 
@@ -887,7 +886,7 @@ impl Spike {
                     t("erd.db.path.oneDesc"),
                 )
             };
-            let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
+            let hf = k.chip_fill_hover;
             div()
                 .id(id)
                 .tag(id)
@@ -900,18 +899,10 @@ impl Spike {
                 .px(px(14.))
                 .rounded(px(10.))
                 .border_1()
+                .border_color(transparent_black())
                 .cursor_pointer()
-                .when(checked, |e| {
-                    e.bg(glass(k.glass_fill_accent))
-                        .border_color(k.glass_edge_accent)
-                        .shadow(k.glass_shadow(true))
-                })
-                .when(!checked, |e| {
-                    e.bg(glass(k.glass_fill))
-                        .border_color(k.glass_edge)
-                        .shadow(k.glass_shadow(false))
-                        .hover(move |s| s.bg(hf).border_color(he))
-                })
+                .when(checked, |e| e.bg(k.chip_fill_accent))
+                .when(!checked, |e| e.bg(k.chip_fill).hover(move |s| s.bg(hf)))
                 .child(
                     div()
                         .flex()

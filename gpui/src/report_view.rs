@@ -193,14 +193,6 @@ fn hhmm(ms: i64) -> String {
         .unwrap_or_default()
 }
 
-fn glass(k: &Tokens) -> Background {
-    linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill.0, 0.),
-        linear_color_stop(k.glass_fill.1, 1.),
-    )
-}
-
 /// 스크롤 칸의 위로 남은 양, 아래로 남은 양
 fn room(h: &ScrollHandle) -> (f32, f32) {
     let top = -f32::from(h.offset().y);
@@ -226,12 +218,7 @@ fn icon_button_with(
     k: &Tokens,
     danger: bool,
 ) -> Stateful<Div> {
-    let (fill, edge, shadow) = (glass(k), k.glass_edge, k.glass_shadow(false));
-    let hover = linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill_hover.0, 0.),
-        linear_color_stop(k.glass_fill_hover.1, 1.),
-    );
+    let hover = k.chip_fill_hover;
     let (soft, red) = (k.danger_soft, k.danger);
     div()
         .id(id)
@@ -242,9 +229,8 @@ fn icon_button_with(
         .justify_center()
         .rounded(px(6.))
         .border_1()
-        .border_color(edge)
-        .bg(fill)
-        .shadow(shadow)
+        .border_color(transparent_black())
+        .bg(k.chip_fill)
         .cursor_pointer()
         .child(child)
         .when(!danger, |d| d.hover(move |s| s.bg(hover)))
@@ -864,10 +850,9 @@ impl Spike {
             .overflow_hidden()
             .min_h_0()
             .border_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .rounded(px(16.))
             .bg(k.box_fill)
-            .shadow(k.glass_shadow(false))
             .flex_grow(1.)
             .child(head)
             .child(scroll)
@@ -992,7 +977,7 @@ impl Spike {
             }
             _ => div().into_any_element(),
         };
-        report_head(k)
+        report_head()
             .child(eyebrow(k, "sparkles", t("report.title")))
             .child(div().flex_1())
             .child(actions)
@@ -1375,7 +1360,7 @@ impl Spike {
             }
             _ => div().into_any_element(),
         };
-        report_head(k)
+        report_head()
             .child(label)
             .child(div().flex_1())
             .child(actions)
@@ -1424,7 +1409,6 @@ impl Spike {
                         .child(s.weekday.clone())
                 } else {
                     c.bg(transparent_black())
-                        .shadow(Vec::new())
                         .border_dashed()
                         .border_color(k.border_strong)
                         .text_color(k.text_3)
@@ -1631,7 +1615,7 @@ fn open_link() -> crate::markdown::OnLink {
     Arc::new(|url, _, _, cx| cx.open_url(url))
 }
 
-fn report_head(k: &Tokens) -> Div {
+fn report_head() -> Div {
     div()
         .flex()
         .flex_shrink_0()
@@ -1642,7 +1626,7 @@ fn report_head(k: &Tokens) -> Div {
         .px(px(16.))
         .pb(px(10.))
         .border_b_1()
-        .border_color(k.glass_edge)
+        .border_color(transparent_black())
 }
 
 /// .report-eyebrow — 작은 대문자 제목

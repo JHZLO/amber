@@ -7,7 +7,6 @@ pub enum Note {
     Error,
     Ok,
     Warn,
-    Info,
 }
 
 pub fn note_box(kind: Note, k: &Tokens) -> Div {
@@ -15,7 +14,6 @@ pub fn note_box(kind: Note, k: &Tokens) -> Div {
         Note::Error => (k.danger_soft, k.danger_text, k.danger),
         Note::Ok => (k.success_soft, k.success_text, k.success),
         Note::Warn => (k.surface_2, k.text, k.warning),
-        Note::Info => (k.surface_2, k.text, k.text),
     };
     div()
         .px(px(12.))

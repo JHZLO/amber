@@ -134,8 +134,7 @@ fn card(f: Fold, a: Bounds<Pixels>, x: f32, moving: bool, k: &Tokens) -> Deferre
     let w = w0 + (OPEN_W - w0) * x;
     let h = h0 + (natural - h0) * x;
     let shown = ((x - 0.4) / 0.6).clamp(0., 1.);
-    let mut shadow = k.glass_shadow(false)[..1].to_vec();
-    shadow.extend(k.shadow());
+    let shadow = k.shadow();
     let tag = format!("{key}-card");
     let head = div()
         .h(px(h0 - 2.))
@@ -195,7 +194,7 @@ fn card(f: Fold, a: Bounds<Pixels>, x: f32, moving: bool, k: &Tokens) -> Deferre
                     .overflow_hidden()
                     .rounded(px(h0 / 2. + (12. - h0 / 2.) * x.min(1.)))
                     .border_1()
-                    .border_color(k.glass_edge)
+                    .border_color(transparent_black())
                     .bg(k.surface)
                     .when(x > 0.02, |d| d.shadow(shadow))
                     .on_hover(move |h, window, _| {

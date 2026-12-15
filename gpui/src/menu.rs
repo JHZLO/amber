@@ -1,5 +1,5 @@
 // 드롭다운 판 — 지금 앱 components/ui/select.tsx 와 styles.css 의 .select-menu, .select-item, .select-check.
-// 트리거 아래 6px 에 뜨는 유리 판이고 너비는 트리거보다 좁아지지 않는다. 항목은 모두 체크 칸(14px)을
+// 트리거 아래 6px 에 뜨는 메뉴이고 너비는 트리거보다 좁아지지 않는다. 항목은 모두 체크 칸(14px)을
 // 들고 있어 고른 것만 오른쪽으로 밀리지 않는다. 바깥을 누르면 닫힌다(Radix Select 와 같다).
 // 열릴 땐 designbookmark Spring dropdown(.claude/DESIGN.md §8.11): 판 키가 스프링(300/23)으로 떨어지고, 줄이 차례로
 // 내려앉고(300/24, 0.05 + i * 0.045 초), 올림 표시는 가는 쪽 모서리가 단단한(620/36 + 200/20) 하나가 줄 사이를 늘어나며 옮겨 간다.
@@ -31,7 +31,7 @@ pub(crate) fn select_trigger(
     k: &Tokens,
     reduce: bool,
 ) -> Stateful<Div> {
-    let (hf, he) = (k.glass_fill_hover.0, k.glass_edge_hover);
+    let hf = k.chip_fill_hover;
     div()
         .id(id)
         .tag(id)
@@ -45,12 +45,12 @@ pub(crate) fn select_trigger(
         .gap(px(8.))
         .rounded(px(6.))
         .border_1()
-        .border_color(k.glass_edge)
-        .bg(k.glass_fill.0)
+        .border_color(transparent_black())
+        .bg(k.chip_fill)
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
-        .hover(move |s| s.bg(hf).border_color(he))
+        .hover(move |s| s.bg(hf))
         .child(
             div()
                 .flex_1()
@@ -126,17 +126,9 @@ pub fn select_menu(
     let height =
         natural.map(|h| motion::spring_from(&format!("menu/{id}/h"), 0., h, 300., 23., reduce));
     let mut moving = fold.moving || height.is_none_or(|h| h.moving);
-    let fill = |pair: (Hsla, Hsla)| {
-        linear_gradient(
-            150.,
-            linear_color_stop(pair.0, 0.),
-            linear_color_stop(pair.1, 1.),
-        )
-    };
-    let mut shadow = k.glass_shadow(false)[..1].to_vec();
-    shadow.extend(k.shadow());
+    let shadow = k.shadow();
     let highlight = {
-        let pair = k.glass_fill_hover;
+        let hover_fill = k.chip_fill_hover;
         let shown = hover.is_some();
         canvas(
             |_, _, _| {},
@@ -162,8 +154,7 @@ pub fn select_menu(
                 );
                 let h = (bottom.x - top.x).max(16.);
                 Skin {
-                    bg: fill(pair).opacity(o.x.clamp(0., 1.)),
-                    edge: None,
+                    bg: hover_fill.opacity(o.x.clamp(0., 1.)),
                     shadows: Vec::new(),
                     radius: 6.,
                 }
@@ -193,8 +184,8 @@ pub fn select_menu(
         .flex_col()
         .rounded(px(6.))
         .border_1()
-        .border_color(k.glass_edge)
-        // 판 유리: 웹은 바탕 86% + 뒤 흐림(blur 20px)이라 뒤의 글이 안 읽힌다. GPUI 엔 뒤 흐림이 없어
+        .border_color(transparent_black())
+        // 웹은 바탕 86% + 뒤 흐림(blur 20px)이라 뒤의 글이 안 읽힌다. GPUI 엔 뒤 흐림이 없어
         // 바탕을 96% 로 올려 같은 효과(뒤가 비치되 읽히지는 않게)를 낸다
         .bg(k.surface.opacity(0.96))
         .shadow(shadow)
@@ -203,13 +194,7 @@ pub fn select_menu(
                 on_close(window, cx);
             }
         })
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(px(6.))
-                .bg(fill(k.glass_fill)),
-        );
+        .child(div().absolute().inset_0().rounded(px(6.)).bg(k.chip_fill));
     let mut rows_moving = false;
     let content = div()
         .relative()

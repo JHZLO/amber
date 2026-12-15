@@ -12,7 +12,6 @@ use gpui_kit::*;
 
 use crate::assets::icon;
 use crate::controls::Tag;
-use crate::settings_view::glass;
 use crate::theme::Tokens;
 use crate::{Section, Spike};
 
@@ -169,7 +168,7 @@ impl Spike {
         let reduce = cx.reduce_motion();
         // 고른 줄 표시는 줄마다 칠하지 않고 하나가 미끄러진다(420/30). 첫 줄 기준이라 굴려도 따라간다
         let glide = {
-            let (bg, line, sel) = (glass(k.glass_fill_accent), k.text, qs.idx);
+            let (bg, line, sel) = (k.chip_fill_accent, k.text, qs.idx);
             let has = !qs.hits.is_empty();
             canvas(
                 |_, _, _| {},
@@ -192,7 +191,6 @@ impl Spike {
                     );
                     crate::motion::Skin {
                         bg,
-                        edge: None,
                         shadows: vec![BoxShadow {
                             color: line,
                             offset: point(px(2.), px(0.)),
@@ -225,7 +223,7 @@ impl Spike {
             .track_scroll(&qs.scroll)
             .flex()
             .flex_col();
-        let hover = glass(k.glass_fill);
+        let hover = k.chip_fill;
         let mut entering = false;
         for (i, h) in qs.hits.iter().enumerate() {
             let selected = i == qs.idx;
@@ -234,7 +232,6 @@ impl Spike {
                 Kind::Diagram(_) => t("app.quicksearch.kind.diagram"),
             };
             let hit = h.clone();
-            let hover = hover.clone();
             // 새로 들어온 줄은 10px 아래에서 떠오르며 드러난다(300/28). 남아 있던 줄은 그대로
             let v = crate::motion::spring_from(
                 &format!("search-row/{:?}", h.kind),
@@ -260,7 +257,7 @@ impl Spike {
                     .py(px(13.))
                     .px(px(18.))
                     .border_b_1()
-                    .border_color(k.glass_edge)
+                    .border_color(transparent_black())
                     .cursor_pointer()
                     .when(!selected, |d| d.hover(move |s| s.bg(hover)))
                     .child(

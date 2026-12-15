@@ -52,7 +52,7 @@ pub struct Raster {
     pub sharp: Option<((f32, f32, f32, f32), f32, Arc<RenderImage>)>,
     generation: u64,
     task: Option<Task<()>>,
-    /// 굽고 있는 것 — 같은 것을 또 청하면 그대로 둔다. 판은 그림마다 청하는데(유리가 도는 ERD 는 매 프레임),
+    /// 굽고 있는 것 — 같은 것을 또 청하면 그대로 둔다. 판은 그림마다 청하는데,
     /// 그때마다 새로 시작하면 끝나기 전에 버려져 그림이 끝내 안 나온다
     pending: Option<Want>,
     /// 트리가 바뀌었다 — 전체를 다시 굽는다(retree 가 표시한다)

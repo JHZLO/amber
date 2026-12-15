@@ -20,7 +20,7 @@ use crate::controls::{Tag, button, checkbox};
 use crate::form::{Note, field_label, hint, note_box};
 use crate::menu::{MenuItem, select_menu};
 use crate::report_probe::{Account, GhState, Server, Tools};
-use crate::settings_view::{glass, set_section};
+use crate::settings_view::set_section;
 use crate::theme::{TabularNums, Tokens};
 use crate::tip::tip;
 
@@ -1000,8 +1000,8 @@ impl Spike {
                     .justify_center()
                     .rounded(px(6.))
                     .border_1()
-                    .border_color(k.glass_edge)
-                    .bg(glass(k.glass_fill))
+                    .border_color(transparent_black())
+                    .bg(k.chip_fill)
                     .cursor_pointer()
                     .tooltip(tip(t(if copied {
                         "report.gh.copied"

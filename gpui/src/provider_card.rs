@@ -21,7 +21,7 @@ fn trim_version(version: &str, name: &str) -> String {
 }
 
 pub(crate) fn provider_card(id: String, d: &Cli, checked: bool, k: &Tokens) -> Stateful<Div> {
-    let (hf, he) = (k.glass_fill_hover.0, k.glass_edge_hover);
+    let hf = k.chip_fill_hover;
     div()
         .id(SharedString::from(id.clone()))
         .tag(id)
@@ -32,18 +32,10 @@ pub(crate) fn provider_card(id: String, d: &Cli, checked: bool, k: &Tokens) -> S
         .px(px(13.))
         .rounded(px(10.))
         .border_1()
+        .border_color(transparent_black())
         .cursor_pointer()
-        .when(checked, |e| {
-            e.bg(k.glass_fill_accent.0)
-                .border_color(k.glass_edge_accent)
-                .shadow(k.glass_shadow(true))
-        })
-        .when(!checked, |e| {
-            e.bg(k.glass_fill.0)
-                .border_color(k.glass_edge)
-                .shadow(k.glass_shadow(false))
-                .hover(move |s| s.bg(hf).border_color(he))
-        })
+        .when(checked, |e| e.bg(k.chip_fill_accent))
+        .when(!checked, |e| e.bg(k.chip_fill).hover(move |s| s.bg(hf)))
         .child(
             div()
                 .flex()

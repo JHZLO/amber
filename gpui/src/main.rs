@@ -1582,29 +1582,21 @@ impl Spike {
                 None
             }
         };
-        let gradient = |fill: (Hsla, Hsla)| {
-            linear_gradient(
-                150.,
-                linear_color_stop(fill.0, 0.),
-                linear_color_stop(fill.1, 1.),
-            )
-        };
-        // 고른 칸의 유리는 칸마다 칠하지 않고 늘어나는 알약 하나가 옮겨 다닌다(tab_pill)
+        // 고른 칸 사이로 알약 하나가 옮겨 다닌다(tab_pill)
         let on = RAIL.iter().position(|r| r.0 == self.section).unwrap_or(0);
         let pill = tab_pill::pill(
             "rail",
             on,
             motion::Skin {
-                bg: gradient(k.glass_fill_accent),
-                edge: Some(k.glass_edge_accent),
-                shadows: k.glass_shadow(true),
+                bg: k.chip_fill_accent,
+                shadows: Vec::new(),
                 radius: 12.,
             },
             reduce,
         );
         let item =
             |i: Option<usize>, id: &'static str, label: String, icon_name: &str, active: bool| {
-                let (glass, edge) = (gradient(k.glass_fill), k.glass_edge);
+                let hover = k.row_hover();
                 div()
                     .id(id)
                     .tag(id)
@@ -1628,10 +1620,8 @@ impl Spike {
                     .when_some(i, |d, i| d.child(motion::measure("rail", i)))
                     .when(active, |d| d.text_color(k.text))
                     .when(!active, |d| {
-                        let (k2, shadow) = (k.text_2, k.glass_shadow(false));
-                        d.hover(move |s| {
-                            s.bg(glass).border_color(edge).shadow(shadow).text_color(k2)
-                        })
+                        let k2 = k.text_2;
+                        d.hover(move |s| s.bg(hover).text_color(k2))
                     })
                     .child(icon(icon_name, 20.).text_color(if active { k.text } else { k.text_3 }))
                     .child(label)

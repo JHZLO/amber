@@ -814,7 +814,7 @@ impl Spike {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(k.text)
                 .cursor_pointer()
-                .hover(|st| st.bg(k.glass_fill_hover.0))
+                .hover(|st| st.bg(k.chip_fill_hover))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
         Some(
@@ -845,7 +845,7 @@ impl Spike {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(k.text)
                             .cursor_pointer()
-                            .hover(|st| st.bg(k.glass_fill_hover.0))
+                            .hover(|st| st.bg(k.chip_fill_hover))
                             .child(icon("message", 13.).text_color(k.text_3))
                             .child(t("notes.cmt.ask"))
                             // 누르는 순간 본문 선택이 풀리지 않게 — 앵커는 이미 잡아 두었다
@@ -1050,7 +1050,7 @@ impl Spike {
         let (bg, fg) = if danger {
             (k.danger_soft, k.danger)
         } else {
-            (k.glass_fill_hover.0, k.text_2)
+            (k.chip_fill_hover, k.text_2)
         };
         div()
             .id(id.clone())
@@ -1094,13 +1094,6 @@ impl Spike {
             )
         });
         let now = chrono::Local::now().timestamp_millis();
-        let glass = |pair: (Hsla, Hsla)| {
-            linear_gradient(
-                150.,
-                linear_color_stop(pair.0, 0.),
-                linear_color_stop(pair.1, 1.),
-            )
-        };
         div()
             .flex()
             .flex_col()
@@ -1162,13 +1155,12 @@ impl Spike {
                             .pr(px(5.))
                             .rounded(px(10.))
                             .border_1()
-                            .border_color(k.glass_edge)
-                            .bg(glass(k.glass_fill))
-                            .shadow(k.glass_shadow(false))
+                            .border_color(transparent_black())
+                            .bg(k.chip_fill)
                             .when(gone, |d| d.opacity(0.62))
                             .when(!gone, |d| {
-                                let (fill, edge) = (glass(k.glass_fill_hover), k.glass_edge_hover);
-                                d.hover(move |st| st.bg(fill).border_color(edge))
+                                let fill = k.chip_fill_hover;
+                                d.hover(move |st| st.bg(fill))
                             })
                             .child(
                                 div()
@@ -1224,8 +1216,8 @@ impl Spike {
                                                         .py(px(1.))
                                                         .rounded_full()
                                                         .border_1()
-                                                        .border_color(k.glass_edge_accent)
-                                                        .bg(glass(k.glass_fill_accent))
+                                                        .border_color(transparent_black())
+                                                        .bg(k.chip_fill_accent)
                                                         .text_size(px(10.))
                                                         .font_weight(FontWeight::SEMIBOLD)
                                                         .text_color(k.text_2)
@@ -1506,11 +1498,7 @@ impl Spike {
                 .text_size(px(13.))
                 .line_height(relative(1.6))
                 .text_color(k.text)
-                .bg(if me {
-                    k.glass_fill_hover.0
-                } else {
-                    k.glass_fill.0
-                })
+                .bg(if me { k.chip_fill_hover } else { k.chip_fill })
                 .child(content),
         )
     }
@@ -1530,7 +1518,7 @@ impl Spike {
         k: &Tokens,
         cx: &mut Context<Self>,
     ) -> Div {
-        let (bg, fg) = (k.glass_fill_hover.0, k.text_2);
+        let (bg, fg) = (k.chip_fill_hover, k.text_2);
         let id = SharedString::from(format!("cmt-revise-{turn}"));
         div().flex().mt(px(-4.)).pl(px(36.)).min_h(px(18.)).child(
             div()

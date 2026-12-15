@@ -192,12 +192,8 @@ impl Spike {
                 .px(px(8.))
                 .py(px(5.))
                 .border_b_1()
-                .border_color(k.glass_edge)
-                .bg(linear_gradient(
-                    150.,
-                    linear_color_stop(k.glass_fill_hover.0, 0.),
-                    linear_color_stop(k.glass_fill_hover.1, 1.),
-                ))
+                .border_color(transparent_black())
+                .bg(k.chip_fill_hover)
                 .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
                     match e.keystroke.key.as_str() {
                         "escape" => *this.find_slot(w) = None,

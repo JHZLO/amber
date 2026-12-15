@@ -48,18 +48,15 @@ impl Size {
 }
 
 fn skin(size: Size, k: &Tokens) -> Skin {
-    let mut shadows = k.glass_shadow(false);
-    shadows.truncate(1);
-    shadows.push(BoxShadow {
+    let shadows = vec![BoxShadow {
         color: k.shadow_sm,
         offset: point(px(0.), px(1.)),
         blur_radius: px(2.),
         spread_radius: px(0.),
         inset: false,
-    });
+    }];
     Skin {
-        bg: k.glass_raise.into(),
-        edge: None,
+        bg: k.raised,
         shadows,
         radius: size.radius(),
     }
@@ -109,7 +106,7 @@ pub fn track(key: &'static str, active: usize, size: Size, k: &Tokens, reduce: b
 pub fn bar(key: &'static str, active: usize, size: Size, k: &Tokens, reduce: bool) -> Div {
     track(key, active, size, k, reduce)
         .p(px(size.pad()))
-        .bg(k.glass_fill_accent.0)
+        .bg(k.chip_fill_accent)
         .rounded_full()
 }
 

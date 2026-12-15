@@ -131,7 +131,7 @@ impl Spike {
             .pb(px(10.))
             .pl(px(14.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .child(
                 crate::segmented::track(
                     "seg-drawer",
@@ -274,10 +274,9 @@ impl Spike {
                     .flex_col()
                     .overflow_hidden()
                     .border_1()
-                    .border_color(k.glass_edge)
+                    .border_color(transparent_black())
                     .rounded(px(16.))
                     .bg(k.box_fill)
-                    .shadow(k.glass_shadow(false))
                     .child(Self::drawer_reveal(0, open, since, reduce, head))
                     .child(body)
                     .children(foot),

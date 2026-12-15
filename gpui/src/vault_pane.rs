@@ -337,10 +337,9 @@ impl Spike {
                     .flex_col()
                     .overflow_hidden()
                     .border_1()
-                    .border_color(k.glass_edge)
+                    .border_color(transparent_black())
                     .rounded(px(16.))
                     .bg(k.box_fill)
-                    .shadow(k.glass_shadow(false))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {
@@ -374,7 +373,7 @@ impl Spike {
     /// .notes-tree-head — 보관함 고르기 | 새 파일, 새 폴더, 찾기, 다시 읽기
     fn tree_head(&self, w: Which, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let icon_btn = |id: String, name: &str, size: f32| {
-            let (bg, text) = (k.glass_fill_hover.0, k.text);
+            let (bg, text) = (k.chip_fill_hover, k.text);
             let id = SharedString::from(id);
             div()
                 .id(id.clone())
@@ -405,7 +404,7 @@ impl Spike {
             .pr(px(10.))
             .pl(px(16.))
             .border_b_1()
-            .border_color(k.glass_edge)
+            .border_color(transparent_black())
             .child(
                 // .root-picker — 누르면 기본 보관함, 최근 폴더, 폴더 열기
                 div()
@@ -423,7 +422,7 @@ impl Spike {
                     .font_weight(FontWeight::BOLD)
                     .text_color(k.text)
                     .cursor_pointer()
-                    .hover(|s| s.bg(k.glass_fill_hover.0))
+                    .hover(|s| s.bg(k.chip_fill_hover))
                     .child(icon("folder-open", 14.).text_color(k.text_3))
                     .child(
                         div()
@@ -502,7 +501,7 @@ impl Spike {
 
     /// 탐색기 접기/펼치기 단추 — 머리 줄 제목 옆. 노트, 다이어그램, ERD 가 같은 상태를 쓴다
     pub(crate) fn tree_fold_btn(&self, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (bg, text) = (k.glass_fill_hover.0, k.text);
+        let (bg, text) = (k.chip_fill_hover, k.text);
         div()
             .id("tree-fold")
             .tag("tree-fold")
@@ -721,13 +720,6 @@ impl Spike {
         let label = crate::note_find::label(&n.name, hit.map(|(q, _)| q.as_str()), find_current, k);
         let selected = !n.is_dir && ui.selected.as_deref() == Some(n.path.as_str());
         let active = n.is_dir && ui.active_dir == n.path;
-        let fill = |pair: (Hsla, Hsla)| {
-            linear_gradient(
-                150.,
-                linear_color_stop(pair.0, 0.),
-                linear_color_stop(pair.1, 1.),
-            )
-        };
         let path = n.path.clone();
         let is_dir = n.is_dir;
         let tag = w.tag(&format!("tree-{}", n.path));
@@ -773,18 +765,8 @@ impl Spike {
             })
             // 들린 원본은 자리에 흐리게 남는다
             .when(lifted, |d| d.opacity(0.4))
-            .when(active, |d| {
-                d.bg(fill(k.glass_fill))
-                    .border_color(k.glass_edge)
-                    .shadow(k.glass_shadow(false))
-            })
-            .when(selected, |d| {
-                let mut shadow = k.glass_shadow(true)[..1].to_vec();
-                shadow.extend(k.glass_shadow(false)[1..].iter().cloned());
-                d.bg(fill(k.glass_fill_accent))
-                    .border_color(k.glass_edge_accent)
-                    .shadow(shadow)
-            })
+            .when(active, |d| d.bg(k.chip_fill))
+            .when(selected, |d| d.bg(k.chip_fill_accent))
             // 놓을 폴더 — 채움 + 굵은 링(받아들이는 표시)
             .when(target, |d| {
                 d.bg(k.surface_3)
