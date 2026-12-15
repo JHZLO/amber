@@ -1494,6 +1494,30 @@ fn a_note_move_keeps_the_new_path_when_either_sidecar_is_blocked(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn deleting_a_note_detaches_its_pending_answer(cx: &mut TestAppContext) {
+    let db = seeded("delete-question", &[]);
+    vault_note(&db, "A.md", "# A");
+    let mut ui = open_fixed(cx, &db);
+    click(&mut ui, "app.rail.notes");
+    click(&mut ui, "tree-A.md");
+    ui.update(|_, cx| {
+        spike().update(cx, |s, _| {
+            let pop = crate::note_comments::Pop::Ask {
+                anchor: "A".into(),
+                occurrence: 0,
+            };
+            s.notes.cmts.asking = Some(("A".into(), 0, pop));
+            s.notes.cmts.pending_q = Some(("id".into(), "why?".into()));
+            s.notes.question_paths.insert("first".into(), "A.md".into());
+            s.delete_note("A.md").unwrap();
+            assert!(s.notes.cmts.asking.is_none() && s.notes.cmts.pending_q.is_none());
+            assert!(s.finish_question("first").is_none());
+        })
+    });
+    assert!(!vault_has(&db, "A.md") && !vault_has(&db, "A.comments.json"));
+}
+
+#[gpui_kit::test]
 fn a_note_cannot_take_over_another_notes_comments(_cx: &mut TestAppContext) {
     let db = seeded("orphan-comments", &[]);
     vault_note(&db, "A.md", "# A");

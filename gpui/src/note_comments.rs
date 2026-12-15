@@ -541,6 +541,20 @@ impl Spike {
         )))
     }
 
+    pub(crate) fn finish_question(&mut self, request: &str) -> Option<(String, bool)> {
+        let c = &mut self.notes.cmts;
+        let current = c.request.as_deref() == Some(request);
+        if current {
+            c.request = None;
+            c.asking = None;
+            c.pending_q = None;
+        }
+        self.notes
+            .question_paths
+            .remove(request)
+            .map(|path| (path, current))
+    }
+
     /// 답 고쳐 쓰기 — 새 문답으로 덧붙이지 않고 그 답을 제자리에서 바꾼다("더 짧게", "한국어로" 처럼)
     pub(crate) fn submit_revise(&mut self, cx: &mut Context<Self>) {
         let c = &self.notes.cmts;
@@ -581,15 +595,9 @@ impl Spike {
         cx.spawn(async move |this, cx| {
             let r = crate::ai::wait(rx, cx.background_executor().clone()).await;
             let _ = this.update(cx, |s, cx| {
-                let Some(rel) = s.notes.question_paths.remove(&request) else {
+                let Some((rel, current)) = s.finish_question(&request) else {
                     return;
                 };
-                let current = s.notes.cmts.request.as_ref() == Some(&request);
-                if current {
-                    s.notes.cmts.request = None;
-                    s.notes.cmts.asking = None;
-                    s.notes.cmts.pending_q = None;
-                }
                 match r {
                     Some(Err(_)) if !current => return,
                     Some(Ok(res)) => s.replace_answer(&rel, &id, turn, res),
@@ -682,15 +690,9 @@ impl Spike {
         cx.spawn(async move |this, cx| {
             let r = crate::ai::wait(rx, cx.background_executor().clone()).await;
             let _ = this.update(cx, |s, cx| {
-                let Some(rel) = s.notes.question_paths.remove(&request) else {
+                let Some((rel, current)) = s.finish_question(&request) else {
                     return;
                 };
-                let current = s.notes.cmts.request.as_ref() == Some(&request);
-                if current {
-                    s.notes.cmts.request = None;
-                    s.notes.cmts.asking = None;
-                    s.notes.cmts.pending_q = None;
-                }
                 match r {
                     Some(Err(_)) if !current => return,
                     Some(Ok(res)) => s.save_answer(&rel, anchor, occurrence, target, q, res, cx),

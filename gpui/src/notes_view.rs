@@ -437,19 +437,21 @@ impl Spike {
     /// 지우기 확인을 지난 뒤 — 고른 노트가 그 안에 있었으면 닫는다
     pub(crate) fn delete_note(&mut self, rel: &str) -> Result<(), String> {
         let r = vault::delete_note_entry(&self.db, rel);
-        if r.is_ok() {
-            // 그 아래에서 쓰던 AI 는 끊는다
-            self.drop_note_ai_under(rel);
-            self.notes
-                .question_paths
-                .retain(|_, path| path != rel && !path.starts_with(&format!("{rel}/")));
+        if r.is_err() && vault::notes(&self.db).file_exists(rel) {
+            return r;
         }
+        self.drop_note_ai_under(rel);
+        let prefix = format!("{rel}/");
+        self.notes
+            .question_paths
+            .retain(|_, path| path != rel && !path.starts_with(&prefix));
         let n = &mut self.notes;
         if n.selected
             .as_deref()
             .is_some_and(|s| s == rel || s.starts_with(&format!("{rel}/")))
         {
             n.selected = None;
+            n.cmts = Default::default();
             n.blocks.clear();
             n.body.clear();
         }
