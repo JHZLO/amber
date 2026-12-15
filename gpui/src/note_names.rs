@@ -352,19 +352,6 @@ impl Spike {
                             .px(px(11.))
                             .py(px(4.))
                             .text_size(px(14.))
-                            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
-                                if e.keystroke.key == "escape" {
-                                    let key = match w {
-                                        Which::Notes => "names-notes",
-                                        Which::Diagrams => "names-diagrams",
-                                    };
-                                    this.esc_close(key, window, cx, move |s, _, cx| {
-                                        s.ui_mut(w).names = None;
-                                        cx.notify();
-                                    });
-                                    cx.stop_propagation();
-                                }
-                            }))
                             .child(Input::new(&m.input).appearance(false).px_0()),
                     )
                     .when(creating, |d| {

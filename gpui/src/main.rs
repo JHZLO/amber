@@ -36,6 +36,7 @@ mod loading_success;
 mod markdown;
 mod menu;
 mod mermaid_zoom;
+mod modal_keys;
 mod motion;
 mod note;
 mod note_ai;
@@ -930,16 +931,7 @@ impl Render for Spike {
             // ⌥⌘C — 노트 탭에서 지금 노트의 경로 복사(NoteCrumb)
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 let m = &e.keystroke.modifiers;
-                // '입력한 내용을 버릴까요?'가 맨 위 — Esc 는 계속 편집
-                if e.keystroke.key == "escape" && this.close_dirty_keep(window, cx) {
-                    cx.stop_propagation();
-                    return;
-                }
-                // 확대 뷰어가 맨 위 — Esc 는 그것부터 닫는다
-                if this.mmd_zoom.is_some() && e.keystroke.key == "escape" {
-                    this.mmd_zoom = None;
-                    cx.stop_propagation();
-                    cx.notify();
+                if this.route_modal_key(&e.keystroke.key, window, cx) {
                     return;
                 }
                 // 흐름도 편집기 — 이름 칸의 Esc 는 바꾸지 않고 닫기. 판의 키(Delete, ⌘Z, 도구, 확대)는
@@ -956,7 +948,6 @@ impl Render for Spike {
                         return;
                     }
                     if this.focus.is_focused(window)
-                        && !this.shielded()
                         && (this.flow_key(&e.keystroke) || this.seq_key(&e.keystroke, cx))
                     {
                         cx.stop_propagation();
@@ -989,27 +980,8 @@ impl Render for Spike {
                         return;
                     }
                 }
-                // 로그인 창 — Esc 는 닫기(진행 중인 로그인은 끊는다)
-                if this.auth.is_some() && e.keystroke.key == "escape" {
-                    this.esc_close("auth", window, cx, |s, w, cx| s.close_auth(w, cx));
-                    cx.stop_propagation();
-                    return;
-                }
-                // 첫 실행 안내 — Esc 는 건너뛰기(닫기와 같다)
-                if this.onboarding.is_some() && e.keystroke.key == "escape" {
-                    this.onboard_skip(cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                // 빠른 검색 — Esc 는 닫기
-                if this.search.is_some() && e.keystroke.key == "escape" {
-                    this.esc_close("search", window, cx, |s, w, cx| s.close_search(w, cx));
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
                 // 전역 — ⌘K/⌘P 빠른 검색, ⌘, 설정, ⌘1~4 탭(모달이 떠 있으면 양보한다)
-                if m.platform && !m.alt && !m.shift && !m.control && !this.shielded() {
+                if m.platform && !m.alt && !m.shift && !m.control {
                     let key = e.keystroke.key.as_str();
                     if key == "k" || key == "p" {
                         this.open_search(window, cx);
@@ -1041,86 +1013,6 @@ impl Render for Spike {
                         cx.stop_propagation();
                         return;
                     }
-                }
-                // DB 연결 모달(ERD 탭, 설정 위) — Esc 는 모달을 닫는다(입력이 있으면 묻는다)
-                if e.keystroke.key == "escape"
-                    && let Some(m) = this.erd.conn.as_mut()
-                {
-                    if !m.close_tls_menu() && !m.busy {
-                        this.esc_close("erd-conn", window, cx, |s, w, cx| {
-                            s.close_conn_modal(w, cx)
-                        });
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                // 다이어그램 AI — Esc 는 확인부터, 그다음 닫기(결과가 있으면 다시 묻는다)
-                if e.keystroke.key == "escape" && this.dgm_ai_escape(window, cx) {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                if e.keystroke.key == "escape" && this.erd.confirm_disconnect.is_some() {
-                    this.close_disconnect(cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                // 설정 모달 — Esc 는 안쪽 창부터
-                if this.settings.open && e.keystroke.key == "escape" {
-                    if this.settings.prompt_del.take().is_some() {
-                    } else if let Some(p) = this.settings.db_password.as_ref() {
-                        if !p.busy {
-                            this.esc_close("db-password", window, cx, |s, w, cx| {
-                                s.settings.db_password = None;
-                                s.focus.focus(w, cx);
-                            });
-                        }
-                    } else if this.settings.prompt_edit.is_some() {
-                        this.esc_close("settings-prompt", window, cx, |s, w, cx| {
-                            s.prompt_cancel(w, cx)
-                        });
-                    } else if this.settings.lang_pending.take().is_some()
-                        || std::mem::take(&mut this.settings.theme_open)
-                        || std::mem::take(&mut this.settings.lang_open)
-                    {
-                    } else if !this.ai_escape() && !this.close_settings_menu() {
-                        if this.settings_dirty(cx) {
-                            this.request_close_settings(cx);
-                        } else {
-                            this.esc_close("settings", window, cx, |s, _, cx| s.close_settings(cx));
-                        }
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                // 리포트 확인 창, 실패 알림 — Esc 는 닫기
-                if this.section == Section::Todo
-                    && e.keystroke.key == "escape"
-                    && this.report_escape()
-                {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                // 노트 AI 작성/부분 수정 모달 — Esc 는 위에 뜬 것부터(내용 보기, 버리기 확인, 그다음 모달)
-                if this.section == Section::Notes
-                    && e.keystroke.key == "escape"
-                    && this.ai_modal_escape(window, cx)
-                {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                if this.section == Section::Erd
-                    && e.keystroke.key == "escape"
-                    && this.erd.confirm_legacy
-                {
-                    this.erd.confirm_legacy = false;
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
                 }
                 // ERD — Esc 는 안쪽부터([보기] 판, 정보창, 그다음 패널), ⌘F 는 그린 표와 컬럼에서 찾기
                 if this.section == Section::Erd
@@ -1426,27 +1318,6 @@ impl Spike {
             self.erd_enter(cx);
         }
         cx.notify();
-    }
-
-    /// 모달이 떠 있나 — 전역 단축키(⌘K, ⌘P, ⌘,, ⌘1~4)는 그때 양보한다(안 보이는 화면이 뒤에서 바뀌지 않게)
-    pub(crate) fn shielded(&self) -> bool {
-        self.confirm.is_some()
-            || self.mmd_zoom.is_some()
-            || self.settings.open
-            || self.search.is_some()
-            || self.onboarding.is_some()
-            || self.auth.is_some()
-            || self.reports.panel.ask.is_some()
-            || self.notes.ai_modal.is_some()
-            || self.notes.span_modal.is_some()
-            || self.notes.prompt.is_some()
-            || self.notes.names.is_some()
-            || self.diagrams.prompt.is_some()
-            || self.diagrams.ai.is_some()
-            || self.diagrams.names.is_some()
-            || self.erd.conn.is_some()
-            || self.erd.confirm_disconnect.is_some()
-            || self.erd.confirm_legacy
     }
 
     /// 열린 탭(노트, 다이어그램, ERD)을 settings 에 적는다 — 앱을 다시 켜면 restore_tabs 가 되살린다

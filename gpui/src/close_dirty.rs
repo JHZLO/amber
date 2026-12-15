@@ -146,6 +146,10 @@ impl Spike {
         cx.notify();
     }
 
+    pub(crate) fn confirming_discard(&self) -> bool {
+        self.close_dirty.ask.is_some()
+    }
+
     /// 확인 창의 Esc, [계속 편집] — 묻기 전 자리로 돌아간다
     pub(crate) fn close_dirty_keep(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((_, back)) = self.close_dirty.ask.take() else {

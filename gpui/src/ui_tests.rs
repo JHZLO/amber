@@ -5912,6 +5912,47 @@ fn wheeling_over_the_side_column_folds_it_to_the_timetable_and_back(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn only_the_top_dialog_handles_keys_over_a_fullscreen_diagram(cx: &mut TestAppContext) {
+    let db = seeded("dialog-over-fullscreen", &[]);
+    vault_diagram(&db, "a.mmd", "flowchart LR\n  A --> B\n");
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-a.mmd");
+    canvas_state(&mut ui);
+    click(&mut ui, "dgm-fullscreen");
+    assert!(canvas_state(&mut ui).4);
+    ui.simulate_keystrokes("cmd-,");
+    ui.run_until_parked();
+    click(&mut ui, "set-tab-databases");
+    click(&mut ui, "set-db-add");
+    click(&mut ui, "erd-conn-path-password");
+    click(&mut ui, "erd-conn-tls");
+    assert!(ui.debug_bounds("erd-conn-menu-0").is_some());
+    ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("erd-conn-menu-0").is_none());
+    assert!(ui.debug_bounds("erd-conn-host").is_some());
+    assert!(canvas_state(&mut ui).4);
+    ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("erd-conn-host").is_none());
+    assert!(ui.debug_bounds("set-close").is_some());
+    ui.simulate_keystrokes("cmd-f cmd-k");
+    ui.run_until_parked();
+    ui.update(|_, cx| {
+        let s = spike().read(cx);
+        assert!(s.diagrams.canvas.search.is_none() && s.search.is_none());
+    });
+    ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("set-close").is_none());
+    assert!(canvas_state(&mut ui).4);
+    ui.simulate_keystrokes("escape");
+    assert!(!canvas_state(&mut ui).4);
+}
+
+#[gpui_kit::test]
 fn settings_connection_is_interactive_over_every_section(cx: &mut TestAppContext) {
     let db = seeded("conn-over", &[]);
     seed_erd(&db);

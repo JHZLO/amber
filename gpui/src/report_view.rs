@@ -407,6 +407,17 @@ impl Spike {
         }
     }
 
+    pub(crate) fn report_modal_open(&self) -> bool {
+        let p = &self.reports.panel;
+        p.ask.is_some()
+            || (p.loaded.is_some()
+                && self
+                    .reports
+                    .runs
+                    .get(&self.report_key())
+                    .is_some_and(|run| matches!(run.phase, Phase::Error | Phase::Stopped)))
+    }
+
     /// Esc — 묻는 창이 있으면 닫는다(초안 버리기는 '계속 편집'), 실패 알림이면 실행을 비운다
     pub(crate) fn report_escape(&mut self) -> bool {
         if self.reports.panel.ask.take().is_some() {
