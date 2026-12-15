@@ -179,17 +179,21 @@ pub fn delete_connection_row(db: &Db, id: i64) -> Result<()> {
 }
 
 pub fn mark_sync(db: &Db, id: i64, error_code: Option<&str>) -> Result<()> {
-    let now = Value::Real(db.now() as f64);
-    match error_code.filter(|c| !c.is_empty()) {
-        Some(code) => db.execute(
-            "UPDATE db_connections SET last_error = ?1, updated_at = ?2 WHERE id = ?3",
-            &[text(code), now, int(id)],
-        ),
-        None => db.execute(
-            "UPDATE db_connections SET last_sync_at = ?1, last_error = NULL, updated_at = ?1 WHERE id = ?2",
-            &[now, int(id)],
-        ),
-    }?;
+    let error = error_code.filter(|c| !c.is_empty());
+    mark_sync_batch(db, id, error.is_none(), error)
+}
+
+pub fn mark_sync_batch(db: &Db, id: i64, any_saved: bool, error: Option<&str>) -> Result<()> {
+    db.execute(
+        "UPDATE db_connections SET last_sync_at = CASE WHEN ?1 THEN ?2 ELSE last_sync_at END,
+         last_error = ?3, updated_at = ?2 WHERE id = ?4",
+        &[
+            int(i64::from(any_saved)),
+            Value::Real(db.now() as f64),
+            error.map(text).unwrap_or(Value::Null),
+            int(id),
+        ],
+    )?;
     Ok(())
 }
 

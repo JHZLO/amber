@@ -3,8 +3,7 @@
 // 마지막 동기화와 오류, 바뀐 것 띠를 맡는다. DB 와 키체인은 DbBackend 를 거친다 — 앱은 amber-core, 시험과 찍기는
 // 가짜(Refuse 가 기본)를 꽂아 DB, 키체인에 닿지 않는다.
 
-use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,12 +15,62 @@ use amber_gpui::schema_snapshot::{
     RawSnapshot, diff_snapshots, finalize_snapshot, parse_snapshot, snapshot_text,
 };
 use futures::channel::oneshot;
+use futures::stream::{FuturesUnordered, StreamExt};
 use gpui_kit::*;
 
 use crate::Spike;
 
 /// 한 연결의 스키마를 동시에 읽는 수
 const SYNC_WORKERS: usize = 3;
+
+enum SchemaResult {
+    Saved,
+    Failed { code: String, message: String },
+    Skipped,
+}
+
+impl SchemaResult {
+    fn stops_connection(&self) -> bool {
+        matches!(self, Self::Failed { code, .. } if !matches!(code.as_str(), "DB_SCHEMA_DENIED" | "DB_QUERY"))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct SyncBatch {
+    pub synced: Vec<String>,
+    pub not_synced: Vec<String>,
+    pub failed: Vec<String>,
+    pub skipped: Vec<String>,
+    pub error: Option<String>,
+    code: Option<String>,
+}
+
+impl SyncBatch {
+    fn from_results(results: Vec<(String, SchemaResult)>) -> Self {
+        let mut batch = Self::default();
+        let mut connection_failed = false;
+        for (schema, result) in results {
+            let stop = result.stops_connection();
+            match result {
+                SchemaResult::Saved => batch.synced.push(schema),
+                SchemaResult::Skipped => {
+                    batch.not_synced.push(schema.clone());
+                    batch.skipped.push(schema);
+                }
+                SchemaResult::Failed { code, message } => {
+                    batch.not_synced.push(schema.clone());
+                    batch.failed.push(schema);
+                    if batch.code.is_none() || (stop && !connection_failed) {
+                        batch.code = Some(code);
+                        batch.error = Some(message);
+                    }
+                    connection_failed |= stop;
+                }
+            }
+        }
+        batch
+    }
+}
 
 /// 스키마 하나의 동기화 실패 — 그 스키마 머리의 동기화 단추가 접힌 오류(error_fold)가 된다
 pub struct SyncFail {
@@ -171,18 +220,33 @@ impl Spike {
         amber_gpui::vault::Tree::new(&self.db, &amber_gpui::vault::ERD)
     }
 
-    /// 스키마 하나를 DB 에서 다시 읽는다. 같은 스키마가 이미 도는 중이면 겹쳐 돌리지 않는다(None).
-    /// 끝나면 성공했는지를 돌려준다 — syncMany 가 접속 실패면 남은 스키마를 건너뛴다
     pub(crate) fn erd_sync_one(
         &mut self,
         conn: &DbConnection,
         schema: &str,
         cx: &mut Context<Self>,
-    ) -> Option<Task<bool>> {
+    ) -> Option<Task<SyncBatch>> {
         let folder = schema_folder(conn, schema);
-        if self.erd.syncing.contains(&folder) {
+        if self.erd.syncing.contains(&folder) || self.erd.queued.contains(&folder) {
             return None;
         }
+        Some(self.erd_sync_many(conn, vec![schema.to_string()], cx))
+    }
+
+    fn start_schema(
+        &mut self,
+        conn: &DbConnection,
+        schema: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<Task<SchemaResult>> {
+        let folder = schema_folder(conn, schema);
+        self.erd.queued.remove(&folder);
+        if self.erd.syncing.contains(&folder)
+            || !matches!(amber_gpui::dbconn::get_connection(&self.db, conn.id), Ok(Some(row)) if row["ulid"] == conn.ulid)
+        {
+            return None;
+        }
+        self.erd.attempted.insert(folder.clone());
         self.erd.sync_failed.remove(&folder);
         self.erd.syncing.insert(folder);
         self.erd.error = None;
@@ -204,26 +268,23 @@ impl Spike {
                 cx.notify();
                 ok
             })
-            .unwrap_or(false)
+            .unwrap_or(SchemaResult::Skipped)
         }))
     }
 
-    /// syncSchema 의 뒷부분 — 쓰고, 표시하고, 비교한다. 실패는 연결 행에 코드로 남긴다
+    /// 연결의 마지막 결과는 모든 스키마가 끝난 뒤 한 번만 기록한다.
     fn erd_sync_done(
         &mut self,
         conn: &DbConnection,
         schema: &str,
         previous: Option<amber_gpui::erd_gen::SchemaSnapshot>,
         r: Option<Result<RawSnapshot, AiError>>,
-    ) -> bool {
+    ) -> SchemaResult {
         let folder = schema_folder(conn, schema);
         self.erd.syncing.remove(&folder);
-        // 동기화 응답을 기다리는 동안 끊은 연결의 폴더를 다시 만들지 않는다.
-        if matches!(
-            amber_gpui::dbconn::get_connection(&self.db, conn.id),
-            Ok(None)
-        ) {
-            return false;
+        if !matches!(amber_gpui::dbconn::get_connection(&self.db, conn.id), Ok(Some(row)) if row["ulid"] == conn.ulid)
+        {
+            return SchemaResult::Skipped;
         }
         let written = match r {
             Some(Ok(raw)) => {
@@ -239,18 +300,17 @@ impl Spike {
             }
             Some(Err(e)) => Err(e),
             // 버려졌다(화면이 닫혔다)
-            None => return false,
+            None => return SchemaResult::Skipped,
         };
-        let ok = match written {
+        match written {
             Ok(snap) => {
-                let _ = amber_gpui::dbconn::mark_sync(&self.db, conn.id, None);
                 if let Some(d) = previous.map(|p| diff_snapshots(&p, &snap))
                     && !d.is_empty()
                 {
                     self.erd.diffs.insert(folder.clone(), d);
                 }
                 self.erd.snaps.insert(folder, Some(Arc::new(snap)));
-                true
+                SchemaResult::Saved
             }
             Err(e) => {
                 let code = if e.code.is_empty() {
@@ -258,14 +318,15 @@ impl Spike {
                 } else {
                     e.code.as_str()
                 };
-                let _ = amber_gpui::dbconn::mark_sync(&self.db, conn.id, Some(code));
                 let fail = SyncFail::new(&e, self.db.now());
+                let message = fail.text();
                 self.erd.sync_failed.insert(folder, fail);
-                false
+                SchemaResult::Failed {
+                    code: code.to_string(),
+                    message,
+                }
             }
-        };
-        self.erd_refresh_rows();
-        ok
+        }
     }
 
     /// 연결 행(마지막 동기화, 오류)만 다시 읽는다 — 스냅샷은 동기화가 이미 넣었다
@@ -279,64 +340,77 @@ impl Spike {
         }
     }
 
-    /// 연결 하나의 스키마들을 셋씩 읽는다. 접속, 키체인 실패는 연결 단위의 사고라 하나라도 실패하면 남은 것은 건너뛴다.
-    /// 다 읽은 스키마 이름을 돌려준다(CLI 가 결과로 찍는다)
+    /// 먼저 끝난 순서와 관계없이 요청 순서대로 결과를 모은다.
     pub(crate) fn erd_sync_many(
         &mut self,
         conn: &DbConnection,
         todo: Vec<String>,
         cx: &mut Context<Self>,
-    ) -> Task<Vec<String>> {
+    ) -> Task<SyncBatch> {
         if todo.is_empty() {
-            return Task::ready(Vec::new());
+            return Task::ready(SyncBatch::default());
         }
-        let folders: Vec<String> = todo.iter().map(|s| schema_folder(conn, s)).collect();
-        self.erd.queued.extend(folders.iter().cloned());
+        let mut queue = Vec::new();
+        let mut results = Vec::new();
+        let mut seen = HashSet::new();
+        for schema in todo {
+            if !seen.insert(schema.clone()) {
+                continue;
+            }
+            let folder = schema_folder(conn, &schema);
+            if !self.erd.syncing.contains(&folder) && self.erd.queued.insert(folder) {
+                queue.push(results.len());
+            }
+            results.push((schema, SchemaResult::Skipped));
+        }
         self.erd.expanded.insert(format!("c{}", conn.id));
-        let queue = Rc::new(RefCell::new(VecDeque::from(todo)));
-        let failed = Rc::new(Cell::new(false));
-        let synced = Rc::new(RefCell::new(Vec::new()));
-        let workers: Vec<Task<()>> = (0..SYNC_WORKERS)
-            .map(|_| {
-                let (queue, failed, synced, conn) =
-                    (queue.clone(), failed.clone(), synced.clone(), conn.clone());
-                cx.spawn(async move |this, cx| {
-                    loop {
-                        if failed.get() {
-                            return;
-                        }
-                        let Some(schema) = queue.borrow_mut().pop_front() else {
-                            return;
-                        };
-                        let task = this
-                            .update(cx, |s, cx| {
-                                s.erd.queued.remove(&schema_folder(&conn, &schema));
-                                cx.notify();
-                                // 사용자가 먼저 눌러 이미 도는 중이다 — 기다리지 않고 넘어간다(실패로 세지 않는다)
-                                s.erd_sync_one(&conn, &schema, cx)
-                            })
-                            .ok()
-                            .flatten();
-                        if let Some(task) = task {
-                            if task.await {
-                                synced.borrow_mut().push(schema);
-                            } else {
-                                failed.set(true);
-                            }
-                        }
-                    }
-                })
-            })
-            .collect();
+        let conn = conn.clone();
         cx.spawn(async move |this, cx| {
-            futures::future::join_all(workers).await;
+            let mut queue = queue.into_iter();
+            let mut active = FuturesUnordered::new();
+            let mut stopped = false;
+            loop {
+                while !stopped && active.len() < SYNC_WORKERS {
+                    let Some(i) = queue.next() else {
+                        break;
+                    };
+                    let task = this.update(cx, |s, cx| {
+                        cx.notify();
+                        s.start_schema(&conn, &results[i].0, cx)
+                    });
+                    if let Ok(Some(task)) = task {
+                        active.push(async move { (i, task.await) });
+                    }
+                }
+                let Some((i, result)) = active.next().await else {
+                    break;
+                };
+                stopped |= result.stops_connection();
+                results[i].1 = result;
+            }
             let _ = this.update(cx, |s, cx| {
-                for f in &folders {
-                    s.erd.queued.remove(f);
+                for i in queue {
+                    s.erd.queued.remove(&schema_folder(&conn, &results[i].0));
                 }
                 cx.notify();
             });
-            synced.take()
+            let mut batch = SyncBatch::from_results(results);
+            if !batch.synced.is_empty() || batch.code.is_some() {
+                let _ = this.update(cx, |s, cx| {
+                    if let Err(e) = amber_gpui::dbconn::mark_sync_batch(
+                        &s.db,
+                        conn.id,
+                        !batch.synced.is_empty(),
+                        batch.code.as_deref(),
+                    ) {
+                        s.erd.error = Some(e.to_string());
+                        batch.error = Some(e.to_string());
+                    }
+                    s.erd_refresh_rows();
+                    cx.notify();
+                });
+            }
+            batch
         })
     }
 
@@ -354,11 +428,10 @@ impl Spike {
                     let folder = schema_folder(&c, s);
                     !self.erd.snaps.get(&folder).is_some_and(|x| x.is_some())
                         && !self.erd.attempted.contains(&folder)
+                        && !self.erd.queued.contains(&folder)
+                        && !self.erd.syncing.contains(&folder)
                 })
                 .collect();
-            for s in &todo {
-                self.erd.attempted.insert(schema_folder(&c, s));
-            }
             if !todo.is_empty() {
                 jobs.push((c, todo));
             }
@@ -368,7 +441,11 @@ impl Spike {
         }
         cx.spawn(async move |this, cx| {
             for (c, todo) in jobs {
-                let Ok(task) = this.update(cx, |s, cx| s.erd_sync_many(&c, todo, cx)) else {
+                let Ok(task) = this.update(cx, |s, cx| {
+                    let mut todo = todo;
+                    todo.retain(|name| !s.erd.attempted.contains(&schema_folder(&c, name)));
+                    s.erd_sync_many(&c, todo, cx)
+                }) else {
                     return;
                 };
                 task.await;

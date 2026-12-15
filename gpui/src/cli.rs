@@ -15,7 +15,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use amber_gpui::db::Db;
-use amber_gpui::dbconn::{DbConnection, enabled_schemas, schema_folder};
+use amber_gpui::dbconn::{DbConnection, enabled_schemas};
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
@@ -662,28 +662,18 @@ impl Spike {
             )));
         }
         let todo = if asked.is_empty() { enabled } else { asked };
-        let folders: Vec<String> = todo.iter().map(|s| schema_folder(&c, s)).collect();
-        let task = self.erd_sync_many(&c, todo.clone(), cx);
+        let task = self.erd_sync_many(&c, todo, cx);
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            let synced = task.await;
-            let error = this
-                .update(cx, |s, _| {
-                    folders
-                        .iter()
-                        .find_map(|f| s.erd.sync_failed.get(f))
-                        .map(|f| f.text())
-                        .or_else(|| s.erd.error.clone())
-                })
-                .ok()
-                .flatten();
-            let missed: Vec<&String> = todo.iter().filter(|s| !synced.contains(*s)).collect();
+        cx.spawn(async move |_, _| {
+            let batch = task.await;
             json!({
-                "ok": missed.is_empty(),
+                "ok": batch.not_synced.is_empty() && batch.error.is_none(),
                 "connection": c.name,
-                "synced": synced,
-                "not_synced": missed,
-                "error": error,
+                "synced": batch.synced,
+                "not_synced": batch.not_synced,
+                "failed": batch.failed,
+                "skipped": batch.skipped,
+                "error": batch.error,
             })
         })
     }

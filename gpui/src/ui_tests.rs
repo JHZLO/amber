@@ -4042,6 +4042,71 @@ fn the_cli_connects_only_while_add_device_waits_and_a_person_allows(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn schema_errors_keep_the_queue_moving_and_connection_errors_stop_it(cx: &mut TestAppContext) {
+    use serde_json::json;
+    let db = seeded("cli-batch", &[]);
+    seed_erd(&db);
+    let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    let names = ["a", "b", "c", "d", "e", "f"];
+    let schemas = names.map(|name| json!({"name":name,"enabled":true,"label":""}));
+    amber_gpui::dbconn::update_connection(
+        &saved,
+        1,
+        &amber_gpui::dbconn::ConnectionPatch {
+            schemas: Some(json!(schemas)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut ui = open(cx, &db);
+    let token = connect_cli(&mut ui, "batch");
+    let req = json!({"cmd":"erd.sync","connection":"Local DB"});
+    plug_db(
+        &mut ui,
+        FakeDb::new(|_| Err(amber_core::ai::AiError::new("DB_AUTH", ""))),
+    );
+    let stopped = cli(&mut ui, &token, req.clone());
+    assert_eq!(stopped["failed"], json!(["a", "b", "c"]));
+    assert_eq!(stopped["skipped"], json!(["d", "e", "f"]));
+    assert_eq!(stopped["not_synced"], json!(names));
+    ui.update(|_, cx| {
+        let erd = &spike().read(cx).erd;
+        assert_eq!(erd.attempted.len(), 3);
+        assert!(erd.queued.is_empty());
+    });
+    plug_db(
+        &mut ui,
+        FakeDb::new(|name| {
+            if name == "a" {
+                return Err(amber_core::ai::AiError::new("DB_SCHEMA_DENIED", ""));
+            }
+            Ok(serde_json::from_value(json!({
+                "connection":"c","schema":name,"server":"MySQL 8.0.36",
+                "synced_at":1_800_000_000_000i64,"tables":[]
+            }))
+            .unwrap())
+        }),
+    );
+    let partial = cli(&mut ui, &token, req);
+    assert_eq!(partial["failed"], json!(["a"]));
+    assert_eq!(partial["skipped"], json!([]));
+    assert_eq!(partial["synced"], json!(["b", "c", "d", "e", "f"]));
+    let row = amber_gpui::dbconn::get_connection(&saved, 1)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["last_error"], "DB_SCHEMA_DENIED");
+    assert!(row["last_sync_at"].is_number());
+    let path = db.parent().unwrap().join("vault/erd/Local DB/b/schema.json");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let write_failed = cli(&mut ui, &token, json!({
+        "cmd":"erd.sync", "connection":"Local DB", "schemas":["b","c","c","d","e","f"]
+    }));
+    assert_eq!(write_failed["failed"], json!(["b"]));
+    assert_eq!(write_failed["synced"], json!(["c","d","e","f"]));
+}
+
+#[gpui_kit::test]
 fn the_cli_lists_and_syncs_erd_schemas_through_the_app(cx: &mut TestAppContext) {
     let db = seeded("cli-erd", &[]);
     seed_erd(&db);
