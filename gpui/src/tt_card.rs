@@ -305,7 +305,8 @@ impl Spike {
                 .border_color(k.border)
                 .child(div().w(px(HOURS_W)).flex_shrink_0())
                 .children(days.iter().map(|d| {
-                    let (is_today, sel) = (*d == today, *d == self.date && *d != today);
+                    let (is_today, sel) = (*d == today, *d == self.date);
+                    let (fill, ring) = k.date_mark(is_today, sel, false);
                     let date = d.clone();
                     let day = dates::parse(d).map_or(0, |x| chrono::Datelike::day(&x));
                     div()
@@ -320,8 +321,9 @@ impl Spike {
                         .pb(px(4.))
                         .rounded(px(6.))
                         .cursor_pointer()
-                        .when(sel, |d| d.bg(k.surface_3))
-                        .hover(|s| s.bg(k.surface_2))
+                        .when_some(fill, |d, bg| d.bg(bg))
+                        .when(!sel, |d| d.hover(|s| s.bg(k.glass_fill.0)))
+                        .shadow(ring)
                         .child(
                             div()
                                 .text_size(px(10.))
@@ -337,8 +339,7 @@ impl Spike {
                                 .rounded_full()
                                 .text_size(px(12.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(if is_today { k.primary_fg } else { k.text_2 })
-                                .when(is_today, |d| d.bg(k.primary_bg))
+                                .text_color(if is_today || sel { k.text } else { k.text_2 })
                                 .child(day.to_string()),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -761,8 +762,8 @@ impl Spike {
                                         .px(px(6.))
                                         .py(px(1.))
                                         .rounded_full()
-                                        .bg(k.primary_bg)
-                                        .text_color(k.primary_fg)
+                                        .shadow(vec![Tokens::ring(k.text_mix(0.3), 1.5)])
+                                        .text_color(k.text)
                                         .text_size(px(10.))
                                         .child(t("todos.today")),
                                 )
@@ -784,7 +785,7 @@ impl Spike {
                             .py(px(4.))
                             .rounded(px(6.))
                             .text_size(px(12.))
-                            .hover(|s| s.bg(k.surface_2))
+                            .hover(|s| s.bg(k.row_hover()))
                             .child(
                                 div()
                                     .flex_shrink_0()

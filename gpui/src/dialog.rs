@@ -124,8 +124,6 @@ fn shell_with(
     buttons: Vec<Stateful<Div>>,
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    // 한 줄에 선 버튼은 키가 같다 — 줄이 이긴다(.modal-foot .btn: 32px, 옆 14px, 12.5px)
-    let foot = |b: Stateful<Div>| b.h(px(32.)).px(px(14.)).text_size(px(12.5));
     let glass_bg = linear_gradient(
         150.,
         linear_color_stop(k.glass_fill.0, 0.),
@@ -201,6 +199,7 @@ fn shell_with(
                     div()
                         .id(SharedString::from(format!("x-{title}")))
                         .tag(format!("x-{title}"))
+                        .tooltip(crate::tip::tip(t("common.close")))
                         .size(px(28.))
                         .flex()
                         .items_center()
@@ -242,9 +241,9 @@ fn shell_with(
                 .py(px(14.))
                 .border_t_1()
                 .border_color(k.border)
-                .children(left.into_iter().map(foot))
+                .children(left)
                 .child(div().flex_1())
-                .children(buttons.into_iter().map(foot)),
+                .children(buttons),
         );
     let overlay = div()
         .absolute()
@@ -363,6 +362,7 @@ pub fn confirm_delete(
                             div()
                                 .id(SharedString::from(format!("x-{title}")))
                                 .tag(format!("x-{title}"))
+                                .tooltip(crate::tip::tip(t("common.close")))
                                 .size(px(28.))
                                 .flex()
                                 .items_center()

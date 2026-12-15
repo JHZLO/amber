@@ -188,6 +188,29 @@ impl Tokens {
         self.text.opacity(alpha)
     }
 
+    pub fn row_hover(&self) -> Hsla {
+        self.text_mix(0.03)
+    }
+
+    /// 선택은 채움, 오늘은 링이다. 휴가 라벨이 있는 날은 링으로만 선택을 표시한다.
+    pub fn date_mark(
+        &self,
+        today: bool,
+        selected: bool,
+        vacation: bool,
+    ) -> (Option<Hsla>, Vec<BoxShadow>) {
+        let vacation_ring = selected && vacation && !today;
+        let fill = (selected && !vacation_ring).then_some(self.glass_fill_accent.0);
+        let ring = if today {
+            vec![Self::ring(self.text_mix(0.3), 1.5)]
+        } else if vacation_ring {
+            vec![Self::ring(self.text_3, 1.5)]
+        } else {
+            Vec::new()
+        };
+        (fill, ring)
+    }
+
     /// 바깥 테 — CSS 의 0 0 0 Npx color
     pub fn outer_ring(color: Hsla, width: f32) -> BoxShadow {
         BoxShadow {
@@ -322,4 +345,25 @@ pub fn apply(pref: Option<&str>, appearance: WindowAppearance, cx: &mut App) {
         k.caret = t.text;
         k.selection = a(128, 128, 140, 0.28);
     });
+}
+
+#[test]
+fn today_and_selection_are_independent_in_both_themes() {
+    for k in [LIGHT(), DARK()] {
+        let (today, ring) = k.date_mark(true, false, false);
+        assert!(today.is_none());
+        assert_eq!(ring.len(), 1);
+        let (selected, plain) = k.date_mark(false, true, false);
+        assert!(selected.is_some() && plain.is_empty());
+        for vacation in [true, false] {
+            let (fill, outline) = k.date_mark(true, true, vacation);
+            assert_eq!(fill, selected);
+            assert_eq!(outline.len(), 1);
+            assert_eq!(outline[0].color, ring[0].color);
+        }
+        let (fill, outline) = k.date_mark(false, true, true);
+        assert!(fill.is_none() && outline.len() == 1);
+        assert!(k.row_hover().a < k.glass_fill.0.a);
+        assert!(k.glass_fill.0.a < k.glass_fill_accent.0.a);
+    }
 }

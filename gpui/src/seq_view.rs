@@ -2460,19 +2460,49 @@ impl Spike {
     }
 
     fn seq_tools(&self, ed: &SeqEd, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let tools: [(&'static str, &'static str, &'static str, SeqTool); 4] = [
-            ("seq-tool-select", "pointer", "V", SeqTool::Select),
-            ("seq-tool-part", "lifeline", "P", SeqTool::Part),
-            ("seq-tool-note", "note", "N", SeqTool::Note),
-            ("seq-tool-group", "frame", "G", SeqTool::Group),
+        let tools: [(
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+            SeqTool,
+        ); 4] = [
+            (
+                "seq-tool-select",
+                "pointer",
+                "V",
+                "diagrams.flow.tool.select",
+                SeqTool::Select,
+            ),
+            (
+                "seq-tool-part",
+                "lifeline",
+                "P",
+                "diagrams.seq.tool.part",
+                SeqTool::Part,
+            ),
+            (
+                "seq-tool-note",
+                "note",
+                "N",
+                "diagrams.seq.tool.note",
+                SeqTool::Note,
+            ),
+            (
+                "seq-tool-group",
+                "frame",
+                "G",
+                "diagrams.seq.tool.group",
+                SeqTool::Group,
+            ),
         ];
         let mut bar = tool_bar(k);
-        for (i, (id, name, key, tool)) in tools.into_iter().enumerate() {
+        for (i, (id, name, key, label, tool)) in tools.into_iter().enumerate() {
             if i == 1 {
                 bar = bar.child(tool_sep(k));
             }
             bar = bar.child(
-                tool_button(id, name, key, ed.tool == tool, k).on_click(cx.listener(
+                tool_button(id, name, key, label, ed.tool == tool, k).on_click(cx.listener(
                     move |this, _, _, cx| {
                         if let Some(ed) = this.sed() {
                             ed.tool = tool;
@@ -2482,27 +2512,26 @@ impl Spike {
                 )),
             );
         }
-        bar = bar
-            .child(tool_sep(k))
-            .child(
-                tool_button("seq-undo", "undo", "", false, k).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.seq_undo();
-                        cx.notify();
-                    },
-                )),
-            )
-            .child(tool_sep(k))
-            .child(
-                tool_button("seq-help", "help", "", ed.help, k).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        if let Some(ed) = this.sed() {
-                            ed.help = !ed.help;
-                        }
-                        cx.notify();
-                    },
-                )),
-            );
+        bar =
+            bar.child(tool_sep(k))
+                .child(
+                    tool_button("seq-undo", "undo", "", "diagrams.flow.undo", false, k).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.seq_undo();
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(tool_sep(k))
+                .child(
+                    tool_button("seq-help", "help", "", "diagrams.gesture.title", ed.help, k)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(ed) = this.sed() {
+                                ed.help = !ed.help;
+                            }
+                            cx.notify();
+                        })),
+                );
         bottom_center(bar)
     }
 

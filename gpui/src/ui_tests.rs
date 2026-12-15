@@ -5156,6 +5156,27 @@ fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn connection_confirmation_fits_the_minimum_window(cx: &mut TestAppContext) {
+    let db = seeded("compact-confirm", &[]);
+    seed_erd(&db);
+    let mut ui = open_at(cx, &db, Clock::System, size(px(720.), px(520.)));
+    still(&mut ui);
+    click(&mut ui, "app.rail.settings");
+    click(&mut ui, "set-tab-databases");
+    click(&mut ui, "set-db-del-1");
+    let cancel = bounds(&mut ui, "set-db-del-cancel");
+    let confirm = bounds(&mut ui, "set-db-del-confirm");
+    assert_eq!(confirm.size.height, px(28.));
+    assert_eq!(cancel.size.height, confirm.size.height);
+    assert!(cancel.right() <= confirm.left());
+    assert!(confirm.right() <= px(720.) && confirm.bottom() <= px(520.));
+    ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("set-db-del-confirm").is_none());
+    assert!(ui.debug_bounds("set-db-row-1").is_some());
+}
+
+#[gpui_kit::test]
 fn database_actions_stay_open_while_busy_and_allow_retry(cx: &mut TestAppContext) {
     let db = seeded("pending-connection", &[]);
     seed_erd(&db);

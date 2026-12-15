@@ -58,15 +58,6 @@ pub struct CalendarData {
 /// 카드 안쪽 폭이 이 이상이면 칸이 커지고 이름과 개수가 들어간다(@container min-width: 520px)
 const WIDE: f32 = 520.;
 
-fn glass_fill(k: &Tokens, accent: bool) -> Background {
-    let (a, b) = if accent {
-        k.glass_fill_accent
-    } else {
-        k.glass_fill
-    };
-    linear_gradient(150., linear_color_stop(a, 0.), linear_color_stop(b, 1.))
-}
-
 impl Spike {
     pub(crate) fn calendar(&self, k: &Tokens, inner_width: f32, cx: &mut Context<Self>) -> Div {
         let cal = &self.cal;
@@ -108,7 +99,7 @@ impl Spike {
                 .rounded(px(6.))
                 .text_color(k.text_2)
                 .cursor_pointer()
-                .hover(|s| s.bg(k.surface_2).text_color(k.text))
+                .hover(|s| s.bg(k.glass_fill_hover.0).text_color(k.text))
                 .child(icon(name, 15.).text_color(k.text_2))
                 // 화살표 한 번 = 지금 보고 있는 판 하나(달, 해, 10년)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -167,7 +158,7 @@ impl Spike {
                     .child(title)
                     .when(level != Level::Year, |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.bg(k.surface_2))
+                            .hover(|s| s.bg(k.glass_fill_hover.0))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.cal.level = match this.cal.level {
                                     Level::Day => Level::Month,
@@ -218,12 +209,10 @@ impl Spike {
             div().flex().gap(px(gap)).children(week.iter().map(|date| {
                 let d = dates::parse(date).expect("격자 날짜");
                 let in_month = dates::month_of(date) == Some(cal.cursor);
-                // 일 모드는 오늘과 고른 날이 배타(today ? today : selected ? selected : adjacent),
-                // 주 모드는 고른 주 7칸이 띠가 되고 오늘 링이 그 위에 겹친다
                 let is_today = date == &today;
                 let (selected, adjacent) = match cal.unit {
                     Unit::Day => (
-                        date == &self.date && !is_today,
+                        date == &self.date,
                         !in_month && !is_today && date != &self.date,
                     ),
                     Unit::Week => (dates::week_start_of(date) == sel_week, !in_month),
@@ -259,22 +248,8 @@ impl Spike {
                     .filter(|(_, total)| *total > 0);
                 let date_owned = date.clone();
 
-                // 고른 휴가 날(일 모드)은 강조 유리 대신 흐린 링 — 휴가 이름의 호박색이 묻히지 않게
-                let sel_vac = cal.unit == Unit::Day && selected && vac.is_some();
-                let accent_fill = selected && !sel_vac;
-                let sheen = k.glass_shadow(true)[0].clone();
-                // 오늘 링은 glass_edge_accent 로 그리지 않는다 — Bookmark 에서 상자 테를 없애며 투명이 됐다
-                let today_ring = Tokens::ring(k.text_mix(0.3), 1.5);
-                let shadow = match cal.unit {
-                    Unit::Day if is_today => vec![today_ring.clone(), sheen.clone()],
-                    Unit::Day if sel_vac => vec![Tokens::ring(k.text_3, 1.5)],
-                    Unit::Day if selected => {
-                        vec![Tokens::ring(k.glass_edge_accent, 1.), sheen.clone()]
-                    }
-                    Unit::Week if is_today => vec![today_ring, sheen],
-                    Unit::Week if selected => vec![Tokens::ring(k.glass_edge_accent, 1.)],
-                    _ => Vec::new(),
-                };
+                let (fill, shadow) =
+                    k.date_mark(is_today, selected, cal.unit == Unit::Day && vac.is_some());
 
                 div()
                     .id(SharedString::from(format!("cal-{date}")))
@@ -291,8 +266,8 @@ impl Spike {
                     .justify_between()
                     .cursor_pointer()
                     .when(!adjacent, |d| d.bg(k.text_mix(0.04)))
-                    .when(accent_fill, |d| d.bg(glass_fill(k, true)))
-                    .when(!accent_fill, |d| d.hover(|s| s.bg(k.text_mix(0.07))))
+                    .when_some(fill, |d, bg| d.bg(bg))
+                    .when(!selected, |d| d.hover(|s| s.bg(k.text_mix(0.07))))
                     .shadow(shadow)
                     .child(
                         div()
@@ -463,21 +438,8 @@ impl Spike {
             YearMonth,
             Level,
         )| {
-            // 지금 앱처럼 배타 — today ? today : selected ? selected : adjacent
-            let selected = selected && !is_today;
             let adjacent = adjacent && !is_today && !selected;
-            let sheen = k.glass_shadow(true)[0].clone();
-            let seat = k.glass_shadow(false)[1..].to_vec();
-            let mut shadow = Vec::new();
-            if is_today {
-                shadow.push(Tokens::ring(k.text_mix(0.3), 1.5));
-                shadow.push(sheen.clone());
-            }
-            if selected {
-                shadow.push(sheen);
-                shadow.extend(seat);
-                shadow.push(Tokens::ring(k.glass_edge_accent, 1.));
-            }
+            let (fill, shadow) = k.date_mark(is_today, selected, false);
             div()
                 .id(SharedString::from(tag.clone()))
                 .tag(tag)
@@ -498,8 +460,8 @@ impl Spike {
                     FontWeight::MEDIUM
                 })
                 .text_color(if adjacent { k.text_3 } else { k.text })
-                .when(selected, |d| d.bg(glass_fill(k, true)))
-                .when(!selected, |d| d.hover(|s| s.bg(glass_fill(k, false))))
+                .when_some(fill, |d, bg| d.bg(bg))
+                .when(!selected, |d| d.hover(|s| s.bg(k.glass_fill.0)))
                 .shadow(shadow)
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {

@@ -813,7 +813,7 @@ impl Spike {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(k.text)
                 .cursor_pointer()
-                .hover(|st| st.bg(k.surface_2))
+                .hover(|st| st.bg(k.glass_fill_hover.0))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
         Some(
@@ -844,7 +844,7 @@ impl Spike {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(k.text)
                             .cursor_pointer()
-                            .hover(|st| st.bg(k.surface_2))
+                            .hover(|st| st.bg(k.glass_fill_hover.0))
                             .child(icon("message", 13.).text_color(k.text_3))
                             .child(t("notes.cmt.ask"))
                             // 누르는 순간 본문 선택이 풀리지 않게 — 앵커는 이미 잡아 두었다
@@ -1041,6 +1041,7 @@ impl Spike {
     fn icon_btn(
         id: impl Into<SharedString>,
         name: &str,
+        label: &str,
         k: &Tokens,
         danger: bool,
     ) -> Stateful<Div> {
@@ -1048,11 +1049,12 @@ impl Spike {
         let (bg, fg) = if danger {
             (k.danger_soft, k.danger)
         } else {
-            (k.surface_2, k.text_2)
+            (k.glass_fill_hover.0, k.text_2)
         };
         div()
             .id(id.clone())
             .tag(id.clone())
+            .tooltip(crate::tip::tip(t(label)))
             .group(id.clone())
             .flex()
             .flex_shrink_0()
@@ -1124,12 +1126,12 @@ impl Spike {
                             )),
                     )
                     .child(
-                        Self::icon_btn("cmt-list-close", "x", k, false).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        Self::icon_btn("cmt-list-close", "x", "common.close", k, false).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.notes.cmts.list_open = false;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             )
             .child(
@@ -1246,11 +1248,19 @@ impl Spike {
                                     .opacity(0.)
                                     .group_hover(row, |st| st.opacity(1.))
                                     .child(
-                                        Self::icon_btn(format!("cmt-del-{id}"), "trash", k, true)
-                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                        Self::icon_btn(
+                                            format!("cmt-del-{id}"),
+                                            "trash",
+                                            "notes.cmt.deleteThread",
+                                            k,
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
                                                 this.ask_delete(&del);
                                                 cx.notify();
-                                            })),
+                                            }),
+                                        ),
                                     ),
                             )
                     })),
@@ -1271,12 +1281,12 @@ impl Spike {
                     .mb(px(8.))
                     .child(Self::anchor_quote(anchor, k, 2))
                     .child(
-                        Self::icon_btn("cmt-close", "x", k, false).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        Self::icon_btn("cmt-close", "x", "common.close", k, false).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.close_pop(cx);
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             )
             .child(self.cmt_input_box(k))
@@ -1346,23 +1356,30 @@ impl Spike {
                         .mb(px(8.))
                         .when(from_list, |d| {
                             d.child(
-                                Self::icon_btn("cmt-back", "chevron-left", k, false).on_click(
-                                    cx.listener(|this, _, _, cx| {
+                                Self::icon_btn(
+                                    "cmt-back",
+                                    "chevron-left",
+                                    "notes.cmt.back",
+                                    k,
+                                    false,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         this.close_pop(cx);
                                         this.notes.cmts.list_open = true;
                                         cx.notify();
-                                    }),
-                                ),
+                                    },
+                                )),
                             )
                         })
                         .child(Self::anchor_quote(&s(&cm, "anchor"), k, 2))
                         .child(
-                            Self::icon_btn("cmt-close", "x", k, false).on_click(cx.listener(
-                                |this, _, _, cx| {
+                            Self::icon_btn("cmt-close", "x", "common.close", k, false).on_click(
+                                cx.listener(|this, _, _, cx| {
                                     this.close_pop(cx);
                                     cx.notify();
-                                },
-                            )),
+                                }),
+                            ),
                         ),
                 )
                 .child(
@@ -1456,12 +1473,21 @@ impl Spike {
                         .child(time_ago(last, now))
                         .child(div().flex_1())
                         .when(!asking, |d| {
-                            d.child(Self::icon_btn("cmt-delete", "trash", k, true).on_click(
-                                cx.listener(move |this, _, _, cx| {
-                                    this.ask_delete(&del);
-                                    cx.notify();
-                                }),
-                            ))
+                            d.child(
+                                Self::icon_btn(
+                                    "cmt-delete",
+                                    "trash",
+                                    "notes.cmt.deleteThread",
+                                    k,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.ask_delete(&del);
+                                        cx.notify();
+                                    },
+                                )),
+                            )
                         }),
                 ),
         )
@@ -1503,7 +1529,7 @@ impl Spike {
         k: &Tokens,
         cx: &mut Context<Self>,
     ) -> Div {
-        let (bg, fg) = (k.surface_2, k.text_2);
+        let (bg, fg) = (k.glass_fill_hover.0, k.text_2);
         let id = SharedString::from(format!("cmt-revise-{turn}"));
         div().flex().mt(px(-4.)).pl(px(36.)).min_h(px(18.)).child(
             div()

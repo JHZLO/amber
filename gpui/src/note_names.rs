@@ -443,66 +443,74 @@ impl Spike {
         k: &Tokens,
         cx: &mut Context<Self>,
     ) -> Div {
-        let act = |id: String, icon_name: &'static str, danger: bool| {
-            row_act(w.tag(&id), icon_name, danger, k)
+        let act = |id: String, icon_name: &'static str, label: &str, danger: bool| {
+            row_act(w.tag(&id), icon_name, label, danger, k)
         };
         let (path, is_dir, name) = (n.path.clone(), n.is_dir, n.name.clone());
         row_actions(k)
             .when(is_dir, |d| {
                 let (p1, p2) = (path.clone(), path.clone());
                 d.child(
-                    act(format!("row-new-note-{path}"), "file-plus", false).on_click(cx.listener(
-                        move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.open_name_modal(
-                                w,
-                                NameKind::NewFile,
-                                Some(p1.clone()),
-                                window,
-                                cx,
-                            );
-                            cx.notify();
+                    act(
+                        format!("row-new-note-{path}"),
+                        "file-plus",
+                        if w == Which::Notes {
+                            "notes.row.newNoteHere"
+                        } else {
+                            "diagrams.tree.newFileHere"
                         },
-                    )),
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.open_name_modal(w, NameKind::NewFile, Some(p1.clone()), window, cx);
+                        cx.notify();
+                    })),
                 )
                 .child(
-                    act(format!("row-new-folder-{path}"), "folder-plus", false).on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.open_name_modal(
-                                w,
-                                NameKind::NewFolder,
-                                Some(p2.clone()),
-                                window,
-                                cx,
-                            );
-                            cx.notify();
-                        }),
-                    ),
+                    act(
+                        format!("row-new-folder-{path}"),
+                        "folder-plus",
+                        if w == Which::Notes {
+                            "notes.row.newFolderHere"
+                        } else {
+                            "diagrams.tree.newFolderHere"
+                        },
+                        false,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.open_name_modal(w, NameKind::NewFolder, Some(p2.clone()), window, cx);
+                        cx.notify();
+                    })),
                 )
             })
             .child({
                 let p = path.clone();
-                act(format!("row-rename-{path}"), "pencil", false).on_click(cx.listener(
-                    move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.open_name_modal(
-                            w,
-                            NameKind::Rename {
-                                path: p.clone(),
-                                is_dir,
-                            },
-                            None,
-                            window,
-                            cx,
-                        );
-                        cx.notify();
-                    },
-                ))
+                act(
+                    format!("row-rename-{path}"),
+                    "pencil",
+                    "notes.rename",
+                    false,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_name_modal(
+                        w,
+                        NameKind::Rename {
+                            path: p.clone(),
+                            is_dir,
+                        },
+                        None,
+                        window,
+                        cx,
+                    );
+                    cx.notify();
+                }))
             })
             .child(
-                act(format!("row-delete-{path}"), "trash", true).on_click(cx.listener(
-                    move |this, _, _, cx| {
+                act(format!("row-delete-{path}"), "trash", "common.delete", true).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.confirm = Some(match w {
                             Which::Notes => Confirm::Note {
@@ -517,8 +525,8 @@ impl Spike {
                             },
                         });
                         cx.notify();
-                    },
-                )),
+                    }),
+                ),
             )
     }
 }
@@ -546,7 +554,13 @@ pub(crate) fn row_actions(k: &Tokens) -> Div {
 }
 
 /// 행 단추 하나 — 24px, 아이콘 13px. danger 면 손이 올라갈 때 빨강
-pub(crate) fn row_act(id: String, icon_name: &str, danger: bool, k: &Tokens) -> Stateful<Div> {
+pub(crate) fn row_act(
+    id: String,
+    icon_name: &str,
+    label: &str,
+    danger: bool,
+    k: &Tokens,
+) -> Stateful<Div> {
     let (soft, red, hover_bg, text) = (
         k.danger_soft,
         k.danger,
@@ -561,6 +575,7 @@ pub(crate) fn row_act(id: String, icon_name: &str, danger: bool, k: &Tokens) -> 
     div()
         .id(SharedString::from(id.clone()))
         .tag(id)
+        .tooltip(crate::tip::tip(t(label)))
         .group(group.clone())
         .size(px(24.))
         .flex()

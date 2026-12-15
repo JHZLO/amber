@@ -207,7 +207,7 @@ impl Spike {
                         .items_center()
                         .pr(px(6.))
                         .when(i + 1 < n, |d| d.border_b_1().border_color(k.border))
-                        .hover(|s| s.bg(k.surface_2))
+                        .hover(|s| s.bg(k.row_hover()))
                         .child(
                             div()
                                 .id(SharedString::from(format!("set-prompt-{i}")))

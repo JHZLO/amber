@@ -1034,10 +1034,10 @@ impl Spike {
                             crate::note_names::row_act(
                                 format!("erd-sync-all-{path}"),
                                 "refresh",
+                                "erd.db.tree.syncAll",
                                 false,
                                 k,
                             )
-                            .tooltip(tip(t("erd.db.tree.syncAll")))
                             .when(progress.is_some(), |d| d.opacity(0.45))
                             .when(progress.is_none(), |d| {
                                 d.on_click(cx.listener(move |this, _, _, cx| {
@@ -1055,10 +1055,10 @@ impl Spike {
                             crate::note_names::row_act(
                                 format!("erd-edit-{path}"),
                                 "settings",
+                                "erd.db.tree.edit",
                                 false,
                                 k,
                             )
-                            .tooltip(tip(t("erd.db.tree.edit")))
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
                                     cx.stop_propagation();
@@ -1071,10 +1071,10 @@ impl Spike {
                             crate::note_names::row_act(
                                 format!("erd-disconnect-{path}"),
                                 "x",
+                                "erd.db.tree.disconnect",
                                 true,
                                 k,
                             )
-                            .tooltip(tip(t("erd.db.tree.disconnect")))
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     cx.stop_propagation();
@@ -1209,10 +1209,10 @@ impl Spike {
                             crate::note_names::row_act(
                                 format!("erd-star-{path}"),
                                 if starred { "star-fill" } else { "star" },
+                                star_key,
                                 false,
                                 k,
                             )
-                            .tooltip(tip(t(star_key)))
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     cx.stop_propagation();
@@ -1225,10 +1225,10 @@ impl Spike {
                             crate::note_names::row_act(
                                 format!("erd-sync-{path}"),
                                 "refresh",
+                                "erd.db.tree.syncHere",
                                 false,
                                 k,
                             )
-                            .tooltip(tip(t("erd.db.tree.syncHere")))
                             .when(syncing, |d| d.opacity(0.45))
                             .when(!syncing, |d| {
                                 d.on_click(cx.listener(move |this, _, _, cx| {

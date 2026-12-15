@@ -1772,50 +1772,83 @@ impl Spike {
 
     /// 아래 가운데 도구 띠(FigJam 처럼) — 고르기, 도형 넷, 되돌리기
     fn flow_tools(&self, ed: &FlowEd, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let tool_btn = |id, name, key, on| tool_button(id, name, key, on, k);
+        let tool_btn = |id, name, key, label, on| tool_button(id, name, key, label, on, k);
         let sep = || tool_sep(k);
-        let tools: [(&'static str, &'static str, &'static str, Option<Shape>); 5] = [
-            ("flow-tool-select", "pointer", "V", None),
-            ("flow-tool-rect", "square", "R", Some(Shape::Rect)),
-            ("flow-tool-round", "pill", "O", Some(Shape::Round)),
-            ("flow-tool-diamond", "diamond", "D", Some(Shape::Diamond)),
-            ("flow-tool-db", "cylinder", "B", Some(Shape::Db)),
+        let tools: [(
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+            Option<Shape>,
+        ); 5] = [
+            (
+                "flow-tool-select",
+                "pointer",
+                "V",
+                "diagrams.flow.tool.select",
+                None,
+            ),
+            (
+                "flow-tool-rect",
+                "square",
+                "R",
+                "diagrams.flow.tool.rect",
+                Some(Shape::Rect),
+            ),
+            (
+                "flow-tool-round",
+                "pill",
+                "O",
+                "diagrams.flow.tool.round",
+                Some(Shape::Round),
+            ),
+            (
+                "flow-tool-diamond",
+                "diamond",
+                "D",
+                "diagrams.flow.tool.diamond",
+                Some(Shape::Diamond),
+            ),
+            (
+                "flow-tool-db",
+                "cylinder",
+                "B",
+                "diagrams.flow.tool.db",
+                Some(Shape::Db),
+            ),
         ];
         let mut bar = tool_bar(k);
-        for (i, (id, name, key, shape)) in tools.into_iter().enumerate() {
+        for (i, (id, name, key, label, shape)) in tools.into_iter().enumerate() {
             if i == 1 {
                 bar = bar.child(sep());
             }
-            bar = bar.child(
-                tool_btn(id, name, key, ed.tool == shape).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        if let Some(ed) = this.fed() {
-                            ed.tool = shape;
-                        }
-                        cx.notify();
-                    },
-                )),
-            );
+            bar = bar.child(tool_btn(id, name, key, label, ed.tool == shape).on_click(
+                cx.listener(move |this, _, _, cx| {
+                    if let Some(ed) = this.fed() {
+                        ed.tool = shape;
+                    }
+                    cx.notify();
+                }),
+            ));
         }
-        bar =
-            bar.child(sep()).child(
-                tool_btn("flow-undo", "undo", "", false).on_click(cx.listener(|this, _, _, cx| {
+        bar = bar.child(sep()).child(
+            tool_btn("flow-undo", "undo", "", "diagrams.flow.undo", false).on_click(cx.listener(
+                |this, _, _, cx| {
                     this.flow_undo();
                     cx.notify();
-                })),
-            );
-        bar = bar
-            .child(sep())
-            .child(
-                tool_btn("flow-help", "help", "", ed.help).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        if let Some(ed) = this.fed() {
-                            ed.help = !ed.help;
-                        }
-                        cx.notify();
-                    },
-                )),
-            );
+                },
+            )),
+        );
+        bar = bar.child(sep()).child(
+            tool_btn("flow-help", "help", "", "diagrams.gesture.title", ed.help).on_click(
+                cx.listener(|this, _, _, cx| {
+                    if let Some(ed) = this.fed() {
+                        ed.help = !ed.help;
+                    }
+                    cx.notify();
+                }),
+            ),
+        );
         bottom_center(bar)
     }
 
@@ -2009,12 +2042,14 @@ pub(crate) fn tool_button(
     id: &'static str,
     name: &'static str,
     key: &'static str,
+    label: &str,
     on: bool,
     k: &Tokens,
 ) -> Stateful<Div> {
     div()
         .id(id)
         .tag(id)
+        .tooltip(crate::tip::tip(t(label)))
         .relative()
         .size(px(38.))
         .flex()
@@ -2022,9 +2057,9 @@ pub(crate) fn tool_button(
         .justify_center()
         .rounded(px(11.))
         .cursor_pointer()
-        .when(on, |d| d.bg(k.primary_bg))
+        .when(on, |d| d.bg(k.glass_fill_accent.0))
         .when(!on, |d| d.hover(|s| s.bg(k.glass_fill_hover.0)))
-        .child(icon(name, 17.).text_color(if on { k.primary_fg } else { k.text_2 }))
+        .child(icon(name, 17.).text_color(if on { k.text } else { k.text_2 }))
         .when(!key.is_empty(), |d| {
             d.child(
                 div()
@@ -2033,7 +2068,7 @@ pub(crate) fn tool_button(
                     .bottom(px(2.))
                     .font_family(crate::markdown::MONO)
                     .text_size(px(8.5))
-                    .text_color(if on { k.primary_fg } else { k.text_3 })
+                    .text_color(if on { k.text } else { k.text_3 })
                     .child(key),
             )
         })

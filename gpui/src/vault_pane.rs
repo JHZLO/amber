@@ -374,7 +374,7 @@ impl Spike {
     /// .notes-tree-head — 보관함 고르기 | 새 파일, 새 폴더, 찾기, 다시 읽기
     fn tree_head(&self, w: Which, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let icon_btn = |id: String, name: &str, size: f32| {
-            let (bg, text) = (k.surface_2, k.text);
+            let (bg, text) = (k.glass_fill_hover.0, k.text);
             let id = SharedString::from(id);
             div()
                 .id(id.clone())
@@ -423,7 +423,7 @@ impl Spike {
                     .font_weight(FontWeight::BOLD)
                     .text_color(k.text)
                     .cursor_pointer()
-                    .hover(|s| s.bg(k.surface_2))
+                    .hover(|s| s.bg(k.glass_fill_hover.0))
                     .child(icon("folder-open", 14.).text_color(k.text_3))
                     .child(
                         div()
@@ -502,7 +502,7 @@ impl Spike {
 
     /// 탐색기 접기/펼치기 단추 — 머리 줄 제목 옆. 노트, 다이어그램, ERD 가 같은 상태를 쓴다
     pub(crate) fn tree_fold_btn(&self, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (bg, text) = (k.surface_2, k.text);
+        let (bg, text) = (k.glass_fill_hover.0, k.text);
         div()
             .id("tree-fold")
             .tag("tree-fold")
@@ -768,7 +768,7 @@ impl Spike {
             .text_color(if is_dir || selected { k.text } else { k.text_2 })
             .when(is_dir || selected, |d| d.font_weight(FontWeight::SEMIBOLD))
             .when(!selected && !active && drag.is_none(), |d| {
-                let bg = fill(k.glass_fill);
+                let bg = k.row_hover();
                 d.hover(move |s| s.bg(bg))
             })
             // 들린 원본은 자리에 흐리게 남는다

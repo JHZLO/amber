@@ -343,6 +343,11 @@ impl Spike {
                     .child(
                         div()
                             .id("set-db-pw-show")
+                            .tooltip(tip(t(if show {
+                                "erd.db.password.hide"
+                            } else {
+                                "erd.db.password.show"
+                            })))
                             .cursor_pointer()
                             .child(
                                 icon(if show { "eye-off" } else { "eye" }, 14.)
