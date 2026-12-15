@@ -78,7 +78,7 @@ impl RepCfg {
         }
     }
 
-    pub fn save(&self, db: &amber_gpui::db::Db) {
+    fn save(&self, db: &amber_gpui::db::Db) -> amber_gpui::db::Result<()> {
         let c = ReportConfig {
             onboarded: self.onboarded,
             sources: Json::from(
@@ -96,11 +96,12 @@ impl RepCfg {
             display_name: self.display_name.clone(),
             context: self.context.clone(),
         };
-        let _ = report::save_report_config(db, &c);
+        report::save_report_config(db, &c)
     }
 }
 
 pub struct RepSettings {
+    pub save_failed: bool,
     pub cfg: RepCfg,
     pub tools: Option<Tools>,
     pub accounts: Option<Vec<Account>>,
@@ -152,11 +153,17 @@ fn wait<T: 'static>(
 impl Spike {
     /// 칸이 처음 보였다 — 설정을 읽고(첫 게이트를 연다), 입력칸을 만들고, 감지를 돌린다
     pub(crate) fn mount_report_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut cfg = RepCfg::from_json(&report::load_report_config(&self.db).unwrap_or_default());
-        if !cfg.onboarded {
+        let Ok(raw) = report::load_report_config(&self.db) else {
+            self.settings.report_load_failed = true;
+            return;
+        };
+        let mut cfg = RepCfg::from_json(&raw);
+        let save_failed = if !cfg.onboarded {
             cfg.onboarded = true;
-            cfg.save(&self.db);
-        }
+            cfg.save(&self.db).is_err()
+        } else {
+            false
+        };
         let input =
             |value: String, placeholder: String, window: &mut Window, cx: &mut Context<Self>| {
                 cx.new(|cx| {
@@ -244,6 +251,7 @@ impl Spike {
             None
         };
         self.settings.rep = Some(RepSettings {
+            save_failed,
             cfg,
             tools: None,
             accounts: None,
@@ -302,12 +310,16 @@ impl Spike {
         }
     }
 
+    pub(crate) fn retry_report_settings(&mut self, cx: &mut Context<Self>) {
+        self.rep_update(cx, |_| {});
+    }
+
     fn rep_update(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut RepCfg)) {
         let Some(r) = self.settings.rep.as_mut() else {
             return;
         };
         f(&mut r.cfg);
-        r.cfg.save(&self.db);
+        r.save_failed = r.cfg.save(&self.db).is_err();
         cx.notify();
     }
 
@@ -460,7 +472,7 @@ impl Spike {
         if let Some(r) = self.settings.rep.as_mut()
             && r.drag.take().is_some()
         {
-            r.cfg.save(&self.db);
+            r.save_failed = r.cfg.save(&self.db).is_err();
             cx.notify();
         }
     }

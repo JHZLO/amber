@@ -86,7 +86,10 @@ impl Spike {
                 ids.extend([a.path.entity_id(), a.custom_input.entity_id()]);
             }
             if let Some(p) = self.settings.prompt_edit.as_ref() {
-                ids.extend([p.name.entity_id(), p.text.entity_id()]);
+                out.push((
+                    "settings-prompt",
+                    vec![p.name.entity_id(), p.text.entity_id()],
+                ));
             }
             out.push(("settings", ids));
         }

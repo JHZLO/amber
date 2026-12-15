@@ -149,8 +149,7 @@ pub struct AiTab {
     model_anchor: Rc<Cell<Bounds<Pixels>>>,
     lang_open: bool,
     lang_anchor: Rc<Cell<Bounds<Pixels>>>,
-    /// 저장 안 한 변경을 안고 닫으려 했다
-    pub confirm_close: bool,
+    pub save_failed: bool,
 }
 
 impl AiTab {
@@ -187,13 +186,10 @@ fn wait<T: 'static>(
 impl Spike {
     /// 설정을 열 때 — 저장된 값을 읽고 CLI 를 감지한다(열자마자 카드로 보인다)
     pub(crate) fn mount_ai_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let c = ai_config::load_config(&self.db).unwrap_or(AppConfig {
-            provider: None,
-            onboarded: false,
-            cli_path: String::new(),
-            model: String::new(),
-            ai_lang: "auto".into(),
-        });
+        let Ok(c) = ai_config::load_config(&self.db) else {
+            self.settings.ai_load_failed = true;
+            return;
+        };
         let path = cx.new(|cx| {
             let mut s = InputState::new(window, cx).placeholder(format!(
                 "/opt/homebrew/bin/{}",
@@ -238,7 +234,7 @@ impl Spike {
             model_anchor: Rc::default(),
             lang_open: false,
             lang_anchor: Rc::default(),
-            confirm_close: false,
+            save_failed: false,
         });
         let codex = self.settings.probe.codex_models();
         cx.spawn(async move |this, cx| {
@@ -369,35 +365,39 @@ impl Spike {
             model: a.model.clone(),
             ai_lang: a.ai_lang.clone(),
         };
-        let _ = ai_config::save_config(&self.db, &c);
-        if let Some(p) = c.provider.as_deref() {
-            let _ = ai_config::connect_provider(&self.db, p, &path, Some(&c.model));
+        if a.testing || !a.dirty(cx) || self.settings.rep.as_ref().is_some_and(|r| r.save_failed) {
+            return;
         }
-        self.close_settings(cx);
+        match ai_config::save_settings(&self.db, &c) {
+            Ok(()) => self.close_settings(cx),
+            Err(_) => {
+                self.settings.ai.as_mut().unwrap().save_failed = true;
+                cx.notify();
+            }
+        }
     }
 
-    /// 닫기 — 저장 안 한 변경이 있으면 묻는다
+    pub(crate) fn settings_dirty(&self, cx: &App) -> bool {
+        self.settings.ai.as_ref().is_some_and(|a| a.dirty(cx))
+            || self.settings.rep.as_ref().is_some_and(|r| r.save_failed)
+    }
+
     pub(crate) fn request_close_settings(&mut self, cx: &mut Context<Self>) {
-        let dirty = self.settings.ai.as_ref().is_some_and(|a| a.dirty(cx));
-        if dirty {
-            if let Some(a) = self.settings.ai.as_mut() {
-                a.confirm_close = true;
-            }
+        if self.settings_dirty(cx) {
+            self.settings.confirm_close = true;
             cx.notify();
         } else {
             self.close_settings(cx);
         }
     }
 
-    /// 열린 고르기 판, 확인 창부터 닫는다. 닫은 게 있으면 true
     pub(crate) fn ai_escape(&mut self) -> bool {
+        if std::mem::take(&mut self.settings.confirm_close) {
+            return true;
+        }
         let Some(a) = self.settings.ai.as_mut() else {
             return false;
         };
-        if a.confirm_close {
-            a.confirm_close = false;
-            return true;
-        }
         if a.model_open || a.lang_open {
             a.model_open = false;
             a.lang_open = false;
@@ -954,14 +954,12 @@ impl Spike {
 
     /// 저장 안 한 변경 확인 — 버리는 쪽만 빨강
     pub(crate) fn settings_unsaved_modal(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.settings.open || !self.settings.ai.as_ref().is_some_and(|a| a.confirm_close) {
+        if !self.settings.open || !self.settings.confirm_close {
             return None;
         }
         let keep = || {
             cx.listener(|this, _, _, cx| {
-                if let Some(a) = this.settings.ai.as_mut() {
-                    a.confirm_close = false;
-                }
+                this.settings.confirm_close = false;
                 cx.notify();
             })
         };

@@ -11,16 +11,17 @@ use gpui_kit::*;
 use crate::Spike;
 use crate::assets::icon;
 use crate::day_card::{Tag, button, primary_button};
-use crate::note_ai_view::{Prompt, field_label, hint, load_prompts};
+use crate::note_ai_view::{
+    Note, PROMPTS_KEY, Prompt, editable_prompts, field_label, hint, note_box,
+};
 use crate::settings_view::set_section;
 use crate::theme::Tokens;
 use crate::tip::tip;
 
-const KEY: &str = "note_ai_prompts";
-
 pub struct PromptEdit {
     pub id: String,
     pub is_new: bool,
+    error: Option<String>,
     pub name: Entity<InputState>,
     pub text: Entity<TextareaState>,
 }
@@ -41,12 +42,13 @@ pub fn prompt_name(p: &Prompt) -> String {
     }
 }
 
-pub fn save_prompts(db: &amber_gpui::db::Db, list: &[Prompt]) {
+fn save_prompts(db: &amber_gpui::db::Db, list: &[Prompt]) -> Result<(), String> {
     let arr: Vec<serde_json::Value> = list
         .iter()
         .map(|p| serde_json::json!({ "id": p.id, "label": p.label, "text": p.text }))
         .collect();
-    amber_gpui::prefs::set(db, KEY, &serde_json::Value::from(arr).to_string());
+    amber_gpui::concepts::set_setting(db, PROMPTS_KEY, &serde_json::Value::from(arr).to_string())
+        .map_err(|_| t("settings.saveFailed"))
 }
 
 impl Spike {
@@ -83,6 +85,7 @@ impl Spike {
         self.settings.prompt_edit = Some(PromptEdit {
             id,
             is_new,
+            error: None,
             name,
             text: body,
         });
@@ -97,7 +100,7 @@ impl Spike {
     }
 
     fn prompt_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(e) = self.settings.prompt_edit.as_ref() else {
+        let Some(e) = self.settings.prompt_edit.as_mut() else {
             return;
         };
         let text = amber_gpui::vault::js_trim(&e.text.read(cx).value()).to_string();
@@ -115,22 +118,33 @@ impl Spike {
             label,
             text,
         };
-        let mut list = load_prompts(&self.db);
-        if e.is_new {
-            list.push(updated);
-        } else {
-            for p in list.iter_mut() {
-                if p.id == updated.id {
-                    *p = updated.clone();
+        let result = editable_prompts(&self.db)
+            .map_err(|_| t("settings.loadFailed"))
+            .and_then(|mut list| {
+                if e.is_new {
+                    list.push(updated);
+                } else if let Some(p) = list.iter_mut().find(|p| p.id == updated.id) {
+                    *p = updated;
+                } else {
+                    return Err(t("settings.loadFailed"));
                 }
-            }
+                save_prompts(&self.db, &list)
+            });
+        if let Err(message) = result {
+            e.error = Some(message);
+            cx.notify();
+            return;
         }
-        save_prompts(&self.db, &list);
+        self.settings.prompt_error = None;
         self.prompt_cancel(window, cx);
     }
 
     pub(crate) fn prompts_tab(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let list = load_prompts(&self.db);
+        let Ok(list) = editable_prompts(&self.db) else {
+            return note_box(Note::Error, k)
+                .tag("prompt-load-failed")
+                .child(t("settings.loadFailed"));
+        };
         let desc = format!(
             "{}{}{}",
             t("settings.prompts.desc.pre"),
@@ -147,7 +161,10 @@ impl Spike {
             Some(desc),
             Some(action.into_any_element()),
         )
-        .tag("set-prompts");
+        .tag("set-prompts")
+        .when_some(self.settings.prompt_error.clone(), |d, msg| {
+            d.child(note_box(Note::Error, k).child(msg))
+        });
         if list.is_empty() {
             return sec.child(
                 div()
@@ -288,7 +305,14 @@ impl Spike {
             } else {
                 "settings.prompt.editTitle"
             }),
-            body.into_any_element(),
+            body.when_some(e.error.clone(), |d, msg| {
+                d.child(
+                    note_box(Note::Error, k)
+                        .tag("prompt-save-failed")
+                        .child(msg),
+                )
+            })
+            .into_any_element(),
             vec![
                 button("set-prompt-cancel", k, false, false)
                     .child(t("common.cancel"))
@@ -317,11 +341,13 @@ impl Spike {
             }),
             cx.listener(|this, _, _, cx| {
                 if let Some((id, _)) = this.settings.prompt_del.take() {
-                    let list: Vec<Prompt> = load_prompts(&this.db)
-                        .into_iter()
-                        .filter(|p| p.id != id)
-                        .collect();
-                    save_prompts(&this.db, &list);
+                    this.settings.prompt_error = editable_prompts(&this.db)
+                        .map_err(|_| t("settings.loadFailed"))
+                        .and_then(|mut list| {
+                            list.retain(|p| p.id != id);
+                            save_prompts(&this.db, &list)
+                        })
+                        .err();
                 }
                 cx.notify();
             }),

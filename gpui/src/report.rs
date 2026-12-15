@@ -138,6 +138,7 @@ pub struct ReportConfig {
 }
 
 pub fn save_report_config(db: &Db, c: &ReportConfig) -> Result<()> {
+    let tx = db.conn.unchecked_transaction()?;
     let flag = |b: bool| if b { "1" } else { "0" };
     for (key, value) in [
         ("report_onboarded", flag(c.onboarded).to_string()),
@@ -156,7 +157,7 @@ pub fn save_report_config(db: &Db, c: &ReportConfig) -> Result<()> {
     ] {
         set_setting(db, key, &value)?;
     }
-    Ok(())
+    tx.commit()
 }
 
 pub fn get_report(db: &Db, date: &str) -> Result<Option<Row>> {

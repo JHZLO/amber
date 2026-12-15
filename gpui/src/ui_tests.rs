@@ -4894,9 +4894,8 @@ fn the_ai_tab_picks_a_cli_and_saves_on_save(cx: &mut TestAppContext) {
             "직접 입력"
         );
     });
-    // 닫기 — 친 게 있으면 먼저, 그다음 저장 안 한 변경이 있으면 묻는다
+    // 직접 입력과 값 변경이 겹쳐도 확인은 한 번만 한다.
     ui.simulate_keystrokes("escape");
-    discard_typed(&mut ui);
     ui.run_until_parked();
     assert!(
         ui.debug_bounds("set-unsaved-keep").is_some(),
@@ -4956,6 +4955,63 @@ fn the_appearance_tab_applies_theme_now_and_asks_before_language(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn settings_keep_drafts_on_write_failure_and_reject_invalid_prompts(cx: &mut TestAppContext) {
+    let db = seeded("draft-failure", &[]);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    let run = |ui: &mut VisualTestContext, sql: &str| {
+        ui.update(|_, cx| spike().read(cx).db.conn.execute_batch(sql).unwrap());
+    };
+    ui.update(|_, cx| spike().update(cx, |s, _| s.settings.probe = std::rc::Rc::new(ai_fake())));
+    click(&mut ui, "app.rail.settings");
+    click(&mut ui, "set-ai-card-codex");
+    click(&mut ui, "set-tab-prompts");
+    click(&mut ui, "set-prompt-new");
+    click(&mut ui, "set-prompt-text");
+    ui.simulate_input("draft");
+    run(&mut ui, "PRAGMA query_only=ON");
+    click(&mut ui, "set-prompt-save");
+    assert!(ui.debug_bounds("prompt-save-failed").is_some());
+    run(&mut ui, "PRAGMA query_only=OFF");
+    click(&mut ui, "set-prompt-save");
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    assert_eq!(crate::note_ai_view::load_prompts(&d)[0].text, "draft");
+    click(&mut ui, "set-prompt-new");
+    click(&mut ui, "set-prompt-text");
+    ui.simulate_input("other");
+    amber_gpui::concepts::set_setting(&d, "note_ai_prompts", "[{}]").unwrap();
+    click(&mut ui, "set-prompt-save");
+    assert!(ui.debug_bounds("prompt-save-failed").is_some());
+    assert_eq!(
+        amber_gpui::prefs::get(&d, "note_ai_prompts").unwrap(),
+        "[{}]"
+    );
+    click(&mut ui, "set-prompt-cancel");
+    assert!(ui.debug_bounds("prompt-load-failed").is_some());
+    run(
+        &mut ui,
+        "CREATE TEMP TRIGGER deny BEFORE INSERT ON settings WHEN new.key='ai_onboarded' BEGIN SELECT RAISE(ABORT, 'busy'); END;",
+    );
+    click(&mut ui, "set-save");
+    assert!(ui.debug_bounds("set-save-error").is_some());
+    assert!(
+        amber_gpui::ai_config::load_config(&d)
+            .unwrap()
+            .provider
+            .is_none()
+    );
+    run(&mut ui, "DROP TRIGGER deny");
+    click(&mut ui, "set-save");
+    assert_eq!(
+        amber_gpui::ai_config::load_config(&d)
+            .unwrap()
+            .provider
+            .as_deref(),
+        Some("codex")
+    );
+}
+
+#[gpui_kit::test]
 fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
     let db = seeded("settings-prompts", &[]);
     let mut ui = open(cx, &db);
@@ -5009,10 +5065,11 @@ fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
     ui.simulate_input("Examples");
     click(&mut ui, "set-prompt-save");
     assert_eq!(saved(&db)[0].label, "Examples");
-    // Esc 는 편집기만 닫는다(설정에서 친 게 있어 먼저 묻는다 — 창을 닫을 때까지 남는다)
+    // 저장한 편집기의 입력 기록은 다음 편집기에 남지 않는다.
     click(&mut ui, "set-prompt-new");
     ui.simulate_keystrokes("escape");
-    discard_typed(&mut ui);
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("dirty-keep").is_none());
     ui.run_until_parked();
     assert!(
         ui.debug_bounds("set-tab-prompts").is_some(),
@@ -5169,6 +5226,10 @@ fn first_run_onboarding_connects_the_detected_cli_or_skips(cx: &mut TestAppConte
     ui.simulate_keystrokes("cmd-2");
     ui.update(|_, cx| assert!(spike().read(cx).section != crate::Section::Notes));
     click(&mut ui, "onb-card-codex");
+    ui.update(|_, cx| spike().read(cx).db.conn.execute_batch("PRAGMA query_only=ON").unwrap());
+    click(&mut ui, "onb-connect");
+    assert!(ui.debug_bounds("onb-save-failed").is_some());
+    ui.update(|_, cx| spike().read(cx).db.conn.execute_batch("PRAGMA query_only=OFF").unwrap());
     click(&mut ui, "onb-connect");
     let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
     let c = amber_gpui::ai_config::load_config(&d).unwrap();

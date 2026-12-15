@@ -83,19 +83,25 @@ pub fn connect_provider(
     cli_path: &str,
     model: Option<&str>,
 ) -> Result<AppConfig> {
+    let tx = db.conn.unchecked_transaction()?;
     set_setting(db, "ai_provider", provider)?;
     set_setting(db, "ai_onboarded", "1")?;
     set_setting(db, &path_key(provider), crate::vault::js_trim(cli_path))?;
     if let Some(m) = model {
         set_setting(db, &model_key(provider), m)?;
     }
-    load_config(db)
+    let saved = load_config(db)?;
+    tx.commit()?;
+    Ok(saved)
 }
 
 /// AI 없이 쓰기(온보딩 건너뛰기)
 pub fn skip_ai_onboarding(db: &Db) -> Result<AppConfig> {
+    let tx = db.conn.unchecked_transaction()?;
     set_setting(db, "ai_onboarded", "1")?;
-    load_config(db)
+    let saved = load_config(db)?;
+    tx.commit()?;
+    Ok(saved)
 }
 
 /// 설정 화면 저장 — 언어는 제공자와 무관하게 먼저(미연결에서도 고를 수 있다)
@@ -108,6 +114,16 @@ pub fn save_config(db: &Db, c: &AppConfig) -> Result<()> {
     set_setting(db, &path_key(p), crate::vault::js_trim(&c.cli_path))?;
     set_setting(db, &model_key(p), &c.model)?;
     Ok(())
+}
+
+/// 설정에서 제공자를 골라 저장하면 연결과 온보딩 완료를 함께 반영한다.
+pub fn save_settings(db: &Db, c: &AppConfig) -> Result<()> {
+    let tx = db.conn.unchecked_transaction()?;
+    save_config(db, c)?;
+    if c.provider.is_some() {
+        set_setting(db, "ai_onboarded", "1")?;
+    }
+    tx.commit()
 }
 
 /// AI 응답 언어 — 'auto' 면 화면 언어

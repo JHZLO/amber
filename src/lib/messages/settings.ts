@@ -6,6 +6,14 @@
 const ko = {
   // 설정 모달 공통
   "settings.title": "설정",
+  "settings.loadFailed": "설정을 불러오지 못했어요. 다시 열어 주세요.",
+  "settings.saveFailed": "저장하지 못했어요. 다시 시도해 주세요.",
+  "settings.aiSaveFailed": "AI 설정을 저장하지 못했어요. 다시 시도해 주세요.",
+  "settings.reportSaveFailed": "리포트 설정을 저장하지 못했어요.",
+  "settings.saveAi": "AI 설정 저장",
+  "settings.retry": "다시 시도",
+  "settings.skipFailed": "선택을 저장하지 못했어요. 한 번 더 건너뛰면 이번에만 AI 없이 사용해요.",
+  "settings.autosave": "변경 즉시 저장돼요.",
   "settings.tab.ai": "AI",
   "settings.tab.prompts": "프롬프트",
   "settings.tab.report": "데일리 리포트",
@@ -178,6 +186,14 @@ const ko = {
 
 const en: Record<keyof typeof ko, string> = {
   "settings.title": "Settings",
+  "settings.loadFailed": "Could not load settings. Please reopen this section.",
+  "settings.saveFailed": "Could not save. Please try again.",
+  "settings.aiSaveFailed": "Could not save AI settings. Please try again.",
+  "settings.reportSaveFailed": "Could not save report settings.",
+  "settings.saveAi": "Save AI settings",
+  "settings.retry": "Retry",
+  "settings.skipFailed": "Could not save your choice. Skip again to continue without AI for this session.",
+  "settings.autosave": "Changes are saved immediately.",
   "settings.tab.ai": "AI",
   "settings.tab.prompts": "Prompts",
   "settings.tab.report": "Daily report",

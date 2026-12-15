@@ -26,6 +26,7 @@ pub struct Onboarding {
     pub detected: Vec<Cli>,
     pub selected: Option<String>,
     pub busy: bool,
+    save_error: Option<&'static str>,
 }
 
 impl Spike {
@@ -40,6 +41,7 @@ impl Spike {
             detected: Vec::new(),
             selected: None,
             busy: false,
+            save_error: None,
         });
         let rx = self.settings.probe.ai_clis();
         cx.spawn(async move |this, cx| {
@@ -69,8 +71,11 @@ impl Spike {
         else {
             return;
         };
-        let _ = ai_config::connect_provider(&self.db, &cli.id, &cli.path, None);
-        self.onboarding = None;
+        if ai_config::connect_provider(&self.db, &cli.id, &cli.path, None).is_ok() {
+            self.onboarding = None;
+        } else if let Some(o) = self.onboarding.as_mut() {
+            o.save_error = Some("settings.saveFailed");
+        }
         cx.notify();
     }
 
@@ -79,8 +84,16 @@ impl Spike {
         if self.onboarding.as_ref().is_some_and(|o| o.busy) {
             return;
         }
-        let _ = ai_config::skip_ai_onboarding(&self.db);
-        self.onboarding = None;
+        if self
+            .onboarding
+            .as_ref()
+            .is_some_and(|o| o.save_error == Some("settings.skipFailed"))
+            || ai_config::skip_ai_onboarding(&self.db).is_ok()
+        {
+            self.onboarding = None;
+        } else if let Some(o) = self.onboarding.as_mut() {
+            o.save_error = Some("settings.skipFailed");
+        }
         cx.notify();
     }
 
@@ -227,6 +240,13 @@ impl Spike {
             body = body.child(grid);
         }
         body = body.child(hint(t("settings.onb.laterHint"), k).mt(px(12.)));
+        if let Some(key) = o.save_error {
+            body = body.child(
+                crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                    .tag("onb-save-failed")
+                    .child(t(key)),
+            );
+        }
         let off = o.busy || o.selected.is_none() || o.detecting;
         Some(crate::dialog::shell_split(
             k,

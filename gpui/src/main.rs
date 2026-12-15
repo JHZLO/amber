@@ -1061,15 +1061,19 @@ impl Render for Spike {
                             s.focus.focus(w, cx);
                         });
                     } else if this.settings.prompt_edit.is_some() {
-                        this.esc_close("settings", window, cx, |s, w, cx| s.prompt_cancel(w, cx));
+                        this.esc_close("settings-prompt", window, cx, |s, w, cx| {
+                            s.prompt_cancel(w, cx)
+                        });
                     } else if this.settings.lang_pending.take().is_some()
                         || std::mem::take(&mut this.settings.theme_open)
                         || std::mem::take(&mut this.settings.lang_open)
                     {
                     } else if !this.ai_escape() && !this.close_settings_menu() {
-                        this.esc_close("settings", window, cx, |s, _, cx| {
-                            s.request_close_settings(cx)
-                        });
+                        if this.settings_dirty(cx) {
+                            this.request_close_settings(cx);
+                        } else {
+                            this.esc_close("settings", window, cx, |s, _, cx| s.close_settings(cx));
+                        }
                     }
                     cx.stop_propagation();
                     cx.notify();

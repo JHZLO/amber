@@ -71,28 +71,51 @@ pub struct AiModal {
     diff: Option<(u64, Rc<(Vec<Row>, usize, usize)>)>,
 }
 
-/// lib/prompts.ts loadPrompts — settings 의 note_ai_prompts(JSON 배열). 깨진 값은 거른다
+pub(crate) const PROMPTS_KEY: &str = "note_ai_prompts";
+
+impl Prompt {
+    fn parse(p: &serde_json::Value) -> Option<Self> {
+        let id = p.get("id")?.as_str()?;
+        let text = p.get("text")?.as_str()?;
+        let label = match p.get("label") {
+            Some(serde_json::Value::String(s)) => s.clone(),
+            None | Some(serde_json::Value::Null) => String::new(),
+            Some(v) => v.to_string(),
+        };
+        Some(Prompt {
+            id: id.into(),
+            label,
+            text: text.into(),
+        })
+    }
+}
+
+fn prompt_values(db: &amber_gpui::db::Db) -> Result<Vec<serde_json::Value>, ()> {
+    match amber_gpui::concepts::get_setting(db, PROMPTS_KEY).map_err(|_| ())? {
+        Some(raw) => serde_json::from_str(&raw).map_err(|_| ()),
+        None => Ok(Vec::new()),
+    }
+}
+
 pub fn load_prompts(db: &amber_gpui::db::Db) -> Vec<Prompt> {
-    let Some(raw) = amber_gpui::prefs::get(db, "note_ai_prompts") else {
-        return Vec::new();
-    };
-    let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return Vec::new();
-    };
-    arr.iter()
-        .filter_map(|p| {
-            let id = p.get("id")?.as_str()?;
-            let text = p.get("text")?.as_str()?;
-            let label = match p.get("label") {
-                Some(serde_json::Value::String(s)) => s.clone(),
-                None | Some(serde_json::Value::Null) => String::new(),
-                Some(v) => v.to_string(),
-            };
-            Some(Prompt {
-                id: id.into(),
-                label,
-                text: text.into(),
-            })
+    prompt_values(db)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Prompt::parse)
+        .collect()
+}
+
+// 편집은 목록 전체를 다시 쓰므로 읽지 못한 항목을 건너뛰면 안 된다.
+pub(crate) fn editable_prompts(db: &amber_gpui::db::Db) -> Result<Vec<Prompt>, ()> {
+    let mut seen = std::collections::HashSet::new();
+    prompt_values(db)?
+        .iter()
+        .map(|v| {
+            let p = Prompt::parse(v).ok_or(())?;
+            if p.id.is_empty() || !seen.insert(p.id.clone()) {
+                return Err(());
+            }
+            Ok(p)
         })
         .collect()
 }

@@ -56,6 +56,10 @@ const TABS: [(Tab, &str, &str, &str); 6] = [
 
 pub struct SettingsUi {
     pub open: bool,
+    pub confirm_close: bool,
+    pub prompt_error: Option<String>,
+    pub ai_load_failed: bool,
+    pub report_load_failed: bool,
     pub tab: Tab,
     /// 리포트 칸 — 칸이 처음 보일 때 만든다(입력칸은 창이 있어야 만들어진다), 닫으면 버린다
     pub rep: Option<RepSettings>,
@@ -95,6 +99,10 @@ impl Default for SettingsUi {
     fn default() -> Self {
         SettingsUi {
             open: false,
+            confirm_close: false,
+            prompt_error: None,
+            ai_load_failed: false,
+            report_load_failed: false,
             tab: Tab::Ai,
             rep: None,
             ai: None,
@@ -129,6 +137,10 @@ impl Default for SettingsUi {
 impl Spike {
     pub(crate) fn open_settings(&mut self, cx: &mut Context<Self>) {
         self.settings.open = true;
+        self.settings.confirm_close = false;
+        self.settings.prompt_error = None;
+        self.settings.ai_load_failed = false;
+        self.settings.report_load_failed = false;
         self.settings.tab = Tab::Ai;
         self.settings.rep = None;
         self.settings.ai = None;
@@ -154,10 +166,14 @@ impl Spike {
 
     /// 그리기 전에 — 보이는 칸의 상태를 만든다(창이 필요하다)
     pub(crate) fn prepare_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings.open && self.settings.ai.is_none() {
+        if self.settings.open && self.settings.ai.is_none() && !self.settings.ai_load_failed {
             self.mount_ai_tab(window, cx);
         }
-        if self.settings.open && self.settings.tab == Tab::Report && self.settings.rep.is_none() {
+        if self.settings.open
+            && self.settings.tab == Tab::Report
+            && self.settings.rep.is_none()
+            && !self.settings.report_load_failed
+        {
             self.mount_report_settings(window, cx);
         }
         self.sync_report_settings(window, cx);
@@ -233,6 +249,10 @@ impl Spike {
                         cx.notify();
                     }))
             }));
+        let ai_dirty = self.settings.ai.as_ref().is_some_and(|a| a.dirty(cx));
+        let report_failed = self.settings.rep.as_ref().is_some_and(|r| r.save_failed);
+        let load_failed = (cur == Tab::Ai && self.settings.ai_load_failed)
+            || (cur == Tab::Report && self.settings.report_load_failed);
         let pane = div()
             .id("set-pane")
             .tag("set-pane")
@@ -258,17 +278,80 @@ impl Spike {
                     .child(msg),
                 )
             })
+            .when(load_failed, |d| {
+                d.child(
+                    crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                        .child(t("settings.loadFailed"))
+                        .child(
+                            button("set-reload", k, false, false)
+                                .child(t("settings.retry"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.settings.ai_load_failed = false;
+                                    this.settings.report_load_failed = false;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+            })
             .when(cur == Tab::Ai, |d| d.child(self.settings_ai_tab(k, cx)))
             .when(cur == Tab::Prompts, |d| d.child(self.prompts_tab(k, cx)))
             .when(cur == Tab::Databases, |d| {
                 d.child(self.databases_tab(k, cx))
             })
             .when(cur == Tab::Cli, |d| d.child(self.cli_tab(k, cx)))
-            .when(cur == Tab::Report, |d| d.child(self.report_settings(k, cx)))
+            .when(cur == Tab::Report && !load_failed, |d| {
+                d.when(!report_failed, |d| {
+                    d.child(crate::note_ai_view::hint(t("settings.autosave"), k).mb(px(8.)))
+                })
+                .child(self.report_settings(k, cx))
+            })
             .when(cur == Tab::Appearance, |d| {
                 d.child(self.appearance_tab(k, cx))
             });
-        let body = div().size_full().flex().child(nav).child(pane);
+        let body = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .when(
+                report_failed
+                    || (ai_dirty && self.settings.ai.as_ref().is_some_and(|a| a.save_failed)),
+                |d| {
+                    d.child(
+                        crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                            .tag("set-save-error")
+                            .child(t(if report_failed {
+                                "settings.reportSaveFailed"
+                            } else {
+                                "settings.aiSaveFailed"
+                            }))
+                            .when(report_failed, |d| {
+                                d.child(
+                                    button("set-retry-report", k, false, false)
+                                        .child(t("settings.retry"))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.retry_report_settings(cx)
+                                        })),
+                                )
+                            }),
+                    )
+                },
+            )
+            .child(div().flex().flex_1().min_h_0().child(nav).child(pane));
+        let mut actions = vec![
+            button("set-close", k, false, false)
+                .child(t("common.close"))
+                .on_click(cx.listener(|this, _, _, cx| this.request_close_settings(cx))),
+        ];
+        if ai_dirty {
+            let disabled = report_failed || self.settings.ai.as_ref().is_some_and(|a| a.testing);
+            actions.push(
+                crate::day_card::primary_button("set-save", k, disabled)
+                    .child(t("settings.saveAi"))
+                    .when(!disabled, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| this.ai_save(cx)))
+                    }),
+            );
+        }
         let busy = self.settings.backing_up;
         Some(crate::dialog::shell_settings(
             k,
@@ -293,19 +376,7 @@ impl Spike {
                         b.on_click(cx.listener(|this, _, _, cx| this.pick_backup_folder(cx)))
                     }),
             ],
-            vec![
-                button("set-close", k, false, false)
-                    .child(t("common.close"))
-                    .on_click(cx.listener(|this, _, _, cx| this.request_close_settings(cx))),
-                {
-                    let testing = self.settings.ai.as_ref().is_some_and(|a| a.testing);
-                    crate::day_card::primary_button("set-save", k, testing)
-                        .child(t("common.save"))
-                        .when(!testing, |b| {
-                            b.on_click(cx.listener(|this, _, _, cx| this.ai_save(cx)))
-                        })
-                },
-            ],
+            actions,
             cx.listener(|this, _, _, cx| this.request_close_settings(cx)),
         ))
     }
