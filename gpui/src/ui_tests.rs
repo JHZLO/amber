@@ -5949,7 +5949,30 @@ fn only_the_top_dialog_handles_keys_over_a_fullscreen_diagram(cx: &mut TestAppCo
     assert!(ui.debug_bounds("set-close").is_none());
     assert!(canvas_state(&mut ui).4);
     ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
     assert!(!canvas_state(&mut ui).4);
+}
+
+#[gpui_kit::test]
+fn settings_takes_escape_from_the_focused_diagram_search(cx: &mut TestAppContext) {
+    let db = seeded("settings-over-find", &[]);
+    vault_diagram(&db, "a.mmd", "flowchart LR\n  A[Server] --> B[Client]\n");
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    click(&mut ui, "app.rail.diagrams");
+    click(&mut ui, "dtree-a.mmd");
+    canvas_state(&mut ui);
+    click(&mut ui, "dgm-search-btn");
+    ui.simulate_input("server");
+    ui.run_until_parked();
+    assert_eq!(search_state(&mut ui), Some((1, 0)));
+    ui.simulate_keystrokes("cmd-,");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("set-close").is_some());
+    ui.simulate_keystrokes("escape");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("set-close").is_none());
+    assert_eq!(search_state(&mut ui), Some((1, 0)));
 }
 
 #[gpui_kit::test]
@@ -5993,7 +6016,7 @@ fn the_connection_dialog_over_settings_closes_with_its_x(cx: &mut TestAppContext
     let db = seeded("conn-x", &[]);
     let mut ui = open(cx, &db);
     still(&mut ui);
-    ui.update(|_, cx| spike().update(cx, |s, cx| s.open_settings(cx)));
+    ui.update(|window, cx| spike().update(cx, |s, cx| s.open_settings(window, cx)));
     click(&mut ui, "set-tab-databases");
     click(&mut ui, "set-db-add");
     assert!(ui.update(|_, cx| spike().read(cx).erd.conn.is_some()));

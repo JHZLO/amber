@@ -1000,7 +1000,7 @@ impl Render for Spike {
                         return;
                     }
                     if key == "," {
-                        this.open_settings(cx);
+                        this.open_settings(window, cx);
                         cx.stop_propagation();
                         return;
                     }
@@ -1546,7 +1546,7 @@ impl Spike {
                     "settings",
                     false,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx))),
             )
     }
 }

@@ -369,14 +369,14 @@ impl Spike {
     }
 
     /// 생성 — 연결이 없거나 첫 설정 전이면 설정을 연다
-    fn report_generate(&mut self, regen: bool, cx: &mut Context<Self>) {
+    fn report_generate(&mut self, regen: bool, window: &mut Window, cx: &mut Context<Self>) {
         let key = self.report_key();
         let today = dates::today_str(chrono::Local::now().timestamp_millis());
         if self.reports.runs.running(&key) {
             return;
         }
         if crate::note_ai::ai_args(&self.db).is_none() {
-            self.open_settings(cx);
+            self.open_settings(window, cx);
             return;
         }
         let week = key.strip_prefix("w:").map(str::to_string);
@@ -390,7 +390,7 @@ impl Spike {
             }
             let rc = report::load_report_config(&self.db).unwrap_or_default();
             if rc["onboarded"].as_bool() != Some(true) {
-                self.open_settings(cx);
+                self.open_settings(window, cx);
                 return;
             }
         }
@@ -967,8 +967,10 @@ impl Spike {
                 if future {
                     b.tooltip(tip(t("report.futureNo"))).into_any_element()
                 } else {
-                    b.on_click(cx.listener(|this, _, _, cx| this.report_generate(false, cx)))
-                        .into_any_element()
+                    b.on_click(
+                        cx.listener(|this, _, window, cx| this.report_generate(false, window, cx)),
+                    )
+                    .into_any_element()
                 }
             }
             _ => div().into_any_element(),
@@ -1353,8 +1355,10 @@ impl Spike {
                 } else if off {
                     b.into_any_element()
                 } else {
-                    b.on_click(cx.listener(|this, _, _, cx| this.report_generate(false, cx)))
-                        .into_any_element()
+                    b.on_click(
+                        cx.listener(|this, _, window, cx| this.report_generate(false, window, cx)),
+                    )
+                    .into_any_element()
                 }
             }
             _ => div().into_any_element(),
@@ -1527,9 +1531,9 @@ impl Spike {
                         cancel(t("common.cancel")),
                         danger_button("report-ask-regen", k)
                             .child(t("report.regen"))
-                            .on_click(cx.listener(|this, _, _, cx| {
+                            .on_click(cx.listener(|this, _, window, cx| {
                                 this.reports.panel.ask = None;
-                                this.report_generate(true, cx);
+                                this.report_generate(true, window, cx);
                             })),
                     ],
                     close(),

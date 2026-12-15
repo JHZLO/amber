@@ -1868,12 +1868,12 @@ fn settings(s: &mut Shots) {
         ..GhState::default()
     };
     s.window
-        .update(&mut s.cx, |sp, _, cx| {
+        .update(&mut s.cx, |sp, window, cx| {
             // MCP 절은 claude 연결일 때만 — 찍기 데이터 폴더의 가짜 경로(실행하지 않는다)
             let _ =
                 amber_gpui::ai_config::connect_provider(&sp.db, "claude", "/usr/bin/true", None);
             sp.settings.probe = std::rc::Rc::new(fake(ok.clone()));
-            sp.open_settings(cx);
+            sp.open_settings(window, cx);
         })
         .unwrap();
     s.settle();
@@ -1908,14 +1908,14 @@ fn settings(s: &mut Shots) {
     s.settle();
     s.shot("settings-1b-report-bottom");
     s.window
-        .update(&mut s.cx, |sp, _, cx| {
+        .update(&mut s.cx, |sp, window, cx| {
             sp.settings.probe = std::rc::Rc::new(fake(GhState {
                 ok: false,
                 code: Some("GH_AUTH".into()),
                 ..ok.clone()
             }));
             sp.close_settings(cx);
-            sp.open_settings(cx);
+            sp.open_settings(window, cx);
             sp.settings.tab = crate::settings_view::Tab::Report;
         })
         .unwrap();

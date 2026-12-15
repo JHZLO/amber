@@ -131,7 +131,9 @@ impl Default for SettingsUi {
 }
 
 impl Spike {
-    pub(crate) fn open_settings(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // 아래 입력칸이 Esc를 먼저 받아 닫히지 않게 한다.
+        self.focus.focus(window, cx);
         self.settings.open = true;
         self.settings.confirm_close = false;
         self.settings.prompt_error = None;
