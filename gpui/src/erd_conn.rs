@@ -141,6 +141,10 @@ fn tls_label(v: &str) -> String {
 }
 
 impl ConnModal {
+    pub(crate) fn close_tls_menu(&mut self) -> bool {
+        std::mem::take(&mut self.tls_open)
+    }
+
     /// 닫기 전에 묻기(close_dirty)가 세는 입력칸
     pub(crate) fn field_ids(&self) -> Vec<EntityId> {
         let mut ids = vec![

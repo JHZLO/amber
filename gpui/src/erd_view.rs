@@ -1665,7 +1665,7 @@ impl Spike {
     /// 캔버스 — 웹뷰가 이 자리에 뜬다. 자리는 그릴 때마다 맞추고, 덮는 창(대화 상자)이 있으면 숨긴다
     fn erd_canvas(&self, _k: &Tokens, _window: &Window, cx: &mut Context<Self>) -> Div {
         let me = cx.entity().downgrade();
-        let covered = self.erd_web_covered();
+        let covered = self.shielded();
         div()
             .tag("erd-canvas")
             .relative()
@@ -1695,11 +1695,6 @@ impl Spike {
                 )
                 .size_full(),
             )
-    }
-
-    /// 앱이 ERD 판 위에 띄운 것(대화 상자, 연결 모달) — 웹뷰는 창 위에 뜬 NSView 라 그 위를 덮으니 그동안 숨긴다
-    fn erd_web_covered(&self) -> bool {
-        self.erd.conn.is_some() || self.erd.confirm_disconnect.is_some() || self.erd.confirm_legacy
     }
 }
 

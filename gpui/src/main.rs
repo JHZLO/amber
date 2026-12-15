@@ -782,22 +782,16 @@ impl Render for Spike {
         let db_modals = [self.db_delete_modal(&k, cx), self.db_password_modal(&k, cx)];
         let settings_unsaved = self.settings_unsaved_modal(&k, cx);
         let search_modal = self.search_modal(&k, cx);
-        // 연결 모달은 설정 › 데이터베이스에서도 뜬다
-        let (erd_full, erd_modal, erd_confirm) = if self.section == Section::Erd {
+        let (erd_full, erd_confirm) = if self.section == Section::Erd {
             (
                 self.erd_fullscreen(&k, window, cx),
-                self.erd_conn_view(&k, window, cx),
                 self.erd_confirm_view(&k, cx),
             )
         } else {
-            (None, None, None)
+            (None, None)
         };
-        // 설정 위에 겹쳐 뜬다(나중에 그린 것이 위)
-        let erd_conn_over = if self.settings.open && self.section != Section::Erd {
-            self.erd_conn_view(&k, window, cx)
-        } else {
-            None
-        };
+        // 어느 탭에서 열어도 연결 창은 설정 위에 한 번만 그린다.
+        let erd_conn = self.erd_conn_view(&k, window, cx);
         let (ai_modal, span_modal) = if self.section == Section::Notes {
             (self.ai_modal_view(&k, cx), self.span_modal_view(&k, cx))
         } else {
@@ -1040,7 +1034,7 @@ impl Render for Spike {
                 if e.keystroke.key == "escape"
                     && let Some(m) = this.erd.conn.as_mut()
                 {
-                    if !m.busy {
+                    if !m.close_tls_menu() && !m.busy {
                         this.esc_close("erd-conn", window, cx, |s, w, cx| {
                             s.close_conn_modal(w, cx)
                         });
@@ -1329,7 +1323,6 @@ impl Render for Spike {
             .children(dgm_prompt)
             .children(dgm_ai)
             .children(erd_full)
-            .children(erd_modal)
             .children(erd_confirm)
             .children(report_modal)
             .children(settings_modal)
@@ -1339,7 +1332,7 @@ impl Render for Spike {
             .children(lang_confirm)
             .children(prompt_del)
             .children(db_modals.into_iter().flatten())
-            .children(erd_conn_over)
+            .children(erd_conn)
             .children(onboarding)
             .children(auth)
             .children(search_modal)

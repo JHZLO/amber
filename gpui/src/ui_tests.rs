@@ -5357,6 +5357,42 @@ fn wheeling_over_the_side_column_folds_it_to_the_timetable_and_back(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn settings_connection_is_interactive_over_every_section(cx: &mut TestAppContext) {
+    let db = seeded("conn-over", &[]);
+    seed_erd(&db);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    for tab in [
+        "app.rail.todo",
+        "app.rail.notes",
+        "app.rail.diagrams",
+        "app.rail.erd",
+    ] {
+        click(&mut ui, tab);
+        click(&mut ui, "app.rail.settings");
+        click(&mut ui, "set-tab-databases");
+        click(&mut ui, "set-db-add");
+        click(&mut ui, "erd-conn-path-password");
+        click(&mut ui, "erd-conn-host");
+        ui.simulate_input("x");
+        click(&mut ui, "erd-conn-tls");
+        assert!(ui.debug_bounds("erd-conn-menu-0").is_some());
+        ui.simulate_keystrokes("escape");
+        ui.run_until_parked();
+        assert!(ui.debug_bounds("erd-conn-menu-0").is_none());
+        assert!(ui.debug_bounds("dirty-keep").is_none());
+        assert!(ui.debug_bounds("erd-conn-host").is_some());
+        ui.simulate_keystrokes("escape");
+        discard_typed(&mut ui);
+        click(&mut ui, "set-db-edit-1");
+        click(&mut ui, "erd-conn-edit-where");
+        click(&mut ui, "erd-conn-cancel");
+        assert!(ui.update(|_, cx| spike().read(cx).erd.conn.is_none()));
+        click(&mut ui, "set-close");
+    }
+}
+
+#[gpui_kit::test]
 fn the_connection_dialog_over_settings_closes_with_its_x(cx: &mut TestAppContext) {
     let db = seeded("conn-x", &[]);
     let mut ui = open(cx, &db);
