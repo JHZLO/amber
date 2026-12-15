@@ -4576,6 +4576,20 @@ fn report_trash_failure_keeps_the_file_available(_cx: &mut TestAppContext) {
     let saved = week.load(&d).unwrap().unwrap();
     assert_eq!(saved.body, "body");
     assert!(saved.row.is_none());
+
+    week.save_generated(&d, "legacy", "[]".into(), None, "model".into(), None)
+        .unwrap()
+        .unwrap();
+    let file = amber_gpui::report::weekly_report_path_for(DATE);
+    std::fs::rename(d.at(&format!("vault/{file}")), d.at("vault/reports/old.md")).unwrap();
+    d.execute("UPDATE weekly_reports SET file_path = 'reports/old.md'", &[]).unwrap();
+    assert!(matches!(week.remove(&d), Err(RemoveError::Record(_))));
+    let kept = week.load(&d).unwrap().unwrap();
+    assert!(kept.row.is_some());
+    assert_eq!(kept.body, "legacy");
+    std::fs::remove_file(d.at(".trash")).unwrap();
+    assert!(week.remove(&d).is_ok());
+    assert!(week.load(&d).unwrap().is_none());
 }
 
 #[gpui_kit::test]

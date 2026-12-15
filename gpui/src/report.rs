@@ -464,10 +464,20 @@ impl<'a> Period<'a> {
                 )
             }
         };
-        db.execute(sql, &[text(date)])
-            .map_err(|e| RemoveError::Record(e.to_string()))?;
-        db.trash(&format!("{VAULT}/{path}"))
-            .map_err(RemoveError::FileLeft)
+        // 옛 주간 파일은 행이 유일한 경로 기록이라 휴지통 이동이 실패하면 행을 유지한다.
+        let record = |e: rusqlite::Error| RemoveError::Record(e.to_string());
+        let tx = (path != self.file(None))
+            .then(|| db.conn.unchecked_transaction())
+            .transpose()
+            .map_err(record)?;
+        db.execute(sql, &[text(date)]).map_err(record)?;
+        let trash = db.trash(&format!("{VAULT}/{path}"));
+        if let Some(tx) = tx {
+            trash.map_err(RemoveError::Record)?;
+            tx.commit().map_err(record)
+        } else {
+            trash.map_err(RemoveError::FileLeft)
+        }
     }
 }
 
