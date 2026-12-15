@@ -171,11 +171,39 @@ pub fn update_connection(db: &Db, id: i64, patch: &ConnectionPatch) -> Result<()
     Ok(())
 }
 
-/// 동기화 결과 기록. 성공이면 시각 갱신 + 에러 지움, 실패면 코드만 남긴다(문장은 화면이 만든다)
 /// deleteConnection 의 행 지우기 — 키체인과 스냅샷 폴더는 부르는 쪽이 같이 치운다
 pub fn delete_connection_row(db: &Db, id: i64) -> Result<()> {
     db.execute("DELETE FROM db_connections WHERE id = ?1", &[int(id)])
         .map(|_| ())
+}
+
+/// 키체인 응답을 기다리는 동안에는 SQLite 쓰기 잠금을 잡지 않는다.
+pub fn apply_profile_edit(
+    db: &Db,
+    profile: &DbConnection,
+    patch: &ConnectionPatch,
+    secret_changed: bool,
+) -> Result<()> {
+    let tx = db.conn.unchecked_transaction()?;
+    if !get_connection(db, profile.id)?.is_some_and(|row| row["ulid"] == profile.ulid) {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    update_connection(db, profile.id, patch)?;
+    if secret_changed {
+        record_password(db, profile.id, true)?;
+    }
+    tx.commit()
+}
+
+/// 키체인은 기존 항목을 지운 뒤 새로 만든다. 쓰기 실패 후에는 이전 값도 보장되지 않는다.
+pub fn record_password(db: &Db, id: i64, saved: bool) -> Result<()> {
+    let sql = if saved {
+        "UPDATE db_connections SET last_error = NULL WHERE id = ?1 AND last_error = 'KEYCHAIN_MISSING'"
+    } else {
+        "UPDATE db_connections SET last_error = 'KEYCHAIN_MISSING' WHERE id = ?1"
+    };
+    db.execute(sql, &[int(id)])?;
+    Ok(())
 }
 
 pub fn mark_sync(db: &Db, id: i64, error_code: Option<&str>) -> Result<()> {

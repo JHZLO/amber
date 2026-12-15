@@ -9,7 +9,9 @@ use std::rc::Rc;
 
 use amber_core::ai::AiError;
 use amber_core::dbconn::{DbProfile, DbTestResult};
-use amber_gpui::dbconn::{DbConnection, DbSchemaPref, env_label, folder_name_for};
+use amber_gpui::dbconn::{
+    self, ConnectionPatch, DbConnection, DbSchemaPref, env_label, folder_name_for,
+};
 use amber_gpui::i18n::{t, t_with};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
@@ -165,9 +167,9 @@ impl ConnModal {
     }
 
     fn pw_stored(&self) -> bool {
-        self.editing
-            .as_ref()
-            .is_some_and(|c| c.credential_command.is_empty())
+        self.editing.as_ref().is_some_and(|c| {
+            c.credential_command.is_empty() && c.last_error.as_deref() != Some("KEYCHAIN_MISSING")
+        })
     }
 
     fn schema_list(&self, cx: &App) -> Vec<String> {
@@ -627,7 +629,7 @@ impl Spike {
         folder
     }
 
-    /// 저장 — 편집은 행을 고치고 키체인을 맞춘다. 새 연결은 행을 만들고 비밀번호를 넣는다(못 넣으면 행을 되돌린다)
+    /// 기존 연결의 접속 정보는 키체인 변경이 성공한 뒤에만 갱신한다.
     pub(crate) fn conn_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(m) = self.erd.conn.as_ref() else {
             return;
@@ -666,81 +668,65 @@ impl Spike {
         let tested = m.test.is_some() || m.audit_touched;
         let editing = m.editing.clone();
         let db = self.erd_db();
-        let saved: Result<(DbConnection, Option<futures::channel::oneshot::Receiver<_>>), String> =
-            match &editing {
-                Some(c) => amber_gpui::dbconn::update_connection(
-                    &self.db,
-                    c.id,
-                    &amber_gpui::dbconn::ConnectionPatch {
-                        name: Some(name),
-                        env: Some(env),
-                        host: Some(host),
-                        port: Some(port as f64),
-                        username: Some(user),
-                        tls: Some(tls),
-                        credential_command: Some(command),
-                        // 확인을 안 했으면 스키마 목록은 손대지 않는다(이름만 고치는 길)
-                        schemas: tested.then_some(schemas),
-                        ..Default::default()
-                    },
-                )
-                .map_err(|e| e.to_string())
-                .and_then(|_| {
-                    // 계정 명령으로 바꿨으면 키체인의 비밀번호는 더 쓰지 않는다 — 남기지 않는다
-                    let rx = if by_command {
-                        pw_stored.then(|| db.secret_delete(c.ulid.clone()))
-                    } else if !password.is_empty() && (change_pw || !pw_stored) {
-                        Some(db.secret_set(c.ulid.clone(), password.clone()))
-                    } else {
-                        None
-                    };
-                    let fresh = amber_gpui::dbconn::get_connection(&self.db, c.id)
-                        .map_err(|e| e.to_string())?
-                        .and_then(|r| serde_json::from_value::<DbConnection>(r).ok())
-                        .ok_or_else(|| "connection vanished".to_string())?;
-                    Ok((fresh, rx))
-                }),
-                None => {
-                    let folder = self.conn_pick_folder(&name);
-                    amber_gpui::dbconn::create_connection(
-                        &self.db,
-                        &amber_gpui::dbconn::ConnectionInput {
-                            name,
-                            kind: "mysql".into(),
-                            env,
-                            host,
-                            port: port as f64,
-                            username: user,
-                            tls,
-                            credential_command: command,
-                            folder_path: folder,
-                            schemas,
-                        },
-                    )
+        let (saved, patch, rx) = match editing {
+            Some(c) => {
+                let patch = ConnectionPatch {
+                    name: Some(name),
+                    env: Some(env),
+                    host: Some(host),
+                    port: Some(port as f64),
+                    username: Some(user),
+                    tls: Some(tls),
+                    credential_command: Some(command),
+                    schemas: tested.then_some(schemas),
+                    ..Default::default()
+                };
+                let rx = if by_command {
+                    c.credential_command
+                        .is_empty()
+                        .then(|| db.secret_delete(c.ulid.clone()))
+                } else if !password.is_empty() && (change_pw || !pw_stored) {
+                    Some(db.secret_set(c.ulid.clone(), password))
+                } else {
+                    None
+                };
+                (c, Some(patch), rx)
+            }
+            None => {
+                let input = dbconn::ConnectionInput {
+                    folder_path: self.conn_pick_folder(&name),
+                    name,
+                    kind: "mysql".into(),
+                    env,
+                    host,
+                    port: port as f64,
+                    username: user,
+                    tls,
+                    credential_command: command,
+                    schemas,
+                };
+                let row = dbconn::create_connection(&self.db, &input)
                     .map_err(|e| e.to_string())
                     .and_then(|row| {
                         serde_json::from_value::<DbConnection>(row).map_err(|e| e.to_string())
-                    })
-                    .map(|c| {
-                        let rx =
-                            (!by_command).then(|| db.secret_set(c.ulid.clone(), password.clone()));
-                        (c, rx)
-                    })
-                }
-            };
-        let m = self.erd.conn.as_mut().unwrap();
-        let (saved, rx) = match saved {
-            Ok(x) => x,
-            Err(e) => {
-                m.error = Some(e);
-                return;
+                    });
+                let c = match row {
+                    Ok(c) => c,
+                    Err(e) => {
+                        self.erd.conn.as_mut().unwrap().error = Some(e);
+                        return;
+                    }
+                };
+                let rx = (!by_command).then(|| db.secret_set(c.ulid.clone(), password));
+                (c, None, rx)
             }
         };
+        let m = self.erd.conn.as_mut().unwrap();
         m.busy = true;
         m.tls_open = false;
         self.focus.focus(window, cx);
         m.error = None;
-        let is_new = editing.is_none();
+        let changing_secret = rx.is_some();
         m.task = Some(cx.spawn_in(window, async move |this, cx| {
             let secret = match rx {
                 Some(rx) => crate::ai::wait(rx, cx.background_executor().clone())
@@ -748,27 +734,52 @@ impl Spike {
                     .unwrap_or_else(|| Err(AiError::new("", t("settings.saveFailed")))),
                 None => Ok(()),
             };
-            // 비밀번호 없는 새 프로필은 쓸모가 없다 — 행을 되돌려 반쪽 상태를 남기지 않는다
-            if let Err(e) = secret {
-                if is_new {
-                    let undo = this.update(cx, |s, cx| s.erd_delete_connection(&saved, cx));
-                    if let Ok(undo) = undo {
-                        let _ = undo.await;
+            let _ = this.update_in(cx, |s, window, cx| {
+                let Some(m) = s.erd.conn.as_mut() else {
+                    return;
+                };
+                m.busy = false;
+                if let Err(e) = secret {
+                    let mut error = crate::ai::err_text(&e);
+                    if patch.is_none() {
+                        // 아직 동기화하지 않은 신규 행이다. 폴더나 다른 자격 증명은 건드리지 않는다.
+                        if dbconn::delete_connection_row(&s.db, saved.id).is_err() {
+                            m.editing = Some(saved.clone());
+                            m.change_pw = true;
+                            error = format!("{} {error}", t("erd.db.save.rowLeft"));
+                        }
                     }
-                }
-                let _ = this.update(cx, |s, cx| {
-                    if let Some(m) = s.erd.conn.as_mut() {
-                        m.busy = false;
-                        m.error = Some(crate::ai::err_text(&e));
+                    if m.editing.is_some() && !by_command && saved.credential_command.is_empty() {
+                        m.change_pw = true;
+                        if dbconn::record_password(&s.db, saved.id, false).is_err() {
+                            error = format!("{} {error}", t("erd.db.save.statusFailed"));
+                        } else if patch.is_some() {
+                            error = format!("{} {error}", t("erd.db.save.passwordFailed"));
+                        }
                     }
+                    m.error = Some(error);
                     s.load_erd();
                     cx.notify();
-                });
-                return;
-            }
-            let _ = this.update_in(cx, |s, window, cx| {
-                if let Some(m) = s.erd.conn.as_mut() {
-                    m.busy = false;
+                    return;
+                }
+                if let Some(patch) = patch {
+                    let result = dbconn::apply_profile_edit(&s.db, &saved, &patch, changing_secret);
+                    if let Err(e) = result {
+                        let mut error = e.to_string();
+                        if changing_secret {
+                            if saved.credential_command.is_empty() {
+                                m.change_pw = true;
+                                if dbconn::record_password(&s.db, saved.id, false).is_err() {
+                                    error = format!("{} {error}", t("erd.db.save.statusFailed"));
+                                }
+                            }
+                            error = format!("{} {error}", t("erd.db.save.profileFailed"));
+                        }
+                        m.error = Some(error);
+                        s.load_erd();
+                        cx.notify();
+                        return;
+                    }
                 }
                 s.close_conn_modal(window, cx);
                 // 저장되면 펼치고, 스냅샷이 없는 스키마를 채운다

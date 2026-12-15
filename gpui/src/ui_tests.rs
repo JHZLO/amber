@@ -458,13 +458,20 @@ fn a_failed_parent_recount_rolls_back_the_drop(cx: &mut TestAppContext) {
     let db = seeded("drop-recount", &[("a", None), ("b", None)]);
     let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
     todos::set_subtree_done(&d, 2, 1).unwrap();
-    d.conn.execute_batch("CREATE TRIGGER fail_parent BEFORE UPDATE OF done ON todos
-        WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'recount'); END;").unwrap();
+    d.conn
+        .execute_batch(
+            "CREATE TRIGGER fail_parent BEFORE UPDATE OF done ON todos
+        WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'recount'); END;",
+        )
+        .unwrap();
     let before = d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap();
     let mut ui = open(cx, &db);
     let grip = bounds(&mut ui, "grip-2").center();
     drag(&mut ui, "grip-2", point(grip.x + px(30.), grip.y));
-    assert_eq!(d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap(), before);
+    assert_eq!(
+        d.select("SELECT * FROM todos ORDER BY id", &[]).unwrap(),
+        before
+    );
 }
 
 #[gpui_kit::test]
@@ -4232,6 +4239,96 @@ fn probe(schemas: &[(&str, i64)]) -> amber_core::dbconn::DbTestResult {
             })
             .collect(),
     }
+}
+
+#[gpui_kit::test]
+fn a_rejected_password_does_not_apply_the_edited_profile(cx: &mut TestAppContext) {
+    let db = seeded("edit-keychain", &[]);
+    seed_erd(&db);
+    let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    let mut ui = open(cx, &db);
+    let fake = FakeDb::new(|_| Err(amber_core::ai::AiError::new("DB_REFUSED", "")));
+    fake.secret_response
+        .replace(Some(crate::erd_sync::ready(Err(
+            amber_core::ai::AiError::new("KEYCHAIN_DENIED", ""),
+        ))));
+    plug_db(&mut ui, fake);
+    click(&mut ui, "app.rail.erd");
+    click(&mut ui, "erd-edit-c1");
+    ui.simulate_keystrokes("cmd-a");
+    ui.simulate_input("Changed");
+    click(&mut ui, "erd-conn-edit-signin");
+    click(&mut ui, "erd-conn-change-pw");
+    click(&mut ui, "erd-conn-password");
+    ui.simulate_input("retry");
+    click(&mut ui, "erd-conn-save");
+    let row = || {
+        amber_gpui::dbconn::get_connection(&saved, 1)
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(row()["name"], "Local DB");
+    assert_eq!(row()["last_error"], "KEYCHAIN_MISSING");
+    assert!(ui.debug_bounds("erd-conn-password").is_some());
+    click(&mut ui, "erd-conn-save");
+    assert_eq!(row()["name"], "Changed");
+    assert!(row()["last_error"].is_null());
+    assert_eq!(
+        amber_gpui::dbconn::list_connections(&saved).unwrap().len(),
+        1
+    );
+}
+
+#[gpui_kit::test]
+fn a_new_profile_left_after_a_failed_undo_is_retried_in_place(cx: &mut TestAppContext) {
+    let db = seeded("create-keychain", &[]);
+    let saved = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    saved
+        .conn
+        .execute_batch(
+            "CREATE TRIGGER keep_profile BEFORE DELETE ON db_connections
+        BEGIN SELECT RAISE(ABORT, 'delete'); END;",
+        )
+        .unwrap();
+    let mut ui = open(cx, &db);
+    let mut fake = FakeDb::new(|_| Err(amber_core::ai::AiError::new("DB_REFUSED", "")));
+    fake.test = Box::new(|_, _, _| Ok(probe(&[("svc_a", 1)])));
+    fake.secret_response
+        .replace(Some(crate::erd_sync::ready(Err(
+            amber_core::ai::AiError::new("KEYCHAIN_DENIED", ""),
+        ))));
+    let calls = fake.secrets.clone();
+    plug_db(&mut ui, fake);
+    click(&mut ui, "app.rail.erd");
+    click(&mut ui, "erd-connect");
+    click(&mut ui, "erd-conn-path-password");
+    click(&mut ui, "erd-conn-continue");
+    click(&mut ui, "erd-conn-user");
+    ui.simulate_input("reader");
+    click(&mut ui, "erd-conn-password");
+    ui.simulate_input("pw");
+    click(&mut ui, "erd-conn-connect");
+    click(&mut ui, "erd-conn-continue");
+    ui.simulate_input("Shop DB");
+    click(&mut ui, "erd-conn-save");
+    let rows = || amber_gpui::dbconn::list_connections(&saved).unwrap();
+    assert_eq!(rows()[0]["last_error"], "KEYCHAIN_MISSING");
+    assert!(ui.update(|_, cx| {
+        spike()
+            .read(cx)
+            .erd
+            .conn
+            .as_ref()
+            .unwrap()
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("Only the profile")
+    }));
+    click(&mut ui, "erd-conn-save");
+    assert_eq!(rows().len(), 1);
+    assert_eq!(calls.borrow()[0].0, calls.borrow()[1].0);
+    assert!(ui.update(|_, cx| spike().read(cx).erd.conn.is_none()));
 }
 
 #[gpui_kit::test]

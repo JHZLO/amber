@@ -284,6 +284,13 @@ impl Spike {
                     return;
                 };
                 p.busy = false;
+                if let Err(e) =
+                    dbconn::record_password(&s.db, p.conn.id, matches!(&r, Some(Ok(()))))
+                {
+                    p.error = Some(format!("{} {e}", t("erd.db.save.statusFailed")));
+                    cx.notify();
+                    return;
+                }
                 match r {
                     Some(Ok(())) => {
                         s.settings.db_password = None;
