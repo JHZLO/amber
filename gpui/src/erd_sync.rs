@@ -441,6 +441,7 @@ impl Spike {
                         }
                         if s.erd.selected.as_ref().is_some_and(|(u, _)| *u == c.ulid) {
                             s.erd.selected = None;
+                            s.cancel_erd_reveal();
                             amber_gpui::prefs::set(&s.db, "amber.erd.selected", "null");
                         }
                         // 같은 이름으로 다시 연결하면 같은 폴더를 쓴다 — 지난 시도와 바뀐 것 기록을 비워 첫 동기화가 다시 돌게

@@ -131,22 +131,55 @@
   };
 
   var current = seed.code;
+  var loading = false;
+  var pendingTable = null;
   var queue = Promise.resolve();
+
+  // 같은 이름의 표가 이전 그림에도 있을 수 있다. 원문 채택과 배치 완료를 둘 다 확인한다.
+  function revealWhenReady() {
+    var viewport = byId("viewport");
+    if (!viewport || viewport.getAttribute("aria-busy") !== "false" || viewport.classList.contains("is-stale")) return;
+    if (loading) {
+      var workspace = JSON.parse(store.getItem("resin.documents.v1"));
+      var doc = workspace && workspace.documents.find(function (d) { return d.id === workspace.active; });
+      if (!doc || doc.state.code !== current) return;
+      loading = false;
+    }
+    if (pendingTable === null) return;
+    var table = pendingTable;
+    pendingTable = null;
+    var input = byId("palette-input");
+    if (!input) return;
+    if (!paletteOpen()) key("k", true);
+    input.value = table;
+    input.dispatchEvent(new Event("input"));
+    var rows = document.querySelectorAll("#palette-list .pal-row");
+    for (var i = 0; i < rows.length; i++) {
+      var n = rows[i].querySelector(".pal-name");
+      if (n && n.textContent === table) { rows[i].click(); return; }
+    }
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  }
+
   window.amber = {
     load: function (source, title) {
       if (title) fileTitle = fileName(title);
+      pendingTable = null;
       if (source === current) return;
       current = source;
+      loading = true;
       queue = queue.then(function () {
         return decode(lastHash).then(function (prev) {
           var next = Object.assign({}, initial, prev || {}, { code: source, related: null, service: null, base: null, view: {}, reading: false });
           return encode(next);
         }).then(function (hash) {
+          if (source !== current) return;
           lastHash = hash;
           location.hash = hash;
-          // 플레이그라운드가 새 원문을 받아 표를 다시 셀 때까지(찾기, 표 열기가 새 표를 보게)
-          return new Promise(function (r) { setTimeout(r, 400); });
+          revealWhenReady();
         });
+      }).catch(function () {
+        if (source === current) { current = null; pendingTable = null; }
       });
     },
     theme: setTheme,
@@ -154,28 +187,10 @@
       full = Boolean(on);
       document.dispatchEvent(new Event("fullscreenchange"));
     },
-    // 트리, 개요에서 고른 표 — 플레이그라운드의 찾기(⌘K)로 골라 정보창을 연다
+    cancelReveal: function () { pendingTable = null; },
     reveal: function (table) {
-      queue = queue.then(function () {
-        return new Promise(function (done) {
-          var tries = 0;
-          (function attempt() {
-            key("k", true);
-            var input = byId("palette-input");
-            input.value = table;
-            input.dispatchEvent(new Event("input"));
-            var rows = document.querySelectorAll("#palette-list .pal-row");
-            var hit = null;
-            for (var i = 0; i < rows.length; i++) {
-              var n = rows[i].querySelector(".pal-name");
-              if (n && n.textContent === table) { hit = rows[i]; break; }
-            }
-            if (hit) { hit.click(); return done(); }
-            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-            if (++tries < 30) setTimeout(attempt, 100); else done();
-          })();
-        });
-      });
+      pendingTable = table;
+      revealWhenReady();
     },
     find: function () { key("k", true); },
     // 맨 위의 대화 상자(Explore 등)는 합성 Esc 로 닫히지 않는다 — 직접 닫는다
@@ -200,6 +215,10 @@
   window.addEventListener("pointerdown", function () { post({ kind: "focus" }); }, true);
   document.addEventListener("DOMContentLoaded", function () {
     setTheme(seed.dark);
+    var viewport = byId("viewport");
+    if (viewport) new MutationObserver(revealWhenReady).observe(viewport, {
+      attributes: true, attributeFilter: ["aria-busy"],
+    });
   });
   window.addEventListener("load", function () { post({ kind: "ready" }); });
 })();

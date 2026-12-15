@@ -3684,7 +3684,7 @@ fn the_erd_overview_lists_tables_and_opens_one_in_the_erd(cx: &mut TestAppContex
     // 행을 누르면 ERD 보기로 돌아가 그 표의 패널
     click(&mut ui, "erd-ov-users");
     assert!(ui.debug_bounds("erd-canvas").is_some());
-    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.revealed.as_deref(), Some("users")));
+    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.pending_table.as_deref(), Some("users")));
 }
 
 #[gpui_kit::test]
@@ -3709,7 +3709,7 @@ fn finding_in_the_erd_tree_filters_and_opens_a_table(cx: &mut TestAppContext) {
     // Enter — 표를 열고 찾기를 닫는다
     ui.simulate_keystrokes("enter");
     assert!(!erd_drawn(&mut ui).is_empty());
-    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.revealed.as_deref(), Some("users")));
+    ui.update(|_, cx| assert_eq!(spike().read(cx).erd.pending_table.as_deref(), Some("users")));
     ui.update(|_, cx| assert!(spike().read(cx).erd.tree_find.is_none()));
     // 임시로 펼친 것은 걷힌다 — 웹도 표를 열 때 연결만 펼친다
     assert!(ui.debug_bounds("erd-c1/svc_shop").is_some());

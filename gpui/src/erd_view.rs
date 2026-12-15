@@ -1,9 +1,5 @@
-// ERD 탭 — 지금 앱 ErdView.tsx(연결 → 스키마 → 표 트리, 머리, 캔버스)와 resin/viewer 의 PanZoom(view.ts).
-// 그림은 resin 의 light/dark 룩(화이트보드: 판보다 한 단계 뜬 불투명한 카드와 회색 테)을 stage: false 로 — 판과 점 격자는 resin 무대 색으로 여기서 칠한다.
-// 스냅샷(vault/erd/<연결>/<스키마>/schema.json) → erd_gen → resin::compile → svg::to_svg → usvg 를 뒤에서 돌리고,
-// 같은 그림(키)이면 다시 그리지 않는다. 이동/확대는 resin 과 같다: 휠 = 포인터 자리, 끌기 = 이동, 더블클릭 = 맞춤.
-// 누르기는 지금 앱 ErdCanvas.tsx 와 같다: 표 이름 = 오른쪽 패널, 컬럼 = 정보창, 표 몸통 = 초점만, 빈 곳 = 정보창 닫고
-// 초점은 패널의 표로. 패널은 X 와 Esc 로만 닫힌다. 초점(흐림)은 그린 SVG 에 CSS 를 얹어 다시 읽는다(resin::viewer).
+// ERD 탭은 스냅샷에서 Resin 원문을 만들고, WebKit에 원문과 표 선택을 순서대로 보낸다.
+// 화면 배치와 상세 패널은 Resin이 맡는다.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -78,13 +74,14 @@ pub struct ErdState {
     pub web: Option<amber_gpui::erd_web::ErdWeb>,
     /// 웹에 보낸 그림(erd_drawing_id)과 테마(어두운가)
     pub web_key: String,
+    pub generating: bool,
     pub web_dark: Option<bool>,
     /// 웹 아래의 커서 — GPUI 가 창 전체 커서를 쥐어서 웹뷰의 커서를 덮으니 웹이 알려 준 모양을 그 자리에 쓴다
     pub web_cursor: CursorStyle,
     /// 웹의 전체 화면 단추가 보이는 상태
     pub web_full: Option<bool>,
-    /// 트리나 개요가 마지막으로 웹에 열어 달라고 한 표
-    pub revealed: Option<String>,
+    /// 선택한 스키마의 원문을 보낸 다음 열 표
+    pub pending_table: Option<String>,
     /// 방금 복사한 오류 글(복사 표시)
     pub copied: Option<crate::copy_button::Feedback<String>>,
 }
@@ -221,6 +218,9 @@ impl Spike {
 
     pub(crate) fn open_erd_schema(&mut self, ulid: &str, schema: &str, cx: &mut Context<Self>) {
         let next = Some((ulid.to_string(), schema.to_string()));
+        if self.erd.selected != next {
+            self.cancel_erd_reveal();
+        }
         self.erd.selected = next;
         crate::doc_tabs::remember(&mut self.erd.tabs, (ulid.to_string(), schema.to_string()));
         amber_gpui::prefs::set(
@@ -317,6 +317,10 @@ impl Spike {
             return;
         }
         self.erd.web_key = drawing_id.clone();
+        self.erd.generating = true;
+        if let Some(web) = self.erd.web.as_mut() {
+            web.eval("amber.cancelReveal()".into());
+        }
         cx.spawn(async move |this, cx| {
             let src = cx
                 .background_executor()
@@ -326,6 +330,7 @@ impl Spike {
                 if s.erd.web_key != drawing_id {
                     return;
                 }
+                s.erd.generating = false;
                 let dark = Tokens::get(cx).dark;
                 if let Some(w) = s.erd.web.as_mut() {
                     if w.is_started() {
@@ -339,6 +344,7 @@ impl Spike {
                         s.erd.web_dark = Some(dark);
                     }
                 }
+                s.send_pending_table();
             });
         })
         .detach();
@@ -571,9 +577,25 @@ impl Spike {
         }
         // 원문이 먼저 가야 웹이 새 그림에서 표를 찾는다
         self.draw_erd(cx);
-        self.erd.revealed = Some(table.to_string());
-        if let Some(w) = self.erd.web.as_mut() {
-            w.eval(format!("amber.reveal({})", serde_json::to_string(table).unwrap()));
+        self.erd.pending_table = Some(table.to_string());
+        self.send_pending_table();
+    }
+
+    pub(crate) fn cancel_erd_reveal(&mut self) {
+        self.erd.pending_table = None;
+        if let Some(web) = self.erd.web.as_mut() {
+            web.eval("amber.cancelReveal()".into());
+        }
+    }
+
+    fn send_pending_table(&mut self) {
+        if !self.erd.generating
+            && self.erd_drawing_id().as_ref() == Some(&self.erd.web_key)
+            && let Some(w) = self.erd.web.as_mut()
+            && w.is_started()
+            && let Some(table) = self.erd.pending_table.take()
+        {
+            w.eval(format!("amber.reveal({})", serde_json::to_string(&table).unwrap()));
         }
     }
 
@@ -745,6 +767,7 @@ impl Spike {
             Some((ulid, schema)) => self.open_erd_schema(&ulid, &schema, cx),
             None => {
                 self.erd.selected = None;
+                self.cancel_erd_reveal();
                 self.erd.fullscreen = false;
                 amber_gpui::prefs::set(&self.db, SELECTED_KEY, "");
             }
