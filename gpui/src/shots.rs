@@ -796,7 +796,7 @@ fn note_ai(s: &mut Shots) {
                 changed: true,
                 ..Default::default()
             };
-            sp.notes.ai.pump(path, seq, &live);
+            sp.notes.ai.pump(seq, &live);
             cx.notify();
         })
         .unwrap();
@@ -822,7 +822,6 @@ fn note_ai(s: &mut Shots) {
                 .begin_compose(&start, "k3", now - 60_000)
                 .unwrap();
             sp.notes.ai.finish_ok(
-                path,
                 seq,
                 Outcome::Compose {
                     markdown: result.clone(),
@@ -894,7 +893,6 @@ fn note_ai(s: &mut Shots) {
             };
             let seq = sp.notes.ai.begin_span(&p, "s1", now - 20_000).unwrap();
             sp.notes.ai.finish_ok(
-                path,
                 seq,
                 Outcome::Span {
                     texts: vec!["## 2. Steps\n\n- Record with `pnpm parity:record` (writes every step)\n- Replay with `pnpm parity` (compares the Rust engine)".into()],
