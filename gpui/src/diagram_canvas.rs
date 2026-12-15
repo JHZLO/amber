@@ -21,7 +21,7 @@ use resvg::usvg;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::{TabularNums, Tokens};
 
 const MIN_ZOOM: f32 = 0.1;
@@ -716,6 +716,12 @@ impl Spike {
         });
     }
 
+    fn close_diagram_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.diagrams.canvas.close_search();
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
     /// 찾기 바(.dgm-search) — 줌 단추 바로 아래. 결과 개수와 이동이 한 줄에 있어야 훑는 흐름이 안 끊긴다.
     /// 흰 판 위라 테마 토큰이 아니라 밝은 색을 고정으로 쓴다
     fn search_bar(&self, f: &DgmSearch, cx: &mut Context<Self>) -> Div {
@@ -763,11 +769,10 @@ impl Spike {
             }])
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "escape" {
-                    this.diagrams.canvas.close_search();
+                    this.close_diagram_search(window, cx);
                     cx.stop_propagation();
-                    cx.notify();
                 }
             }))
             .child(icon("search", 14.).text_color(ink))
@@ -792,26 +797,27 @@ impl Spike {
                     .child(label),
             )
             .child(
-                nav("dgm-search-prev", "chevron-left", count > 0).on_click(cx.listener(
-                    |this, _, _, cx| {
+                nav("dgm-search-prev", "chevron-left", count > 0)
+                    .tooltip(crate::tip::tip(format!("{} (⇧↵)", t("common.find.prev"))))
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.diagrams.canvas.step_hit(-1);
                         cx.notify();
-                    },
-                )),
+                    })),
             )
             .child(
-                nav("dgm-search-next", "chevron-right", count > 0).on_click(cx.listener(
-                    |this, _, _, cx| {
+                nav("dgm-search-next", "chevron-right", count > 0)
+                    .tooltip(crate::tip::tip(format!("{} (↵)", t("common.find.next"))))
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.diagrams.canvas.step_hit(1);
                         cx.notify();
-                    },
-                )),
+                    })),
             )
             .child(
-                nav("dgm-search-close", "x", true).on_click(cx.listener(|this, _, _, cx| {
-                    this.diagrams.canvas.close_search();
-                    cx.notify();
-                })),
+                nav("dgm-search-close", "x", true)
+                    .tooltip(crate::tip::tip(format!("{} (Esc)", t("common.close"))))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.close_diagram_search(window, cx);
+                    })),
             )
     }
 
@@ -1029,7 +1035,7 @@ impl Spike {
                     .child(icon("search", 16.).text_color(ink))
                     .on_click(cx.listener(|this, _, window, cx| {
                         if this.diagrams.canvas.search.is_some() {
-                            this.diagrams.canvas.close_search();
+                            this.close_diagram_search(window, cx);
                         } else {
                             this.open_diagram_search(false, window, cx);
                         }
@@ -1149,7 +1155,7 @@ impl Spike {
                                 .child(e.clone()),
                         )
                         .child(
-                            crate::day_card::button("dgm-error-copy", k, false, false)
+                            crate::controls::button("dgm-error-copy", k, false, false)
                                 .child(t(if c.error_copied.as_ref().is_some_and(|v| v.key == e) {
                                     "notes.copied"
                                 } else {
@@ -1238,7 +1244,7 @@ impl Spike {
                 .child(name)
                 .when(!s.columns.is_empty(), |d| {
                     d.child(
-                        crate::day_card::button("dgm-cols-toggle", k, false, false)
+                        crate::controls::button("dgm-cols-toggle", k, false, false)
                             .flex_none()
                             .gap(px(5.))
                             // 펼친 동안은 눌린 상태로 — 색이 아니라 채움으로(§4)
@@ -1270,7 +1276,7 @@ impl Spike {
             })
             .when(line > 0, |d| {
                 d.child(
-                    crate::day_card::button("dgm-node-line", k, false, false)
+                    crate::controls::button("dgm-node-line", k, false, false)
                         .child(t_with("diagrams.node.line", &[("n", &line.to_string())]))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.jump_to_diagram_line(line, window, cx);

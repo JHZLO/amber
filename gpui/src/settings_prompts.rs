@@ -10,10 +10,9 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, primary_button};
-use crate::note_ai_view::{
-    Note, PROMPTS_KEY, Prompt, editable_prompts, field_label, hint, note_box,
-};
+use crate::controls::{Tag, button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
+use crate::note_ai_view::{PROMPTS_KEY, Prompt, editable_prompts};
 use crate::settings_view::set_section;
 use crate::theme::Tokens;
 use crate::tip::tip;
@@ -304,6 +303,7 @@ impl Spike {
         // 짧은 폼이라 키는 내용만큼(DESIGN: 고정 키는 탭이 있는 창만)
         crate::dialog::shell(
             k,
+            "set-prompt",
             560.,
             t(if e.is_new {
                 "settings.prompt.new"
@@ -337,6 +337,7 @@ impl Spike {
         let (_, name) = self.settings.prompt_del.clone()?;
         Some(crate::dialog::confirm_delete(
             k,
+            "set-prompt-delete",
             t("settings.prompts.deleteTitle"),
             amber_gpui::i18n::t_with("settings.prompts.deleteConfirm", &[("name", "{name}")]),
             name,

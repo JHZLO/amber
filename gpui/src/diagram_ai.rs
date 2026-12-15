@@ -18,11 +18,9 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, danger_button, primary_button};
-use crate::note_ai_view::{
-    Note, ai_thinking, choice_chip, diff_view, field_label, hash2, hint, note_box, seg_tab,
-    segmented,
-};
+use crate::controls::{Tag, button, danger_button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
+use crate::note_ai_view::{ai_thinking, choice_chip, diff_view, hash2, seg_tab, segmented};
 use crate::theme::Tokens;
 
 /// 변환 방향을 바꾸는 자주 쓰는 단서(프롬프트의 기본 규칙을 덮어쓴다)
@@ -441,6 +439,7 @@ impl Spike {
 
         let modal = crate::dialog::shell_fixed(
             k,
+            "diagram-ai",
             820.,
             t("diagrams.ai.title"),
             body.into_any_element(),
@@ -451,6 +450,7 @@ impl Spike {
         let confirm = a.confirm_close.then(|| {
             crate::dialog::shell(
                 k,
+                "diagram-ai-discard",
                 440.,
                 t("common.aiDiscard.title"),
                 div()

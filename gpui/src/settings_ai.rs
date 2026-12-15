@@ -13,11 +13,11 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, primary_button};
+use crate::controls::{Tag, button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
 use crate::menu::{MenuItem, select_menu};
-use crate::note_ai_view::{Note, field_label, hint, note_box};
 use crate::report_probe::{Auth, Cli, ModelOption};
-use crate::settings_view::{glass, set_section};
+use crate::settings_view::set_section;
 use crate::theme::Tokens;
 
 /// 고르기 판에서 '직접 입력…' 을 고른 상태 — 모델 id 로 저장되지 않는다
@@ -104,21 +104,6 @@ fn shorten(s: &str, max: usize) -> String {
     } else {
         t.to_string()
     }
-}
-
-/// 버전 꼬리가 제 이름을 되풀이하면 뗀다("2.1.263 (Claude Code)" → "2.1.263"). 다른 말이 든 괄호는 남긴다
-pub fn trim_version(version: &str, name: &str) -> String {
-    let v = version.trim();
-    if let Some(open) = v.rfind('(')
-        && v.ends_with(')')
-    {
-        let inner = &v[open + 1..v.len() - 1];
-        if !inner.contains(['(', ')']) && inner.trim().to_lowercase() == name.trim().to_lowercase()
-        {
-            return v[..open].trim().to_string();
-        }
-    }
-    v.to_string()
 }
 
 /// 저장 대상 넷의 지문 — 경로는 다듬어 비교한다(저장이 다듬어 넣는다)
@@ -565,77 +550,18 @@ impl Spike {
         let mut grid = div().flex().flex_wrap().gap(px(8.));
         for d in a.detected.clone().unwrap_or_default() {
             let checked = a.provider.as_deref() == Some(d.id.as_str());
-            let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
-            let text_2 = k.text_2;
-            let pick = d.clone();
             grid = grid.child(
-                div()
-                    .id(SharedString::from(format!("set-ai-card-{}", d.id)))
-                    .tag(format!("set-ai-card-{}", d.id))
-                    .flex_1()
-                    .min_w(px(240.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .py(px(11.))
-                    .px(px(13.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .cursor_pointer()
-                    .when(checked, |e| {
-                        e.bg(glass(k.glass_fill_accent))
-                            .border_color(k.glass_edge_accent)
-                            .shadow(k.glass_shadow(true))
-                    })
-                    .when(!checked, |e| {
-                        e.bg(glass(k.glass_fill))
-                            .border_color(k.glass_edge)
-                            .shadow(k.glass_shadow(false))
-                            .hover(move |s| s.bg(hf).border_color(he))
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(9.))
-                            .child(
-                                div()
-                                    .size(px(14.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .border(px(1.5))
-                                    .when(checked, |e| e.border_color(k.text).bg(k.text))
-                                    .when(!checked, |e| e.border_color(k.border_strong)),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.5))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(if checked { k.text } else { text_2 })
-                                    .child(d.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .font_family(crate::markdown::MONO)
-                                    .text_size(px(11.5))
-                                    .text_color(k.text_3)
-                                    .child(trim_version(&d.version, &d.name)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .pl(px(23.))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .font_family(crate::markdown::MONO)
-                            .text_size(px(11.))
-                            .text_color(k.text_3)
-                            .child(d.path.clone()),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.ai_pick(pick.clone(), window, cx)
-                    })),
+                crate::provider_card::provider_card(
+                    format!("set-ai-card-{}", d.id),
+                    &d,
+                    checked,
+                    k,
+                )
+                .flex_1()
+                .min_w(px(240.))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.ai_pick(d.clone(), window, cx)),
+                ),
             );
         }
         grid
@@ -740,43 +666,9 @@ impl Spike {
             _ => t("settings.ai.langAuto"),
         };
         let reduce = cx.reduce_motion();
-        let trigger =
-            |id: &'static str, label: String, anchor: Rc<Cell<Bounds<Pixels>>>, open: bool| {
-                let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
-                div()
-                    .id(id)
-                    .tag(id)
-                    .relative()
-                    .h(px(34.))
-                    .w_full()
-                    .pl(px(12.))
-                    .pr(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(k.glass_edge)
-                    .bg(glass(k.glass_fill))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hf).border_color(he))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .child(label),
-                    )
-                    .child(crate::menu::chevron(id, open, 14., k.text_3, reduce))
-                    .child(
-                        canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
-                            .absolute()
-                            .inset_0(),
-                    )
-            };
+        let trigger = |id, label, anchor, open| {
+            crate::menu::select_trigger(id, label, anchor, open, k, reduce)
+        };
         let col = |d: Div| d.flex_1().min_w(px(260.)).flex().flex_col();
         div()
             .flex()
@@ -969,6 +861,7 @@ impl Spike {
         };
         Some(crate::dialog::shell(
             k,
+            "settings-unsaved",
             440.,
             t("common.unsaved.title"),
             div().child(t("common.unsaved.body")).into_any_element(),
@@ -976,7 +869,7 @@ impl Spike {
                 button("set-unsaved-keep", k, false, false)
                     .child(t("common.unsaved.keep"))
                     .on_click(keep()),
-                crate::day_card::danger_button("set-unsaved-discard", k)
+                crate::controls::danger_button("set-unsaved-discard", k)
                     .child(t("common.unsaved.discard"))
                     .on_click(cx.listener(|this, _, _, cx| this.close_settings(cx))),
             ],
@@ -987,30 +880,8 @@ impl Spike {
 
 #[cfg(test)]
 mod tests {
-    use super::{ai_snapshot, merge_model_options, trim_version};
+    use super::{ai_snapshot, merge_model_options};
     use crate::report_probe::ModelOption;
-
-    // settingsModal.test.ts 의 갈래
-    #[test]
-    fn trim_version_drops_only_a_repeated_name() {
-        assert_eq!(
-            trim_version("2.1.263 (Claude Code)", "Claude Code"),
-            "2.1.263"
-        );
-        assert_eq!(
-            trim_version("2.1.263 (claude code)", "Claude Code"),
-            "2.1.263"
-        );
-        assert_eq!(
-            trim_version("0.153.4 (rust build)", "OpenAI Codex CLI"),
-            "0.153.4 (rust build)"
-        );
-        assert_eq!(
-            trim_version("codex-cli 0.153.4", "OpenAI Codex CLI"),
-            "codex-cli 0.153.4"
-        );
-        assert_eq!(trim_version("  2.1.263  ", "Claude Code"), "2.1.263");
-    }
 
     #[test]
     fn snapshot_ignores_path_spaces_but_not_other_changes() {

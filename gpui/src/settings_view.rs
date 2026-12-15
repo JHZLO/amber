@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button};
+use crate::controls::{Tag, button};
 use crate::report_probe::{Core, Fake, ReportProbe};
 use crate::report_settings::RepSettings;
 use crate::theme::Tokens;
@@ -266,11 +266,11 @@ impl Spike {
             .pb(px(22.))
             .when_some(self.settings.backup_result.clone(), |d, (ok, msg)| {
                 d.child(
-                    crate::note_ai_view::note_box(
+                    crate::form::note_box(
                         if ok {
-                            crate::note_ai_view::Note::Ok
+                            crate::form::Note::Ok
                         } else {
-                            crate::note_ai_view::Note::Error
+                            crate::form::Note::Error
                         },
                         k,
                     )
@@ -281,7 +281,7 @@ impl Spike {
             })
             .when(load_failed, |d| {
                 d.child(
-                    crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                    crate::form::note_box(crate::form::Note::Error, k)
                         .child(t("settings.loadFailed"))
                         .child(
                             button("set-reload", k, false, false)
@@ -302,7 +302,7 @@ impl Spike {
             .when(cur == Tab::Cli, |d| d.child(self.cli_tab(k, cx)))
             .when(cur == Tab::Report && !load_failed, |d| {
                 d.when(!report_failed, |d| {
-                    d.child(crate::note_ai_view::hint(t("settings.autosave"), k).mb(px(8.)))
+                    d.child(crate::form::hint(t("settings.autosave"), k).mb(px(8.)))
                 })
                 .child(self.report_settings(k, cx))
             })
@@ -323,7 +323,7 @@ impl Spike {
                             .is_some_and(|a| a.failed_snapshot.is_some())),
                 |d| {
                     d.child(
-                        crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                        crate::form::note_box(crate::form::Note::Error, k)
                             .tag("set-save-error")
                             .child(t(if report_failed {
                                 "settings.reportSaveFailed"
@@ -351,7 +351,7 @@ impl Spike {
         if ai_dirty {
             let disabled = report_failed || self.settings.ai.as_ref().is_some_and(|a| a.testing);
             actions.push(
-                crate::day_card::primary_button("set-save", k, disabled)
+                crate::controls::primary_button("set-save", k, disabled)
                     .child(t("settings.saveAi"))
                     .when(!disabled, |b| {
                         b.on_click(cx.listener(|this, _, _, cx| this.ai_save(cx)))
@@ -445,51 +445,6 @@ const THEMES: [(&str, &str); 3] = [
 /// 언어는 각 언어의 자기 표기(번역하지 않는다)
 const LANGS: [(&str, &str); 2] = [("ko", "한국어"), ("en", "English")];
 
-/// 고르기 단추 — 유리, 꺾쇠, 자리를 재 두어 판을 그 아래에 띄운다
-pub(crate) fn select_trigger(
-    id: &'static str,
-    label: String,
-    anchor: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
-    open: bool,
-    k: &Tokens,
-    reduce: bool,
-) -> Stateful<Div> {
-    let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
-    div()
-        .id(id)
-        .tag(id)
-        .relative()
-        .h(px(34.))
-        .w_full()
-        .pl(px(12.))
-        .pr(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded(px(6.))
-        .border_1()
-        .border_color(k.glass_edge)
-        .bg(glass(k.glass_fill))
-        .text_size(px(13.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .cursor_pointer()
-        .hover(move |s| s.bg(hf).border_color(he))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(label),
-        )
-        .child(crate::menu::chevron(id, open, 14., k.text_3, reduce))
-        .child(
-            canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
-                .absolute()
-                .inset_0(),
-        )
-}
-
 impl Spike {
     fn theme_pref(&self) -> &'static str {
         match amber_gpui::prefs::get(&self.db, "til.theme").as_deref() {
@@ -513,15 +468,15 @@ impl Spike {
                 .flex_col()
                 .mb(px(16.))
                 .max_w(px(440.))
-                .child(crate::note_ai_view::field_label(label, k))
+                .child(crate::form::field_label(label, k))
                 .child(control)
-                .when_some(h, |d, h| d.child(crate::note_ai_view::hint(h, k)))
+                .when_some(h, |d, h| d.child(crate::form::hint(h, k)))
         };
         set_section(k, t("settings.tab.appearance"), None, None)
             .tag("set-appearance")
             .child(field(
                 t("settings.theme.label"),
-                select_trigger(
+                crate::menu::select_trigger(
                     "set-theme",
                     t(THEMES
                         .iter()
@@ -540,7 +495,7 @@ impl Spike {
             ))
             .child(field(
                 t("settings.lang.label"),
-                select_trigger(
+                crate::menu::select_trigger(
                     "set-lang",
                     LANGS
                         .iter()
@@ -673,6 +628,7 @@ impl Spike {
         };
         Some(crate::dialog::shell(
             k,
+            "settings-lang",
             440.,
             t("settings.lang.confirmTitle"),
             div()
@@ -682,7 +638,7 @@ impl Spike {
                 button("set-lang-cancel", k, false, false)
                     .child(t("common.cancel"))
                     .on_click(cancel()),
-                crate::day_card::primary_button("set-lang-apply", k, false)
+                crate::controls::primary_button("set-lang-apply", k, false)
                     .child(t("settings.lang.apply"))
                     .on_click(cx.listener(|this, _, _, cx| this.apply_lang(cx))),
             ],

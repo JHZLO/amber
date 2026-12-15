@@ -6,24 +6,26 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::{Tag, button, danger_button};
+use crate::controls::{Tag, button, danger_button};
 use crate::theme::Tokens;
 
 /// 확인 창 틀(ConfirmShell) — 제목, 본문, 오른쪽 아래 버튼 줄. 바깥을 눌러도 닫히지 않는다(경고 창)
 pub fn shell(
     k: &Tokens,
+    id: &'static str,
     max_w: f32,
     title: String,
     body: AnyElement,
     buttons: Vec<Stateful<Div>>,
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    shell_split(k, max_w, title, body, Vec::new(), buttons, on_close)
+    shell_split(k, id, max_w, title, body, Vec::new(), buttons, on_close)
 }
 
 /// .modal.fixed-h — 단계가 바뀌어도 판 키가 그대로(min(620px, 86%)). 본문이 남은 높이를 채운다
 pub fn shell_fixed(
     k: &Tokens,
+    id: &'static str,
     max_w: f32,
     title: String,
     body: AnyElement,
@@ -33,6 +35,7 @@ pub fn shell_fixed(
 ) -> Div {
     shell_with(
         k,
+        id,
         max_w,
         Some(620.),
         false,
@@ -56,6 +59,7 @@ pub fn shell_settings(
 ) -> Div {
     shell_with(
         k,
+        "settings",
         980.,
         Some(700.),
         true,
@@ -71,6 +75,7 @@ pub fn shell_settings(
 /// 바닥 줄이 왼쪽 묶음 | 빈칸 | 오른쪽 묶음(.modal-foot 의 spacer). 본문은 넘치면 스크롤(.modal-body), 판은 창의 86% 까지
 pub fn shell_split(
     k: &Tokens,
+    id: &'static str,
     max_w: f32,
     title: String,
     body: AnyElement,
@@ -79,7 +84,7 @@ pub fn shell_split(
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     shell_with(
-        k, max_w, None, false, None, title, body, left, buttons, on_close,
+        k, id, max_w, None, false, None, title, body, left, buttons, on_close,
     )
 }
 
@@ -99,6 +104,7 @@ pub fn shell_grow(
 ) -> Div {
     shell_with(
         k,
+        key,
         max_w,
         None,
         false,
@@ -114,6 +120,7 @@ pub fn shell_grow(
 #[allow(clippy::too_many_arguments)]
 fn shell_with(
     k: &Tokens,
+    id: &'static str,
     max_w: f32,
     fixed_h: Option<f32>,
     bare: bool,
@@ -157,6 +164,7 @@ fn shell_with(
     });
     let shade = opening.map_or(0.4, |(_, o, ..)| 0.4 * o);
     let panel = div()
+        .id(id)
         .relative()
         .w_full()
         .max_w(px(max_w))
@@ -197,8 +205,8 @@ fn shell_with(
                 .child(
                     // 창마다 다른 id — 설정 위에 연결 창이 겹쳐 뜨면 둘이 같은 id 로 누름 상태를 나눠 닫기가 먹지 않았다
                     div()
-                        .id(SharedString::from(format!("x-{title}")))
-                        .tag(format!("x-{title}"))
+                        .id(SharedString::from(format!("x-{id}")))
+                        .tag(format!("x-{id}"))
                         .tooltip(crate::tip::tip(t("common.close")))
                         .size(px(28.))
                         .flex()
@@ -294,6 +302,7 @@ fn shell_with(
 /// body 는 `{name}` 자리를 가진 한 문장
 pub fn confirm_delete(
     k: &Tokens,
+    id: &'static str,
     title: String,
     body: String,
     name: String,
@@ -306,107 +315,29 @@ pub fn confirm_delete(
     let bold = before.len()..before.len() + name.len();
     let on_cancel = std::rc::Rc::new(on_cancel);
     let close = on_cancel.clone();
-    let panel = linear_gradient(
-        150.,
-        linear_color_stop(k.glass_fill.0, 0.),
-        linear_color_stop(k.glass_fill.1, 1.),
-    );
-    div()
-        .absolute()
-        .inset_0()
-        // 뒤의 화면으로 클릭과 hover 가 새지 않게 막는다
-        .occlude()
-        .bg(rgba(0x0a0a0a66))
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(px(24.))
-        .child(
-            div()
-                .relative()
-                .w_full()
-                .max_w(px(440.))
-                .flex()
-                .flex_col()
-                .rounded(px(16.))
-                .border_1()
-                .border_color(k.glass_edge)
-                .bg(k.surface)
-                .child(div().absolute().inset_0().rounded(px(16.)).bg(panel))
-                .shadow(vec![
-                    k.glass_shadow(false)[0].clone(),
-                    BoxShadow {
-                        color: k.seat.opacity(0.5),
-                        offset: point(px(0.), px(10.)),
-                        blur_radius: px(30.),
-                        spread_radius: px(-8.),
-                        inset: false,
-                    },
-                ])
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .px(px(20.))
-                        .py(px(16.))
-                        .border_b_1()
-                        .border_color(k.border)
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_size(px(16.))
-                                .font_weight(FontWeight::BOLD)
-                                .child(title.clone()),
-                        )
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("x-{title}")))
-                                .tag(format!("x-{title}"))
-                                .tooltip(crate::tip::tip(t("common.close")))
-                                .size(px(28.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(6.))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(k.text_mix(0.06)))
-                                .child(icon("x", 16.).text_color(k.text_2))
-                                .on_click(move |e, w, cx| close(e, w, cx)),
-                        ),
-                )
-                .child(
-                    div()
-                        .p(px(20.))
-                        .text_size(px(14.))
-                        .line_height(relative(1.6))
-                        .child(StyledText::new(sentence).with_highlights(vec![(
-                            bold,
-                            HighlightStyle {
-                                font_weight: Some(FontWeight::BOLD),
-                                ..Default::default()
-                            },
-                        )]))
-                        .child(t("common.irreversible")),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(px(8.))
-                        .px(px(20.))
-                        .py(px(14.))
-                        .border_t_1()
-                        .border_color(k.border)
-                        .child(
-                            button("confirm-cancel", k, false, false)
-                                .child(t("common.cancel"))
-                                .on_click(move |e, w, cx| on_cancel(e, w, cx)),
-                        )
-                        .child(
-                            danger_button("confirm-delete", k)
-                                .child(t("common.delete"))
-                                .on_click(on_confirm),
-                        ),
-                ),
-        )
+    shell(
+        k,
+        id,
+        440.,
+        title,
+        div()
+            .child(StyledText::new(sentence).with_highlights(vec![(
+                bold,
+                HighlightStyle {
+                    font_weight: Some(FontWeight::BOLD),
+                    ..Default::default()
+                },
+            )]))
+            .child(t("common.irreversible"))
+            .into_any_element(),
+        vec![
+            button("confirm-cancel", k, false, false)
+                .child(t("common.cancel"))
+                .on_click(move |e, w, cx| on_cancel(e, w, cx)),
+            danger_button("confirm-delete", k)
+                .child(t("common.delete"))
+                .on_click(on_confirm),
+        ],
+        move |e, w, cx| close(e, w, cx),
+    )
 }

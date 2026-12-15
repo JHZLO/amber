@@ -8,7 +8,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::check_motion::mix;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::motion;
 use crate::theme::Tokens;
 

@@ -12,7 +12,7 @@ use gpui_kit::component::input::{Editor, EditorState, InputEditsEvent, InputEven
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::day_card::{Tag, button, danger_button};
+use crate::controls::{Tag, button, danger_button};
 use crate::markdown::MONO;
 use crate::notes_view::Block;
 use crate::theme::Tokens;
@@ -514,7 +514,7 @@ impl Spike {
             .items_center()
             .gap(px(8.))
             .child(
-                crate::day_card::primary_button("note-save", k, false)
+                crate::controls::primary_button("note-save", k, false)
                     .child(t("notes.saveCmd"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.save_note(false, cx);
@@ -570,6 +570,7 @@ impl Spike {
                 let target = target.clone();
                 dialog::shell(
                     k,
+                    "note-unsaved",
                     440.,
                     t("common.unsaved.title"),
                     div().child(t("common.unsaved.body")).into_any_element(),
@@ -596,6 +597,7 @@ impl Spike {
                 let root = root.clone();
                 dialog::shell(
                     k,
+                    "note-root-unsaved",
                     440.,
                     t("common.unsaved.title"),
                     div().child(t("common.unsaved.body")).into_any_element(),
@@ -630,6 +632,7 @@ impl Spike {
                 );
                 dialog::shell(
                     k,
+                    "note-conflict",
                     440.,
                     t("notes.conflict.title"),
                     div()

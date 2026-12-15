@@ -18,9 +18,10 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, primary_button};
+use crate::controls::{Tag, button, primary_button};
+use crate::form::{field_label, hint};
 use crate::menu::{MenuItem, select_menu};
-use crate::note_ai_view::{field_label, glass, hint};
+use crate::note_ai_view::glass;
 use crate::step_panel::{self, Mark};
 use crate::theme::{TabularNums, Tokens};
 
@@ -793,7 +794,7 @@ impl Spike {
             .flex_col()
             .when_some(m.error.clone(), |d, e| {
                 d.child(
-                    crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                    crate::form::note_box(crate::form::Note::Error, k)
                         .tag("erd-conn-error")
                         .mb(px(12.))
                         .child(e),
@@ -843,6 +844,7 @@ impl Spike {
         }
         let modal = crate::dialog::shell_fixed(
             k,
+            "erd-conn",
             720.,
             t(if editing {
                 "erd.db.modal.editTitle"
@@ -1256,7 +1258,7 @@ impl Spike {
                     m.test_error.clone(),
                     |d, e| {
                         d.child(
-                            crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                            crate::form::note_box(crate::form::Note::Error, k)
                                 .tag("erd-conn-test-error")
                                 .child(e),
                         )
@@ -1447,55 +1449,21 @@ impl Spike {
 
     /// .select-trigger — TLS 의 고른 값과 꺾쇠. 누르면 그 아래에 판이 뜬다
     fn conn_tls_select(&self, m: &ConnModal, k: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
-        let id = "erd-conn-tls";
-        let anchor = m.tls_anchor.clone();
-        let (hover_fill, hover_edge) = (glass(k.glass_fill_hover), k.glass_edge_hover);
-        div()
-            .id(id)
-            .tag(id)
-            .relative()
-            .h(px(34.))
-            .w_full()
-            .pl(px(12.))
-            .pr(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(k.glass_edge)
-            .bg(glass(k.glass_fill))
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(k.text)
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover_fill).border_color(hover_edge))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(tls_label(&m.tls)),
-            )
-            .child(crate::menu::chevron(
-                id,
-                m.tls_open,
-                14.,
-                k.text_3,
-                cx.reduce_motion(),
-            ))
-            .child(
-                canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
-            .on_click(cx.listener(|this, _, _, cx| {
-                if let Some(m) = this.erd.conn.as_mut() {
-                    m.tls_open = !m.tls_open;
-                }
-                cx.notify();
-            }))
+        crate::menu::select_trigger(
+            "erd-conn-tls",
+            tls_label(&m.tls),
+            m.tls_anchor.clone(),
+            m.tls_open,
+            k,
+            cx.reduce_motion(),
+        )
+        .text_color(k.text)
+        .on_click(cx.listener(|this, _, _, cx| {
+            if let Some(m) = this.erd.conn.as_mut() {
+                m.tls_open = !m.tls_open;
+            }
+            cx.notify();
+        }))
     }
 
     fn conn_tls_menu(&self, m: &ConnModal, k: &Tokens, cx: &mut Context<Self>) -> Option<Deferred> {
@@ -1577,7 +1545,7 @@ impl Spike {
                     .border_b_1()
                     .border_color(k.border)
                     .child(
-                        crate::day_card::checkbox(
+                        crate::controls::checkbox(
                             format!("erd-conn-schema-{}", s.name),
                             k,
                             on,

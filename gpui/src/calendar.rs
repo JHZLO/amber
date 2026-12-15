@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::{TabularNums, Tokens};
 
 #[derive(Clone, Copy, PartialEq)]

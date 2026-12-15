@@ -18,7 +18,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button};
+use crate::controls::{Tag, button};
 use crate::flow_view::{
     CodeStatus, bottom_center, code_panel, empty_hint, gesture_card, keep_cursor, rename_box,
     tool_bar, tool_button, tool_sep, zoom_chip, zoom_row,

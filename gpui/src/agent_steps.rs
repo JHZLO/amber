@@ -14,7 +14,7 @@ use std::time::Instant;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::{TabularNums, Tokens};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

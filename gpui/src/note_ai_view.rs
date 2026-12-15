@@ -18,7 +18,8 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, primary_button};
+use crate::controls::{Tag, button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
 use crate::note_ai::{Kind, Phase, Run, StartCompose};
 use crate::theme::{TabularNums, Tokens};
 
@@ -166,50 +167,6 @@ pub(crate) fn glass(pair: (Hsla, Hsla)) -> Background {
         linear_color_stop(pair.0, 0.),
         linear_color_stop(pair.1, 1.),
     )
-}
-
-/// 결과 알림(.error-note / .ok-note / .warn-note) — 왼쪽 바 + 옅은 바탕
-#[derive(Clone, Copy)]
-pub enum Note {
-    Error,
-    Ok,
-    Warn,
-    Info,
-}
-
-pub fn note_box(kind: Note, k: &Tokens) -> Div {
-    let (bg, fg, bar) = match kind {
-        Note::Error => (k.danger_soft, k.danger_text, k.danger),
-        Note::Ok => (k.success_soft, k.success_text, k.success),
-        Note::Warn => (k.surface_2, k.text, k.warning),
-        Note::Info => (k.surface_2, k.text, k.text),
-    };
-    div()
-        .px(px(12.))
-        .py(px(10.))
-        .rounded(px(4.))
-        .border_l(px(3.))
-        .border_color(bar)
-        .bg(bg)
-        .text_color(fg)
-        .text_size(px(13.))
-}
-
-pub(crate) fn field_label(text: String, k: &Tokens) -> Div {
-    div()
-        .mb(px(5.))
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(k.text_2)
-        .child(text)
-}
-
-pub(crate) fn hint(text: String, k: &Tokens) -> Div {
-    div()
-        .mt(px(6.))
-        .text_size(px(12.))
-        .text_color(k.text_3)
-        .child(text)
 }
 
 /// .chip.chip-choice — 누르면 '요청에 포함'만 켠다. 켜짐 = 결과 색 채움 + 체크
@@ -823,7 +780,7 @@ impl Spike {
             Step::Loading => {
                 let p = path.clone();
                 left.push(
-                    crate::day_card::danger_button("ai-stop", k)
+                    crate::controls::danger_button("ai-stop", k)
                         .child(icon("x", 14.).text_color(k.danger))
                         .child(t("notes.ai.stop"))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -850,7 +807,7 @@ impl Spike {
                         })),
                 );
                 left.push(
-                    crate::day_card::danger_button("ai-discard", k)
+                    crate::controls::danger_button("ai-discard", k)
                         .child(t("notes.ai.discard"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(m) = this.notes.ai_modal.as_mut() {
@@ -980,6 +937,7 @@ impl Spike {
 
         let modal = crate::dialog::shell_split(
             k,
+            "note-ai",
             820.,
             t("notes.ai.title"),
             body.into_any_element(),
@@ -1193,6 +1151,7 @@ impl Spike {
         };
         Some(crate::dialog::shell(
             k,
+            "prompt-peek",
             640.,
             name,
             body.into_any_element(),
@@ -1350,6 +1309,7 @@ impl Spike {
         let p = path.to_string();
         crate::dialog::shell(
             k,
+            "note-ai-discard",
             440.,
             t("common.aiDiscard.title"),
             div()
@@ -1364,7 +1324,7 @@ impl Spike {
                         }
                         cx.notify();
                     })),
-                crate::day_card::danger_button("ai-discard-yes", k)
+                crate::controls::danger_button("ai-discard-yes", k)
                     .child(t("common.aiDiscard.discardOnly"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dismiss_note_ai(&p);
@@ -1503,7 +1463,7 @@ impl Spike {
                                         .on_click(open),
                                 )
                                 .child(
-                                    crate::day_card::danger_button("ai-bg-stop", k)
+                                    crate::controls::danger_button("ai-bg-stop", k)
                                         .child(icon("x", 13.).text_color(k.danger))
                                         .child(t("notes.ai.stop"))
                                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1587,7 +1547,7 @@ impl Spike {
                                         .on_click(open),
                                 )
                                 .child(
-                                    crate::day_card::danger_button("ai-bg-discard", k)
+                                    crate::controls::danger_button("ai-bg-discard", k)
                                         .child(t("notes.ai.discard"))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.reopen_note_ai(cx);

@@ -13,7 +13,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::markdown::{CustomFind, Piece};
 use crate::notes_view::text_states;
 use crate::theme::{TabularNums, Tokens};
@@ -250,11 +250,13 @@ impl Spike {
         let Some(f) = self.notes.page_find.take() else {
             return;
         };
+        let focused = f
+            .input
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx);
         if let (Some(e), Some(at)) = (self.notes.edit.as_ref(), f.last)
-            && f.input
-                .read(cx)
-                .focus_handle(cx)
-                .contains_focused(window, cx)
+            && focused
         {
             e.state.update(cx, |s, cx| {
                 let keep = s.scroll_offset();
@@ -262,6 +264,8 @@ impl Spike {
                 s.set_selected_range(at, cx);
                 s.set_scroll_offset(keep, cx);
             });
+        } else if focused {
+            self.focus.focus(window, cx);
         }
         // 질문 형광펜은 남긴다
         self.repaint_marks(cx);
@@ -568,27 +572,29 @@ impl Spike {
                         .child(label),
                 )
                 .child(
-                    nav("page-find-prev", "chevron-up", count > 0).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    nav("page-find-prev", "chevron-up", count > 0)
+                        .tooltip(crate::tip::tip(format!("{} (⇧↵)", t("common.find.prev"))))
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.page_find_step(-1, cx);
                             cx.notify();
-                        },
-                    )),
+                        })),
                 )
                 .child(
-                    nav("page-find-next", "chevron-down", count > 0).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    nav("page-find-next", "chevron-down", count > 0)
+                        .tooltip(crate::tip::tip(format!("{} (↵)", t("common.find.next"))))
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.page_find_step(1, cx);
                             cx.notify();
-                        },
-                    )),
+                        })),
                 )
-                .child(nav("page-find-close", "x", true).on_click(cx.listener(
-                    |this, _, window, cx| {
-                        this.close_page_find(window, cx);
-                        cx.notify();
-                    },
-                ))),
+                .child(
+                    nav("page-find-close", "x", true)
+                        .tooltip(crate::tip::tip(format!("{} (Esc)", t("common.close"))))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.close_page_find(window, cx);
+                            cx.notify();
+                        })),
+                ),
         )
     }
 }

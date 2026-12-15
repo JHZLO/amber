@@ -12,7 +12,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::{Confirm, Tag, button, danger_button};
+use crate::controls::{Tag, button, danger_button};
+use crate::day_card::Confirm;
 use crate::pane::PaneGrab;
 use crate::theme::Tokens;
 use crate::vault_pane::{TreeUi, Which};
@@ -844,7 +845,7 @@ impl Spike {
                     self.notes.edit.as_ref().and_then(|e| e.image_error.clone()),
                     |d, e| {
                         d.child(
-                            crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                            crate::form::note_box(crate::form::Note::Error, k)
                                 .mb(px(10.))
                                 .child(e),
                         )

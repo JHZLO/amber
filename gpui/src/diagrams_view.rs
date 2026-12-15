@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{button, danger_button, primary_button};
+use crate::controls::{button, danger_button, primary_button};
 use crate::theme::Tokens;
 use crate::vault_pane::{TreeUi, Which, tree_of};
 
@@ -515,7 +515,7 @@ impl Spike {
                     }))
             });
         let error_note = |msg: String| {
-            crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+            crate::form::note_box(crate::form::Note::Error, k)
                 .mx(px(14.))
                 .my(px(10.))
                 .child(msg)
@@ -618,6 +618,7 @@ impl Spike {
         let unsaved = |discard: Stateful<Div>| {
             crate::dialog::shell(
                 k,
+                "diagram-unsaved",
                 440.,
                 t("common.unsaved.title"),
                 div().child(t("common.unsaved.body")).into_any_element(),
@@ -664,6 +665,7 @@ impl Spike {
                 );
                 crate::dialog::shell(
                     k,
+                    "diagram-conflict",
                     440.,
                     t("diagrams.conflict.title"),
                     div()

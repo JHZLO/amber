@@ -11,6 +11,7 @@ mod calendar;
 mod check_motion;
 mod cli;
 mod close_dirty;
+mod controls;
 mod copy_button;
 mod day_card;
 mod diagram_ai;
@@ -28,6 +29,7 @@ mod error_fold;
 mod expand;
 mod figure;
 mod flow_view;
+mod form;
 mod goo_title;
 mod highlight;
 mod loading_success;
@@ -49,6 +51,7 @@ mod notes_view;
 mod number_roll;
 mod onboarding;
 mod pane;
+mod provider_card;
 mod raster;
 mod report_probe;
 mod report_run;
@@ -97,7 +100,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::Tokens;
 use amber_gpui::i18n::{self, t};
 
@@ -861,6 +864,7 @@ impl Render for Spike {
             };
             dialog::confirm_delete(
                 &k,
+                "delete-entry",
                 title,
                 body,
                 name,
@@ -1376,7 +1380,7 @@ impl Spike {
             "app.theme.toDark"
         });
         vec![
-            day_card::button("topbar-theme", k, false, false)
+            controls::button("topbar-theme", k, false, false)
                 .w(px(34.))
                 .h(px(34.))
                 .px_0()

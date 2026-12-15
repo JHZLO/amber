@@ -12,7 +12,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, primary_button};
+use crate::controls::{Tag, primary_button};
 use crate::pane::PaneGrab;
 use crate::theme::Tokens;
 

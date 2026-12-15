@@ -12,8 +12,8 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, danger_button, primary_button};
-use crate::note_ai_view::{Note, field_label, hint, note_box};
+use crate::controls::{Tag, button, danger_button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
 use crate::settings_view::set_section;
 use crate::theme::Tokens;
 use crate::tip::tip;
@@ -165,7 +165,7 @@ impl Spike {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(c.name.clone())
                             .child(
-                                crate::report_view::chip(k)
+                                crate::controls::chip(k)
                                     .text_size(px(11.))
                                     .px(px(7.))
                                     .py(px(1.))
@@ -369,6 +369,7 @@ impl Spike {
             });
         Some(crate::dialog::shell(
             k,
+            "db-password",
             440.,
             t_with("settings.db.passwordTitle", &[("name", &p.conn.name)]),
             body.into_any_element(),

@@ -12,7 +12,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::{Confirm, Tag, button, primary_button};
+use crate::controls::{Tag, button, primary_button};
+use crate::day_card::Confirm;
 use crate::menu::{MenuItem, select_menu};
 use crate::theme::Tokens;
 use crate::vault_pane::{L, Which, tree_of};
@@ -371,6 +372,7 @@ impl Spike {
         });
         let shell = dialog::shell(
             k,
+            "vault-name",
             640.,
             t(title),
             body.into_any_element(),

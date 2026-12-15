@@ -18,7 +18,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button};
+use crate::controls::{Tag, button};
 use crate::theme::Tokens;
 use crate::vault_pane::{Which, tree_of};
 

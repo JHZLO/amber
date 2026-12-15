@@ -25,7 +25,7 @@ use serde_json::Value as Json;
 
 use crate::assets::icon;
 use crate::calendar::Unit;
-use crate::day_card::{Tag, button, danger_button, primary_button};
+use crate::controls::{Tag, button, chip, danger_button, primary_button};
 use crate::notes_view::Block;
 use crate::report_run::{ChipStatus, Phase, Run, weekly_key};
 use crate::theme::Tokens;
@@ -208,27 +208,9 @@ fn room(h: &ScrollHandle) -> (f32, f32) {
     (top.max(0.), (max - top).max(0.))
 }
 
-/// .chip — 유리 칩(근거 소스, 요일, 빠른 검색 종류, DB 환경)
-pub(crate) fn chip(k: &Tokens) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .whitespace_nowrap()
-        .text_size(px(12.))
-        .text_color(k.text_2)
-        .border_1()
-        .border_color(k.glass_edge)
-        .rounded(px(6.))
-        .px(px(9.))
-        .py(px(3.))
-        .bg(glass(k))
-        .shadow(k.glass_shadow(false))
-}
-
 /// .note-box 의 오류/성공 한 줄
-fn note(kind: crate::note_ai_view::Note, text: String, k: &Tokens) -> Div {
-    crate::note_ai_view::note_box(kind, k).child(text)
+fn note(kind: crate::form::Note, text: String, k: &Tokens) -> Div {
+    crate::form::note_box(kind, k).child(text)
 }
 
 /// .icon-sm 버튼 — 머리 띠의 동작(연필, 다시, 복사, 지우기)
@@ -856,14 +838,14 @@ impl Spike {
             self.daily_body(k, phase_v, &chips, &stream, row.clone(), scroll, cx)
         };
         if let (Some(Phase::Error), Some(e)) = (phase, error) {
-            scroll = scroll.child(note(crate::note_ai_view::Note::Error, e, k).mt(px(8.)));
+            scroll = scroll.child(note(crate::form::Note::Error, e, k).mt(px(8.)));
         }
         if let Some(e) = self.reports.panel.op_error.clone() {
-            scroll = scroll.child(note(crate::note_ai_view::Note::Error, e, k).mt(px(8.)));
+            scroll = scroll.child(note(crate::form::Note::Error, e, k).mt(px(8.)));
         }
         if self.reports.panel.saved {
             scroll = scroll.child(
-                note(crate::note_ai_view::Note::Ok, t("report.editSaved"), k)
+                note(crate::form::Note::Ok, t("report.editSaved"), k)
                     .mt(px(8.))
                     .tag("report-saved"),
             );
@@ -1551,6 +1533,7 @@ impl Spike {
             return Some(match ask {
                 Ask::Regen => crate::dialog::shell(
                     k,
+                    "report-regen",
                     440.,
                     w("report.weekly.regenTitle", "report.regenTitle"),
                     div()
@@ -1569,6 +1552,7 @@ impl Spike {
                 ),
                 Ask::Delete => crate::dialog::shell(
                     k,
+                    "report-delete",
                     440.,
                     w("report.weekly.deleteTitle", "report.deleteTitle"),
                     div()
@@ -1589,6 +1573,7 @@ impl Spike {
                 ),
                 Ask::Discard => crate::dialog::shell(
                     k,
+                    "report-discard",
                     440.,
                     t("common.unsaved.title"),
                     div().child(t("common.unsaved.body")).into_any_element(),
@@ -1610,6 +1595,7 @@ impl Spike {
         let (k1, k2) = (key.clone(), key);
         Some(crate::dialog::shell(
             k,
+            "report-failed",
             440.,
             t("report.failedTitle"),
             div()

@@ -10,7 +10,7 @@ use gpui_kit::component::input::{EditorState, InputEvent, InputState, TextareaSt
 use gpui_kit::*;
 
 use crate::Spike;
-use crate::day_card::{button, danger_button};
+use crate::controls::{button, danger_button};
 use crate::theme::Tokens;
 
 /// 사람이 친 적 있는 입력칸
@@ -163,6 +163,7 @@ impl Spike {
         self.close_dirty.ask.as_ref()?;
         Some(crate::dialog::shell(
             k,
+            "close-dirty",
             440.,
             t("common.closeDirty.title"),
             div().child(t("common.closeDirty.body")).into_any_element(),

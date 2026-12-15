@@ -10,7 +10,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::Tokens;
 use crate::tip::tip;
 

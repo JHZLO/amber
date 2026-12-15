@@ -10,7 +10,8 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Confirm, Tag};
+use crate::controls::Tag;
+use crate::day_card::Confirm;
 use crate::theme::Tokens;
 
 pub const WIDTH: f32 = 296.;

@@ -20,7 +20,8 @@ use serde_json::{Value as Json, json};
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Confirm, Tag, button, primary_button};
+use crate::controls::{Tag, button, primary_button};
+use crate::day_card::Confirm;
 use crate::notes_view::{text_states, time_ago};
 use crate::theme::{TabularNums, Tokens};
 

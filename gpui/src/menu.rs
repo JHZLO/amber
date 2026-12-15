@@ -13,13 +13,58 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::motion::{self, Skin};
 use crate::theme::Tokens;
 
 thread_local! {
     /// 판마다 (연 시각, 손이 올라간 줄)
     static OPEN: RefCell<HashMap<&'static str, (Instant, Option<usize>)>> = RefCell::default();
+}
+
+/// 고르기 단추와 메뉴는 같은 위치와 너비를 공유한다.
+pub(crate) fn select_trigger(
+    id: &'static str,
+    label: String,
+    anchor: Rc<std::cell::Cell<Bounds<Pixels>>>,
+    open: bool,
+    k: &Tokens,
+    reduce: bool,
+) -> Stateful<Div> {
+    let (hf, he) = (k.glass_fill_hover.0, k.glass_edge_hover);
+    div()
+        .id(id)
+        .tag(id)
+        .relative()
+        .h(px(34.))
+        .w_full()
+        .pl(px(12.))
+        .pr(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(k.glass_edge)
+        .bg(k.glass_fill.0)
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .hover(move |s| s.bg(hf).border_color(he))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(label),
+        )
+        .child(chevron(id, open, 14., k.text_3, reduce))
+        .child(
+            canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
+                .absolute()
+                .inset_0(),
+        )
 }
 
 /// 트리거의 아래 화살표 — 열리면 반 바퀴 돈다(300/18)

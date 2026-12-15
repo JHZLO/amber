@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 use crate::agent_steps::ease_out;
 use crate::check_motion::drawn_check;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::motion;
 use crate::theme::{TabularNums, Tokens};
 use crate::tip::tip;

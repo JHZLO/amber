@@ -13,7 +13,7 @@ use serde_json::Value as Json;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::{TabularNums, Tokens};
 use crate::tt_drag::{Nothing, TtGrab};
 use gpui_kit::component::input::Input;

@@ -21,7 +21,7 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::{TabularNums, Tokens};
 use crate::tip::tip;
 
@@ -713,7 +713,7 @@ impl Spike {
         } else {
             "erd-build-copy"
         };
-        let copy = crate::day_card::button(copy_key, k, false, false)
+        let copy = crate::controls::button(copy_key, k, false, false)
             .child(crate::copy_button::label(
                 copy_key,
                 copied,
@@ -820,7 +820,7 @@ impl Spike {
                 .text_color(k.text_3)
                 .child(t("erd.empty.noConnection"))
                 .child(
-                    crate::day_card::primary_button("erd-connect", k, false)
+                    crate::controls::primary_button("erd-connect", k, false)
                         .child(icon("database", 14.).text_color(k.surface))
                         .child(t("erd.empty.connect"))
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -1338,7 +1338,7 @@ impl Spike {
                 )
                 .when(none, |d| {
                     d.child(
-                        crate::day_card::primary_button("erd-connect-detail", k, false)
+                        crate::controls::primary_button("erd-connect-detail", k, false)
                             .child(icon("database", 14.).text_color(k.surface))
                             .child(t("erd.empty.connect"))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -1513,7 +1513,7 @@ impl Spike {
                         k,
                         cx.reduce_motion(),
                     );
-                    crate::day_card::button("erd-sync", k, false, false)
+                    crate::controls::button("erd-sync", k, false, false)
                         .h(px(crate::segmented::Size::Regular.height()))
                         .when(green > 0.01, |b| {
                             b.bg(crate::check_motion::mix(k.surface_2, k.success, green))
@@ -1601,7 +1601,7 @@ impl Spike {
                 ))
                 .child(div().flex_1())
                 .child(
-                    crate::day_card::button("erd-diff-close", k, false, false)
+                    crate::controls::button("erd-diff-close", k, false, false)
                         .child(t("common.close"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.erd.diffs.remove(&f);
@@ -1636,7 +1636,7 @@ impl Spike {
             .child(head)
             .when_some(self.erd.error.clone(), |d, e| {
                 d.child(
-                    crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                    crate::form::note_box(crate::form::Note::Error, k)
                         .tag("erd-error")
                         .mx(px(16.))
                         .mt(px(10.))
@@ -1712,7 +1712,7 @@ impl Spike {
                         .justify_end()
                         .gap(px(6.))
                         .child(
-                            crate::day_card::button("erd-legacy-keep", k, false, false)
+                            crate::controls::button("erd-legacy-keep", k, false, false)
                                 .child(t("erd.legacy.keep"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.erd_keep_legacy();
@@ -1720,7 +1720,7 @@ impl Spike {
                                 })),
                         )
                         .child(
-                            crate::day_card::danger_button("erd-legacy-trash", k)
+                            crate::controls::danger_button("erd-legacy-trash", k)
                                 .child(t("erd.legacy.trash"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.erd.confirm_legacy = true;
@@ -1752,7 +1752,7 @@ impl Spike {
                 },
             )]);
             let mut buttons = vec![
-                crate::day_card::button(cancel, k, false, busy)
+                crate::controls::button(cancel, k, false, busy)
                     .child(t(if partial {
                         "common.close"
                     } else {
@@ -1764,7 +1764,7 @@ impl Spike {
             ];
             if !partial {
                 buttons.push(
-                    crate::day_card::danger_button(confirm, k)
+                    crate::controls::danger_button(confirm, k)
                         .when(busy, |b| b.opacity(0.45))
                         .child(t(if busy {
                             "erd.db.disconnect.working"
@@ -1789,7 +1789,7 @@ impl Spike {
                 content = content.child(body);
                 if let DisconnectStatus::Failed(msg) = &d.status {
                     content = content.child(
-                        crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                        crate::form::note_box(crate::form::Note::Error, k)
                             .tag("disconnect-error")
                             .child(msg.clone()),
                     );
@@ -1797,6 +1797,7 @@ impl Spike {
             }
             return Some(crate::dialog::shell(
                 k,
+                "erd-disconnect",
                 440.,
                 t("erd.db.disconnect.title"),
                 content.into_any_element(),
@@ -1808,19 +1809,20 @@ impl Spike {
             let n = self.erd.legacy.as_ref().map_or(0, |p| p.erds);
             return Some(crate::dialog::shell(
                 k,
+                "erd-legacy",
                 440.,
                 t("erd.legacy.confirmTitle"),
                 div()
                     .child(t_with("erd.legacy.confirmBody", &[("n", &n.to_string())]))
                     .into_any_element(),
                 vec![
-                    crate::day_card::button("erd-legacy-cancel", k, false, false)
+                    crate::controls::button("erd-legacy-cancel", k, false, false)
                         .child(t("common.cancel"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.erd.confirm_legacy = false;
                             cx.notify();
                         })),
-                    crate::day_card::danger_button("erd-legacy-ok", k)
+                    crate::controls::danger_button("erd-legacy-ok", k)
                         .child(t("erd.legacy.confirm"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.erd_trash_legacy();

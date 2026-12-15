@@ -9,11 +9,10 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, primary_button};
-use crate::note_ai_view::hint;
+use crate::controls::{Tag, button, primary_button};
+use crate::form::hint;
 use crate::report_probe::Cli;
 use crate::settings_ai::provider_label;
-use crate::settings_view::glass;
 use crate::theme::Tokens;
 
 const INSTALL_LINKS: [(&str, &str); 2] = [
@@ -164,77 +163,20 @@ impl Spike {
             let mut grid = div().flex().flex_col().gap(px(8.));
             for d in &o.detected {
                 let checked = o.selected.as_deref() == Some(d.id.as_str());
-                let (hf, he) = (glass(k.glass_fill_hover), k.glass_edge_hover);
                 let id = d.id.clone();
                 grid = grid.child(
-                    div()
-                        .id(SharedString::from(format!("onb-card-{}", d.id)))
-                        .tag(format!("onb-card-{}", d.id))
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .py(px(11.))
-                        .px(px(13.))
-                        .rounded(px(10.))
-                        .border_1()
-                        .cursor_pointer()
-                        .when(checked, |e| {
-                            e.bg(glass(k.glass_fill_accent))
-                                .border_color(k.glass_edge_accent)
-                                .shadow(k.glass_shadow(true))
-                        })
-                        .when(!checked, |e| {
-                            e.bg(glass(k.glass_fill))
-                                .border_color(k.glass_edge)
-                                .shadow(k.glass_shadow(false))
-                                .hover(move |s| s.bg(hf).border_color(he))
-                        })
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(9.))
-                                .child(
-                                    div()
-                                        .size(px(14.))
-                                        .flex_none()
-                                        .rounded_full()
-                                        .border(px(1.5))
-                                        .when(checked, |e| e.border_color(k.text).bg(k.text))
-                                        .when(!checked, |e| e.border_color(k.border_strong)),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(13.5))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(if checked { k.text } else { k.text_2 })
-                                        .child(d.name.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .font_family(crate::markdown::MONO)
-                                        .text_size(px(11.5))
-                                        .text_color(k.text_3)
-                                        .child(d.version.clone()),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .pl(px(23.))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .font_family(crate::markdown::MONO)
-                                .text_size(px(11.))
-                                .text_color(k.text_3)
-                                .child(d.path.clone()),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(o) = this.onboarding.as_mut() {
-                                o.selected = Some(id.clone());
-                            }
-                            cx.notify();
-                        })),
+                    crate::provider_card::provider_card(
+                        format!("onb-card-{}", d.id),
+                        d,
+                        checked,
+                        k,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(o) = this.onboarding.as_mut() {
+                            o.selected = Some(id.clone());
+                        }
+                        cx.notify();
+                    })),
                 );
             }
             body = body.child(grid);
@@ -242,7 +184,7 @@ impl Spike {
         body = body.child(hint(t("settings.onb.laterHint"), k).mt(px(12.)));
         if let Some(key) = o.save_error {
             body = body.child(
-                crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                crate::form::note_box(crate::form::Note::Error, k)
                     .tag("onb-save-failed")
                     .child(t(key)),
             );
@@ -250,6 +192,7 @@ impl Spike {
         let off = o.busy || o.selected.is_none() || o.detecting;
         Some(crate::dialog::shell_split(
             k,
+            "onboarding",
             640.,
             t("settings.ai.title"),
             body.into_any_element(),

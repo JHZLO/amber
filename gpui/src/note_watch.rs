@@ -13,7 +13,7 @@ use gpui_kit::*;
 use notify::{EventKind, RecursiveMode, Watcher};
 
 use crate::Spike;
-use crate::day_card::{button, danger_button};
+use crate::controls::{button, danger_button};
 use crate::theme::Tokens;
 
 /// 디스크에서 읽은 내용을 화면에 어떻게 반영할지

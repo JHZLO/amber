@@ -16,9 +16,9 @@ use serde_json::{Value as Json, json};
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, checkbox};
+use crate::controls::{Tag, button, checkbox};
+use crate::form::{Note, field_label, hint, note_box};
 use crate::menu::{MenuItem, select_menu};
-use crate::note_ai_view::{Note, field_label, hint, note_box};
 use crate::report_probe::{Account, GhState, Server, Tools};
 use crate::settings_view::{glass, set_section};
 use crate::theme::{TabularNums, Tokens};
@@ -812,7 +812,6 @@ impl Spike {
                 acct_label(accts, &r.cfg.github_account)
             };
             let anchor = r.acct_anchor.clone();
-            let (hover_fill, hover_edge) = (glass(k.glass_fill_hover), k.glass_edge_hover);
             d = d.child(
                 div()
                     .flex()
@@ -820,44 +819,20 @@ impl Spike {
                     .mb(px(16.))
                     .child(field_label(t("report.gh.accountLabel"), k))
                     .child(
-                        div()
-                            .id("rep-gh-account")
-                            .tag("rep-gh-account")
-                            .relative()
-                            .h(px(34.))
-                            .w_full()
-                            .pl(px(12.))
-                            .pr(px(10.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .rounded(px(6.))
-                            .border_1()
-                            .border_color(k.glass_edge)
-                            .bg(glass(k.glass_fill))
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover_fill).border_color(hover_edge))
-                            .child(div().flex_1().min_w_0().overflow_hidden().child(label))
-                            .child(crate::menu::chevron(
-                                "rep-gh-account",
-                                r.acct_open,
-                                14.,
-                                k.text_3,
-                                cx.reduce_motion(),
-                            ))
-                            .child(
-                                canvas(move |b, _, _| anchor.set(b), |_, _, _, _| {})
-                                    .absolute()
-                                    .inset_0(),
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(r) = this.settings.rep.as_mut() {
-                                    r.acct_open = !r.acct_open;
-                                }
-                                cx.notify();
-                            })),
+                        crate::menu::select_trigger(
+                            "rep-gh-account",
+                            label,
+                            anchor,
+                            r.acct_open,
+                            k,
+                            cx.reduce_motion(),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(r) = this.settings.rep.as_mut() {
+                                r.acct_open = !r.acct_open;
+                            }
+                            cx.notify();
+                        })),
                     )
                     .child(hint(t("report.gh.accountHint"), k).max_w(px(470.)))
                     .children(self.acct_menu(r, accts, k, cx)),

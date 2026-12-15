@@ -11,8 +11,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::Spike;
-use crate::day_card::{Tag, button, primary_button};
-use crate::note_ai_view::{Note, field_label, hint, note_box};
+use crate::controls::{Tag, button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
 use crate::report_probe::{Auth, LoginBox};
 use crate::settings_ai::provider_label;
 use crate::theme::Tokens;
@@ -381,6 +381,7 @@ impl Spike {
         }
         Some(crate::dialog::shell_split(
             k,
+            "ai-auth",
             440.,
             t("settings.auth.title"),
             body.into_any_element(),

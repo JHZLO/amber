@@ -13,7 +13,7 @@ use std::time::Instant;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::Tokens;
 
 /// 가장 느린 줄 스프링까지 가라앉는 시간 — 이 뒤로는 끝난 값

@@ -3090,6 +3090,8 @@ fn diagram_search_finds_labels_steps_and_closes(cx: &mut TestAppContext) {
     ui.simulate_input("zzz");
     ui.run_until_parked();
     assert_eq!(search_state(&mut ui), Some((0, 0)));
+    click(&mut ui, "dgm-search-next");
+    assert_eq!(search_state(&mut ui), Some((0, 0)));
     // Esc 로 닫으면 칠도 풀린다
     ui.simulate_input("user");
     ui.run_until_parked();
@@ -3097,6 +3099,7 @@ fn diagram_search_finds_labels_steps_and_closes(cx: &mut TestAppContext) {
     ui.run_until_parked();
     assert_eq!(search_state(&mut ui), None);
     assert!(ui.debug_bounds("dgm-hit-box-cur").is_none());
+    ui.update(|w, cx| assert!(spike().read(cx).focus.is_focused(w)));
     // 단추로도 열고 닫는다
     click(&mut ui, "dgm-search-btn");
     assert!(search_state(&mut ui).is_some());
@@ -5103,10 +5106,8 @@ fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
         "칸이 판 끝까지: {:?}",
         name.size.width
     );
-    let title = ui.update(|_, _| amber_gpui::i18n::t("settings.prompt.new"));
     let (x, save) = (
-        ui.debug_bounds(Box::leak(format!("x-{title}").into_boxed_str()))
-            .unwrap(),
+        ui.debug_bounds("x-set-prompt").unwrap(),
         ui.debug_bounds("set-prompt-save").unwrap(),
     );
     assert!(
@@ -5610,9 +5611,7 @@ fn the_connection_dialog_over_settings_closes_with_its_x(cx: &mut TestAppContext
     click(&mut ui, "set-tab-databases");
     click(&mut ui, "set-db-add");
     assert!(ui.update(|_, cx| spike().read(cx).erd.conn.is_some()));
-    let title = ui.update(|_, _| amber_gpui::i18n::t("erd.db.modal.title"));
-    let tag: &'static str = Box::leak(format!("x-{title}").into_boxed_str());
-    click(&mut ui, tag);
+    click(&mut ui, "x-erd-conn");
     assert!(
         ui.update(|_, cx| spike().read(cx).erd.conn.is_none()),
         "연결 창이 닫힌다"

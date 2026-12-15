@@ -11,7 +11,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::assets::icon;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::settings_view::glass;
 use crate::theme::Tokens;
 use crate::{Section, Spike};
@@ -290,7 +290,7 @@ impl Spike {
                             .gap(px(6.))
                             .text_size(px(12.))
                             .text_color(k.text_3)
-                            .child(crate::report_view::chip(k).child(kind))
+                            .child(crate::controls::chip(k).child(kind))
                             .when(!h.r#where.is_empty(), |d| d.child(h.r#where.clone())),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {

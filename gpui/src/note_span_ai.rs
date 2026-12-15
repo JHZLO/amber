@@ -20,11 +20,11 @@ use gpui_kit::*;
 
 use crate::Spike;
 use crate::assets::icon;
-use crate::day_card::{Tag, button, primary_button};
+use crate::controls::{Tag, button, primary_button};
+use crate::form::{Note, field_label, hint, note_box};
 use crate::note_ai::{Kind, Phase, Span, StartSpan};
 use crate::note_ai_view::{
-    Note, ai_thinking, choice_chip, diff_view, field_label, hash2, hint, load_recent, note_box,
-    ref_dir_name, run_wait_line,
+    ai_thinking, choice_chip, diff_view, hash2, load_recent, ref_dir_name, run_wait_line,
 };
 use crate::theme::Tokens;
 
@@ -467,7 +467,7 @@ impl Spike {
             Step::Loading => {
                 let p = path.clone();
                 left.push(
-                    crate::day_card::danger_button("span-stop", k)
+                    crate::controls::danger_button("span-stop", k)
                         .child(icon("x", 14.).text_color(k.danger))
                         .child(t("notes.ai.stop"))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -494,7 +494,7 @@ impl Spike {
                         })),
                 );
                 left.push(
-                    crate::day_card::danger_button("span-discard", k)
+                    crate::controls::danger_button("span-discard", k)
                         .child(t("notes.ai.discard"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(m) = this.notes.span_modal.as_mut() {
@@ -911,6 +911,7 @@ impl Spike {
 
         let modal = crate::dialog::shell_split(
             k,
+            "note-span-ai",
             820.,
             t("notes.spanAi.title"),
             out.into_any_element(),
@@ -930,6 +931,7 @@ impl Spike {
                 .when(confirm_discard, |d| {
                     d.child(crate::dialog::shell(
                         k,
+                        "note-span-discard",
                         440.,
                         t("common.aiDiscard.title"),
                         div()
@@ -944,7 +946,7 @@ impl Spike {
                                     }
                                     cx.notify();
                                 })),
-                            crate::day_card::danger_button("span-discard-yes", k)
+                            crate::controls::danger_button("span-discard-yes", k)
                                 .child(t("common.aiDiscard.discardOnly"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.dismiss_note_ai(&p);

@@ -7,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::Spike;
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::theme::Tokens;
 
 /// 폭을 갖지 않는 쪽(상세) 판이 늘 확보하는 폭

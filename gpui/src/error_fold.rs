@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
-use crate::day_card::Tag;
+use crate::controls::Tag;
 use crate::motion;
 use crate::theme::Tokens;
 
@@ -101,7 +101,7 @@ pub fn view(f: Fold, k: &Tokens, reduce: bool) -> Div {
         reduce,
     );
     let ring = motion::spring_from(&format!("fold/{key}/ring"), 0., 1., 40., 14., reduce);
-    let pill = crate::day_card::button(key, k, false, false)
+    let pill = crate::controls::button(key, k, false, false)
         .h(px(crate::segmented::Size::Regular.height()))
         .relative()
         .gap(px(7.))
@@ -228,7 +228,7 @@ fn card(f: Fold, a: Bounds<Pixels>, x: f32, moving: bool, k: &Tokens) -> Deferre
 
 /// 펴진 판의 작은 동작 단추(아이콘 + 글자) — 누를 때 cx.stop_propagation() 하면 판을 고정하지 않는다
 pub fn action(id: &'static str, icon: &str, label: impl IntoElement, k: &Tokens) -> Stateful<Div> {
-    crate::day_card::button(id, k, false, false)
+    crate::controls::button(id, k, false, false)
         .child(crate::assets::icon(icon, 12.).text_color(k.text_2))
         .child(label)
 }
