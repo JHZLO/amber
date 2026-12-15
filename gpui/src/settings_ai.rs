@@ -149,7 +149,7 @@ pub struct AiTab {
     model_anchor: Rc<Cell<Bounds<Pixels>>>,
     lang_open: bool,
     lang_anchor: Rc<Cell<Bounds<Pixels>>>,
-    pub save_failed: bool,
+    pub failed_snapshot: Option<String>,
 }
 
 impl AiTab {
@@ -171,8 +171,12 @@ impl AiTab {
     }
 
     pub fn dirty(&self, cx: &App) -> bool {
+        self.snapshot(cx) != self.saved
+    }
+
+    pub fn snapshot(&self, cx: &App) -> String {
         let path = self.path.read(cx).value().to_string();
-        ai_snapshot(self.provider.as_deref(), &path, &self.model, &self.ai_lang) != self.saved
+        ai_snapshot(self.provider.as_deref(), &path, &self.model, &self.ai_lang)
     }
 }
 
@@ -234,7 +238,7 @@ impl Spike {
             model_anchor: Rc::default(),
             lang_open: false,
             lang_anchor: Rc::default(),
-            save_failed: false,
+            failed_snapshot: None,
         });
         let codex = self.settings.probe.codex_models();
         cx.spawn(async move |this, cx| {
@@ -371,7 +375,7 @@ impl Spike {
         match ai_config::save_settings(&self.db, &c) {
             Ok(()) => self.close_settings(cx),
             Err(_) => {
-                self.settings.ai.as_mut().unwrap().save_failed = true;
+                self.settings.ai.as_mut().unwrap().failed_snapshot = Some(a.snapshot(cx));
                 cx.notify();
             }
         }

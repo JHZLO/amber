@@ -176,6 +176,13 @@ impl Spike {
         {
             self.mount_report_settings(window, cx);
         }
+        if let Some(a) = self.settings.ai.as_mut()
+            && a.failed_snapshot
+                .as_ref()
+                .is_some_and(|old| *old != a.snapshot(cx))
+        {
+            a.failed_snapshot = None;
+        }
         self.sync_report_settings(window, cx);
     }
 
@@ -314,7 +321,12 @@ impl Spike {
             .flex_col()
             .when(
                 report_failed
-                    || (ai_dirty && self.settings.ai.as_ref().is_some_and(|a| a.save_failed)),
+                    || (ai_dirty
+                        && self
+                            .settings
+                            .ai
+                            .as_ref()
+                            .is_some_and(|a| a.failed_snapshot.is_some())),
                 |d| {
                     d.child(
                         crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)

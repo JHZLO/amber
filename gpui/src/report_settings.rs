@@ -158,12 +158,13 @@ impl Spike {
             return;
         };
         let mut cfg = RepCfg::from_json(&raw);
-        let save_failed = if !cfg.onboarded {
+        if !cfg.onboarded {
             cfg.onboarded = true;
-            cfg.save(&self.db).is_err()
-        } else {
-            false
-        };
+            if cfg.save(&self.db).is_err() {
+                self.settings.report_load_failed = true;
+                return;
+            }
+        }
         let input =
             |value: String, placeholder: String, window: &mut Window, cx: &mut Context<Self>| {
                 cx.new(|cx| {
@@ -251,7 +252,7 @@ impl Spike {
             None
         };
         self.settings.rep = Some(RepSettings {
-            save_failed,
+            save_failed: false,
             cfg,
             tools: None,
             accounts: None,

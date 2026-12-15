@@ -143,7 +143,12 @@ impl Spike {
         let Ok(list) = editable_prompts(&self.db) else {
             return note_box(Note::Error, k)
                 .tag("prompt-load-failed")
-                .child(t("settings.loadFailed"));
+                .child(t("settings.loadFailed"))
+                .child(
+                    button("prompt-reload", k, false, false)
+                        .child(t("settings.retry"))
+                        .on_click(cx.listener(|_, _, _, cx| cx.notify())),
+                );
         };
         let desc = format!(
             "{}{}{}",
