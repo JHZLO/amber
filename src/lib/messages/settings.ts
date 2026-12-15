@@ -170,6 +170,7 @@ const ko = {
   // 데이터베이스 연결 관리 (DB 스키마 연동)
   "settings.db.title": "데이터베이스 연결",
   "settings.db.add": "연결 추가",
+  "settings.db.partial": "일부 연결을 불러오지 못했어요.",
   "settings.db.none":
     "연결된 데이터베이스가 없어요. 연결하면 스키마별 ERD 가 ERD 탭에 그려져요.",
   "settings.db.schemas": "스키마 {n}",
@@ -342,6 +343,7 @@ const en: Record<keyof typeof ko, string> = {
 
   "settings.db.title": "Database connections",
   "settings.db.add": "Add connection",
+  "settings.db.partial": "Some connections could not be loaded.",
   "settings.db.none":
     "No databases connected. Connect one and the ERD tab draws an ERD per schema.",
   "settings.db.schemas": "{n} schemas",

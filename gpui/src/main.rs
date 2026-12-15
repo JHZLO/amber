@@ -779,17 +779,13 @@ impl Render for Spike {
         let prompt_del = self.prompt_delete_modal(&k, cx);
         let onboarding = self.onboarding_modal(&k, cx);
         let auth = self.auth_modal(&k, cx);
-        let db_modals = [self.db_delete_modal(&k, cx), self.db_password_modal(&k, cx)];
+        let db_password = self.db_password_modal(&k, cx);
         let settings_unsaved = self.settings_unsaved_modal(&k, cx);
         let search_modal = self.search_modal(&k, cx);
-        let (erd_full, erd_confirm) = if self.section == Section::Erd {
-            (
-                self.erd_fullscreen(&k, window, cx),
-                self.erd_confirm_view(&k, cx),
-            )
-        } else {
-            (None, None)
-        };
+        let erd_full = (self.section == Section::Erd)
+            .then(|| self.erd_fullscreen(&k, window, cx))
+            .flatten();
+        let erd_confirm = self.erd_confirm_view(&k, cx);
         // 어느 탭에서 열어도 연결 창은 설정 위에 한 번만 그린다.
         let erd_conn = self.erd_conn_view(&k, window, cx);
         let (ai_modal, span_modal) = if self.section == Section::Notes {
@@ -1049,17 +1045,21 @@ impl Render for Spike {
                     cx.notify();
                     return;
                 }
-                // 설정 모달 — Esc 는 닫기(열린 고르기 판이 먼저)
+                if e.keystroke.key == "escape" && this.erd.confirm_disconnect.is_some() {
+                    this.close_disconnect(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                // 설정 모달 — Esc 는 안쪽 창부터
                 if this.settings.open && e.keystroke.key == "escape" {
-                    // 위에 뜬 것부터 — DB 지우기 확인, 비밀번호 창(입력이 있으면 묻는다), 프롬프트 지우기 확인
-                    if this.settings.db_delete.take().is_some()
-                        || this.settings.prompt_del.take().is_some()
-                    {
-                    } else if this.settings.db_password.is_some() {
-                        this.esc_close("db-password", window, cx, |s, w, cx| {
-                            s.settings.db_password = None;
-                            s.focus.focus(w, cx);
-                        });
+                    if this.settings.prompt_del.take().is_some() {
+                    } else if let Some(p) = this.settings.db_password.as_ref() {
+                        if !p.busy {
+                            this.esc_close("db-password", window, cx, |s, w, cx| {
+                                s.settings.db_password = None;
+                                s.focus.focus(w, cx);
+                            });
+                        }
                     } else if this.settings.prompt_edit.is_some() {
                         this.esc_close("settings-prompt", window, cx, |s, w, cx| {
                             s.prompt_cancel(w, cx)
@@ -1097,15 +1097,11 @@ impl Render for Spike {
                     cx.notify();
                     return;
                 }
-                // ERD 확인 창(끊기, 옛 ERD 정리) — Esc 는 닫기
                 if this.section == Section::Erd
                     && e.keystroke.key == "escape"
-                    && (this.erd.confirm_disconnect.is_some() || this.erd.confirm_legacy)
+                    && this.erd.confirm_legacy
                 {
-                    if !this.erd.busy {
-                        this.erd.confirm_disconnect = None;
-                        this.erd.confirm_legacy = false;
-                    }
+                    this.erd.confirm_legacy = false;
                     cx.stop_propagation();
                     cx.notify();
                     return;
@@ -1327,7 +1323,6 @@ impl Render for Spike {
             .children(dgm_prompt)
             .children(dgm_ai)
             .children(erd_full)
-            .children(erd_confirm)
             .children(report_modal)
             .children(settings_modal)
             .children(settings_ai_menu)
@@ -1335,7 +1330,8 @@ impl Render for Spike {
             .children(appearance_menu)
             .children(lang_confirm)
             .children(prompt_del)
-            .children(db_modals.into_iter().flatten())
+            .children(db_password)
+            .children(erd_confirm)
             .children(erd_conn)
             .children(onboarding)
             .children(auth)

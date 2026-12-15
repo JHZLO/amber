@@ -3485,6 +3485,9 @@ struct FakeDb {
             Option<&[String]>,
         ) -> Result<amber_core::dbconn::DbTestResult, amber_core::ai::AiError>,
     >,
+    secret_response: std::cell::RefCell<
+        Option<futures::channel::oneshot::Receiver<Result<(), amber_core::ai::AiError>>>,
+    >,
     /// (ulid, Some(비밀번호) = 넣음 | None = 뺌)
     secrets: std::rc::Rc<std::cell::RefCell<Vec<(String, Option<String>)>>>,
 }
@@ -3501,6 +3504,7 @@ impl FakeDb {
             introspect: Box::new(introspect),
             test: Box::new(|_, _, _| Err(amber_core::ai::AiError::new("DB_REFUSED", ""))),
             secrets: Default::default(),
+            secret_response: Default::default(),
         }
     }
 }
@@ -3535,14 +3539,20 @@ impl crate::erd_sync::DbBackend for FakeDb {
         password: String,
     ) -> futures::channel::oneshot::Receiver<Result<(), amber_core::ai::AiError>> {
         self.secrets.borrow_mut().push((ulid, Some(password)));
-        crate::erd_sync::ready(Ok(()))
+        self.secret_response
+            .borrow_mut()
+            .take()
+            .unwrap_or_else(|| crate::erd_sync::ready(Ok(())))
     }
     fn secret_delete(
         &self,
         ulid: String,
     ) -> futures::channel::oneshot::Receiver<Result<(), amber_core::ai::AiError>> {
         self.secrets.borrow_mut().push((ulid, None));
-        crate::erd_sync::ready(Ok(()))
+        self.secret_response
+            .borrow_mut()
+            .take()
+            .unwrap_or_else(|| crate::erd_sync::ready(Ok(())))
     }
 }
 
@@ -5087,6 +5097,67 @@ fn saved_prompts_are_added_edited_and_deleted(cx: &mut TestAppContext) {
     assert!(saved(&db).len() == 1, "묻기 전엔 그대로");
     click(&mut ui, "confirm-delete");
     assert!(saved(&db).is_empty());
+}
+
+#[gpui_kit::test]
+fn database_actions_stay_open_while_busy_and_allow_retry(cx: &mut TestAppContext) {
+    let db = seeded("pending-connection", &[]);
+    seed_erd(&db);
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    amber_gpui::dbconn::mark_sync(&d, 1, Some("KEYCHAIN_MISSING")).unwrap();
+    let mut ui = open_fixed(cx, &db);
+    still(&mut ui);
+    click(&mut ui, "app.rail.settings");
+    click(&mut ui, "set-tab-databases");
+    for (open, confirm, cancel) in [
+        ("set-db-pw-1", "set-db-pw-save", "set-db-pw-cancel"),
+        ("set-db-del-1", "set-db-del-confirm", "set-db-del-cancel"),
+    ] {
+        let fake = FakeDb::new(|_| unreachable!());
+        let calls = fake.secrets.clone();
+        let (send, rx) = futures::channel::oneshot::channel();
+        fake.secret_response.replace(Some(rx));
+        plug_db(&mut ui, fake);
+        click(&mut ui, open);
+        if open == "set-db-pw-1" {
+            ui.simulate_input("secret");
+        }
+        click(&mut ui, confirm);
+        click(&mut ui, confirm);
+        click(&mut ui, cancel);
+        ui.simulate_keystrokes("escape");
+        ui.run_until_parked();
+        assert!(ui.debug_bounds(confirm).is_some());
+        assert_eq!(calls.borrow().len(), 1);
+        if open == "set-db-pw-1" {
+            drop(send);
+        } else {
+            send.send(Err(amber_core::ai::AiError::new("KEYCHAIN_MISSING", "")))
+                .unwrap();
+        }
+        ui.executor()
+            .advance_clock(std::time::Duration::from_millis(60));
+        ui.run_until_parked();
+        assert!(amber_gpui::dbconn::get_connection(&d, 1).unwrap().is_some());
+        if open == "set-db-pw-1" {
+            assert!(ui.update(|_, cx| {
+                spike()
+                    .read(cx)
+                    .settings
+                    .db_password
+                    .as_ref()
+                    .unwrap()
+                    .error
+                    .is_some()
+            }));
+        } else {
+            assert!(ui.debug_bounds("disconnect-error").is_some());
+        }
+        click(&mut ui, confirm);
+        assert_eq!(calls.borrow().len(), 2);
+        assert!(ui.debug_bounds(confirm).is_none());
+    }
+    assert!(amber_gpui::dbconn::get_connection(&d, 1).unwrap().is_none());
 }
 
 #[gpui_kit::test]

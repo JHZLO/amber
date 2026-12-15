@@ -27,14 +27,6 @@ pub struct DbPassword {
 }
 
 impl Spike {
-    fn db_list(&self) -> Vec<DbConnection> {
-        dbconn::list_connections(&self.db)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|r| serde_json::from_value(r).ok())
-            .collect()
-    }
-
     pub(crate) fn databases_tab(&self, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let add = button("set-db-add", k, false, false)
             .child(icon("plus", 13.).text_color(k.text_2))
@@ -47,11 +39,26 @@ impl Spike {
             Some(add.into_any_element()),
         )
         .tag("set-db");
-        if let Some(e) = self.settings.db_error.clone() {
-            sec = sec.child(note_box(Note::Error, k).mb(px(12.)).child(e));
+        let Ok(rows) = dbconn::list_connections(&self.db) else {
+            return sec.child(
+                note_box(Note::Error, k)
+                    .tag("set-db-load-error")
+                    .child(t("settings.loadFailed")),
+            );
+        };
+        let total = rows.len();
+        let list: Vec<DbConnection> = rows
+            .into_iter()
+            .filter_map(|r| serde_json::from_value(r).ok())
+            .collect();
+        if list.len() < total {
+            sec = sec.child(
+                note_box(Note::Error, k)
+                    .tag("set-db-load-error")
+                    .child(t("settings.db.partial")),
+            );
         }
-        let list = self.db_list();
-        if list.is_empty() {
+        if total == 0 {
             sec = sec.child(
                 div()
                     .mb(px(12.))
@@ -221,10 +228,10 @@ impl Spike {
                             )
                             .child(
                                 danger_button(format!("set-db-del-{id}"), k)
-                                    .tooltip(tip(t("settings.db.deleteTitle")))
+                                    .tooltip(tip(t("erd.db.disconnect.title")))
                                     .child(icon("trash", 13.).text_color(k.danger))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.settings.db_delete = Some(del.clone());
+                                        this.erd.confirm_disconnect = Some(del.clone().into());
                                         cx.notify();
                                     })),
                             ),
@@ -261,74 +268,35 @@ impl Spike {
         }
         p.busy = true;
         p.error = None;
+        let request = p.input.entity_id();
         let ulid = p.conn.ulid.clone();
         let rx = self.erd_db().secret_set(ulid, value);
         cx.spawn(async move |this, cx| {
             let ex = cx.background_executor().clone();
             let r = crate::ai::wait(rx, ex).await;
             let _ = this.update(cx, |s, cx| {
+                let Some(p) = s
+                    .settings
+                    .db_password
+                    .as_mut()
+                    .filter(|p| p.input.entity_id() == request)
+                else {
+                    return;
+                };
+                p.busy = false;
                 match r {
                     Some(Ok(())) => {
                         s.settings.db_password = None;
-                        // ERD 탭도 새 상태를 보게
                         s.load_erd();
                     }
-                    Some(Err(e)) => {
-                        if let Some(p) = s.settings.db_password.as_mut() {
-                            p.busy = false;
-                            p.error = Some(crate::ai::err_text(&e));
-                        }
-                    }
-                    None => {}
+                    Some(Err(e)) => p.error = Some(crate::ai::err_text(&e)),
+                    None => p.error = Some(t("settings.saveFailed")),
                 }
                 cx.notify();
             });
         })
         .detach();
         cx.notify();
-    }
-
-    /// 지우기 확인 → ERD 의 [끊기]와 같은 길
-    pub(crate) fn db_delete_modal(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
-        let c = self.settings.db_delete.as_ref()?;
-        let name = c.name.clone();
-        let sentence = format!("{name} \u{2014} {}", t("settings.db.deleteBody"));
-        let close = || {
-            cx.listener(|this, _, _, cx| {
-                this.settings.db_delete = None;
-                cx.notify();
-            })
-        };
-        Some(crate::dialog::shell(
-            k,
-            440.,
-            t("settings.db.deleteTitle"),
-            div()
-                .child(StyledText::new(sentence).with_highlights(vec![(
-                    0..name.len(),
-                    HighlightStyle {
-                        font_weight: Some(FontWeight::BOLD),
-                        ..Default::default()
-                    },
-                )]))
-                .into_any_element(),
-            vec![
-                button("set-db-del-cancel", k, false, false)
-                    .child(t("common.cancel"))
-                    .on_click(close()),
-                danger_button("set-db-del-confirm", k)
-                    .child(t("common.delete"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(c) = this.settings.db_delete.take() {
-                            this.settings.db_error = None;
-                            this.erd.confirm_disconnect = Some(c);
-                            this.erd_disconnect(cx);
-                        }
-                        cx.notify();
-                    })),
-            ],
-            close(),
-        ))
     }
 
     /// 비밀번호 다시 넣기 — 키체인에만 저장한다
@@ -339,6 +307,9 @@ impl Spike {
         let show = p.show;
         let close = || {
             cx.listener(|this, _, window, cx| {
+                if this.settings.db_password.as_ref().is_some_and(|p| p.busy) {
+                    return;
+                }
                 this.settings.db_password = None;
                 this.focus.focus(window, cx);
                 cx.notify();
@@ -362,9 +333,12 @@ impl Spike {
                     .text_size(px(14.))
                     .tag("set-db-pw-input")
                     .child(
-                        div()
-                            .flex_1()
-                            .child(Input::new(&p.input).appearance(false).px_0()),
+                        div().flex_1().child(
+                            Input::new(&p.input)
+                                .appearance(false)
+                                .px_0()
+                                .disabled(p.busy),
+                        ),
                     )
                     .child(
                         div()
@@ -396,9 +370,13 @@ impl Spike {
             vec![
                 button("set-db-pw-cancel", k, false, p.busy)
                     .child(t("common.cancel"))
-                    .on_click(close()),
+                    .when(!p.busy, |b| b.on_click(close())),
                 primary_button("set-db-pw-save", k, off)
-                    .child(t("common.save"))
+                    .child(t(if p.busy {
+                        "diagrams.saving"
+                    } else {
+                        "common.save"
+                    }))
                     .when(!off, |b| {
                         b.on_click(cx.listener(|this, _, _, cx| this.db_save_password(cx)))
                     }),

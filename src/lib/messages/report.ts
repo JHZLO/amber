@@ -133,7 +133,8 @@ const ko = {
   "report.regenTitle": "리포트 다시 생성",
   "report.regenBody": "기존 리포트를 새로 생성한 내용으로 덮어써요. 계속할까요?",
   "report.deleteTitle": "리포트 삭제",
-  "report.deleteBody": "이 날짜의 리포트를 삭제해요. 되돌릴 수 없어요.",
+  "report.deleteBody": "일간 리포트를 목록에서 삭제하고 파일을 휴지통으로 옮겨요.",
+  "report.fileLeft": "리포트 기록은 삭제했지만 파일을 휴지통으로 옮기지 못했어요.",
 } as const;
 
 const en: Record<keyof typeof ko, string> = {
@@ -258,7 +259,8 @@ const en: Record<keyof typeof ko, string> = {
   "report.regenTitle": "Regenerate report",
   "report.regenBody": "The existing report will be overwritten with a newly generated one. Continue?",
   "report.deleteTitle": "Delete report",
-  "report.deleteBody": "This deletes the report for this date. It can't be undone.",
+  "report.deleteBody": "Removes the daily report from the list and moves its file to the Trash.",
+  "report.fileLeft": "Removed the report entry, but could not move its file to the Trash.",
 } as const;
 
 export const reportMessages = { ko, en };

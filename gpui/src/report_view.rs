@@ -476,7 +476,20 @@ impl Spike {
                 self.reports.panel.loaded = None;
                 self.reports.panel.loaded_for = Some((key, false));
             }
-            Err(e) => self.reports.panel.op_error = Some(e),
+            Err(e) => {
+                let remaining = match key.strip_prefix("w:") {
+                    Some(w) => report::get_weekly_report(&self.db, w),
+                    None => report::get_report(&self.db, &key),
+                };
+                if matches!(remaining, Ok(None)) {
+                    self.reports.runs.clear(&key);
+                    self.reports.panel.loaded = None;
+                    self.reports.panel.loaded_for = Some((key, false));
+                    self.reports.panel.op_error = Some(t("report.fileLeft"));
+                } else {
+                    self.reports.panel.op_error = Some(e);
+                }
+            }
         }
         cx.notify();
     }
@@ -1568,6 +1581,11 @@ impl Spike {
                     440.,
                     w("report.weekly.deleteTitle", "report.deleteTitle"),
                     div()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .child(key.trim_start_matches("w:").to_string()),
+                        )
                         .child(w("report.weekly.deleteBody", "report.deleteBody"))
                         .into_any_element(),
                     vec![

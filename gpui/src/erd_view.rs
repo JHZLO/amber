@@ -74,9 +74,7 @@ pub struct ErdState {
     pub legacy: Option<amber_gpui::erd_migrate::LegacyPlan>,
     pub confirm_legacy: bool,
     /// 끊을까 묻는 연결
-    pub confirm_disconnect: Option<DbConnection>,
-    /// 끊기가 도는 중
-    pub busy: bool,
+    pub confirm_disconnect: Option<crate::erd_sync::Disconnect>,
     /// 그림 — resin 플레이그라운드를 띄운 웹뷰(erd_web.rs). 보기, 패널, 찾기는 웹이 갖는다
     pub web: Option<amber_gpui::erd_web::ErdWeb>,
     /// 웹에 보낸 그림(erd_drawing_id)과 테마(어두운가)
@@ -1091,7 +1089,7 @@ impl Spike {
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.erd.confirm_disconnect = Some(gone.clone());
+                                    this.erd.confirm_disconnect = Some(gone.clone().into());
                                     cx.notify();
                                 },
                             )),
@@ -1746,9 +1744,16 @@ impl Spike {
 
     /// 확인 창 — 연결 끊기(지워지는 것을 그 자리에서 말한다), 옛 ERD 정리(휴지통, 되돌릴 수 있다)
     pub(crate) fn erd_confirm_view(&self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
-        let busy = self.erd.busy;
-        if let Some(c) = &self.erd.confirm_disconnect {
-            let name = c.name.clone();
+        use crate::erd_sync::DisconnectStatus;
+        if let Some(d) = &self.erd.confirm_disconnect {
+            let name = d.connection.name.clone();
+            let busy = matches!(d.status, DisconnectStatus::Working);
+            let partial = matches!(d.status, DisconnectStatus::SnapshotsLeft);
+            let (cancel, confirm) = if self.settings.open {
+                ("set-db-del-cancel", "set-db-del-confirm")
+            } else {
+                ("erd-disconnect-cancel", "erd-disconnect-ok")
+            };
             let sentence = format!("{name} {}", t("erd.db.disconnect.body"));
             let body = StyledText::new(sentence).with_highlights(vec![(
                 0..name.len(),
@@ -1757,37 +1762,60 @@ impl Spike {
                     ..Default::default()
                 },
             )]);
-            return Some(crate::dialog::shell(
-                k,
-                440.,
-                t("erd.db.disconnect.title"),
-                div().child(body).into_any_element(),
-                vec![
-                    crate::day_card::button("erd-disconnect-cancel", k, false, busy)
-                        .child(t("common.cancel"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.erd.confirm_disconnect = None;
-                            cx.notify();
-                        })),
-                    crate::day_card::danger_button("erd-disconnect-ok", k)
-                        .when(busy, |d| d.opacity(0.45))
+            let mut buttons = vec![
+                crate::day_card::button(cancel, k, false, busy)
+                    .child(t(if partial {
+                        "common.close"
+                    } else {
+                        "common.cancel"
+                    }))
+                    .when(!busy, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| this.close_disconnect(cx)))
+                    }),
+            ];
+            if !partial {
+                buttons.push(
+                    crate::day_card::danger_button(confirm, k)
+                        .when(busy, |b| b.opacity(0.45))
                         .child(t(if busy {
                             "erd.db.disconnect.working"
                         } else {
                             "erd.db.disconnect.confirm"
                         }))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.erd_disconnect(cx);
-                            cx.notify();
-                        })),
-                ],
-                cx.listener(|this, _, _, cx| {
-                    this.erd.confirm_disconnect = None;
-                    cx.notify();
-                }),
+                        .when(!busy, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| {
+                                this.erd_disconnect(cx);
+                                cx.notify();
+                            }))
+                        }),
+                );
+            }
+            let mut content = div().flex().flex_col().gap(px(8.));
+            if partial {
+                content = content.child(t_with(
+                    "erd.db.disconnect.snapshotsLeft",
+                    &[("name", &name)],
+                ));
+            } else {
+                content = content.child(body);
+                if let DisconnectStatus::Failed(msg) = &d.status {
+                    content = content.child(
+                        crate::note_ai_view::note_box(crate::note_ai_view::Note::Error, k)
+                            .tag("disconnect-error")
+                            .child(msg.clone()),
+                    );
+                }
+            }
+            return Some(crate::dialog::shell(
+                k,
+                440.,
+                t("erd.db.disconnect.title"),
+                content.into_any_element(),
+                buttons,
+                cx.listener(|this, _, _, cx| this.close_disconnect(cx)),
             ));
         }
-        if self.erd.confirm_legacy {
+        if self.section == crate::Section::Erd && self.erd.confirm_legacy {
             let n = self.erd.legacy.as_ref().map_or(0, |p| p.erds);
             return Some(crate::dialog::shell(
                 k,

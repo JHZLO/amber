@@ -76,10 +76,8 @@ pub struct SettingsUi {
     /// 프롬프트 칸 — 집중 편집기(열려 있으면 설정 판 대신 뜬다)와 지우기 확인(id, 이름)
     pub prompt_edit: Option<crate::settings_prompts::PromptEdit>,
     pub prompt_del: Option<(String, String)>,
-    /// 데이터베이스 칸 — 지우기 확인, 비밀번호 다시 넣기, 오류
-    pub db_delete: Option<amber_gpui::dbconn::DbConnection>,
+    /// 데이터베이스 칸 — 비밀번호 다시 넣기
     pub db_password: Option<crate::settings_db::DbPassword>,
-    pub db_error: Option<String>,
     /// CLI 칸 — [기기 추가] 판이 열려 요청을 기다리는 중인가, 판에 들어온 요청(seq 로 구별), 방금 연결해 밝혀 둘 기기,
     /// 명령 설치 오류, 연결 명령을 복사했나
     pub cli_adding: bool,
@@ -117,9 +115,7 @@ impl Default for SettingsUi {
             lang_pending: None,
             prompt_edit: None,
             prompt_del: None,
-            db_delete: None,
             db_password: None,
-            db_error: None,
             cli_adding: false,
             cli_request: None,
             cli_seq: 0,
@@ -156,9 +152,7 @@ impl Spike {
         self.settings.ai = None;
         self.settings.prompt_edit = None;
         self.settings.prompt_del = None;
-        self.settings.db_delete = None;
         self.settings.db_password = None;
-        self.settings.db_error = None;
         // 설정을 닫으면 기다리기도 끝난다 — 판이 안 보이는데 요청을 받지 않게
         self.cli_stop_adding();
         cx.notify();

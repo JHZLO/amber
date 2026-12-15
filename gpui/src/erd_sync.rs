@@ -11,7 +11,7 @@ use std::sync::Arc;
 use amber_core::ai::AiError;
 use amber_core::dbconn::{DbProfile, DbTestResult};
 use amber_gpui::dbconn::{DbConnection, enabled_schemas, schema_folder, snapshot_path};
-use amber_gpui::i18n::t_with;
+use amber_gpui::i18n::{t, t_with};
 use amber_gpui::schema_snapshot::{
     RawSnapshot, diff_snapshots, finalize_snapshot, parse_snapshot, snapshot_text,
 };
@@ -53,6 +53,27 @@ impl SyncFail {
         t_with("erd.db.syncFail", &[("msg", &msg)])
     }
 }
+pub struct Disconnect {
+    pub connection: DbConnection,
+    pub status: DisconnectStatus,
+}
+
+pub enum DisconnectStatus {
+    Ready,
+    Working,
+    Failed(String),
+    SnapshotsLeft,
+}
+
+impl From<DbConnection> for Disconnect {
+    fn from(connection: DbConnection) -> Self {
+        Self {
+            connection,
+            status: DisconnectStatus::Ready,
+        }
+    }
+}
+
 /// 옛 ERD 정리 띠를 다시 묻지 않는다
 const LEGACY_DISMISSED_KEY: &str = "amber.erd.legacy-dismissed";
 
@@ -197,6 +218,13 @@ impl Spike {
     ) -> bool {
         let folder = schema_folder(conn, schema);
         self.erd.syncing.remove(&folder);
+        // 동기화 응답을 기다리는 동안 끊은 연결의 폴더를 다시 만들지 않는다.
+        if matches!(
+            amber_gpui::dbconn::get_connection(&self.db, conn.id),
+            Ok(None)
+        ) {
+            return false;
+        }
         let written = match r {
             Some(Ok(raw)) => {
                 let snap = finalize_snapshot(raw);
@@ -368,23 +396,49 @@ impl Spike {
         self.erd_auto_sync(cx);
     }
 
-    /// 연결 끊기 — 프로필, 키체인 비밀번호, 이 연결의 스냅샷(휴지통). DB 에는 아무 일도 없다
+    pub(crate) fn close_disconnect(&mut self, cx: &mut Context<Self>) {
+        if !self
+            .erd
+            .confirm_disconnect
+            .as_ref()
+            .is_some_and(|d| matches!(d.status, DisconnectStatus::Working))
+        {
+            self.erd.confirm_disconnect = None;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn erd_disconnect(&mut self, cx: &mut Context<Self>) {
-        let Some(c) = self.erd.confirm_disconnect.clone() else {
+        let Some(d) = self.erd.confirm_disconnect.as_mut() else {
             return;
         };
-        if self.erd.busy {
+        if matches!(
+            d.status,
+            DisconnectStatus::Working | DisconnectStatus::SnapshotsLeft
+        ) {
             return;
         }
-        self.erd.busy = true;
+        d.status = DisconnectStatus::Working;
+        let c = d.connection.clone();
         let task = self.erd_delete_connection(&c, cx);
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |s, cx| {
-                s.erd.busy = false;
-                s.erd.confirm_disconnect = None;
+                let Some(d) = s
+                    .erd
+                    .confirm_disconnect
+                    .as_mut()
+                    .filter(|d| d.connection.ulid == c.ulid)
+                else {
+                    return;
+                };
                 match r {
-                    Ok(()) => {
+                    Ok(snapshots_removed) => {
+                        if snapshots_removed {
+                            s.erd.confirm_disconnect = None;
+                        } else {
+                            d.status = DisconnectStatus::SnapshotsLeft;
+                        }
                         if s.erd.selected.as_ref().is_some_and(|(u, _)| *u == c.ulid) {
                             s.erd.selected = None;
                             amber_gpui::prefs::set(&s.db, "amber.erd.selected", "null");
@@ -395,7 +449,7 @@ impl Spike {
                         s.erd.diffs.retain(|f, _| !f.starts_with(&prefix));
                         s.load_erd();
                     }
-                    Err(e) => s.erd.error = Some(crate::ai::err_text(&e)),
+                    Err(e) => d.status = DisconnectStatus::Failed(crate::ai::err_text(&e)),
                 }
                 cx.notify();
             });
@@ -427,24 +481,23 @@ impl Spike {
     }
 
     /// 연결 삭제(deleteConnection) — 키체인 항목, 행, 스냅샷 폴더(휴지통). 키체인을 못 지우면 멈춘다.
-    /// 한 번도 동기화하지 않은 연결은 폴더가 없다(폴더 실패는 넘긴다)
+    /// 행이 지워진 뒤 폴더만 남았으면 Ok(false)로 구분한다. 없는 폴더는 성공이다.
     pub(crate) fn erd_delete_connection(
         &mut self,
         conn: &DbConnection,
         cx: &mut Context<Self>,
-    ) -> Task<Result<(), AiError>> {
+    ) -> Task<Result<bool, AiError>> {
         let rx = self.erd_db().secret_delete(conn.ulid.clone());
         let conn = conn.clone();
         cx.spawn(async move |this, cx| {
             let r = crate::ai::wait(rx, cx.background_executor().clone())
                 .await
-                .unwrap_or_else(|| Err(AiError::new("", "dropped")));
+                .unwrap_or_else(|| Err(AiError::new("", t("erd.db.disconnect.interrupted"))));
             r?;
             this.update(cx, |s, _| {
                 amber_gpui::dbconn::delete_connection_row(&s.db, conn.id)
-                    .map_err(|e| AiError::new("", e.to_string()))?;
-                let _ = s.erd_tree_files().delete_entry(&conn.folder_path);
-                Ok(())
+                    .map_err(|_| AiError::new("", t("erd.db.disconnect.rowFailed")))?;
+                Ok(s.erd_tree_files().delete_entry(&conn.folder_path).is_ok())
             })
             .unwrap_or_else(|_| Err(AiError::new("", "dropped")))
         })

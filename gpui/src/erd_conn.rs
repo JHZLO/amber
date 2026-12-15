@@ -389,6 +389,9 @@ impl Spike {
 
     /// 닫는다 — 입력칸이 사라지니 포커스를 뿌리로(남아 있으면 그 뒤 키가 뿌리에 닿지 않는다)
     pub(crate) fn close_conn_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.erd.conn.as_ref().is_some_and(|m| m.busy) {
+            return;
+        }
         self.erd.conn = None;
         self.focus.focus(window, cx);
     }
@@ -420,7 +423,7 @@ impl Spike {
         let Some(m) = self.erd.conn.as_ref() else {
             return;
         };
-        if !m.fields_valid(cx) || m.testing {
+        if !m.fields_valid(cx) || m.testing || m.busy {
             return;
         }
         // 편집 중 비밀번호를 안 바꿨으면 Rust 가 키체인에서 읽는다
@@ -479,6 +482,9 @@ impl Spike {
         let Some(m) = self.erd.conn.as_ref() else {
             return;
         };
+        if m.busy {
+            return;
+        }
         match m.step {
             Step::Where if m.where_valid(cx) => self.conn_open_step(Step::SignIn, window, cx),
             Step::SignIn => self.conn_run_test(window, cx),
@@ -731,13 +737,15 @@ impl Spike {
             }
         };
         m.busy = true;
+        m.tls_open = false;
+        self.focus.focus(window, cx);
         m.error = None;
         let is_new = editing.is_none();
         m.task = Some(cx.spawn_in(window, async move |this, cx| {
             let secret = match rx {
                 Some(rx) => crate::ai::wait(rx, cx.background_executor().clone())
                     .await
-                    .unwrap_or(Ok(())),
+                    .unwrap_or_else(|| Err(AiError::new("", t("settings.saveFailed")))),
                 None => Ok(()),
             };
             // 비밀번호 없는 새 프로필은 쓸모가 없다 — 행을 되돌려 반쪽 상태를 남기지 않는다
@@ -759,6 +767,9 @@ impl Spike {
                 return;
             }
             let _ = this.update_in(cx, |s, window, cx| {
+                if let Some(m) = s.erd.conn.as_mut() {
+                    m.busy = false;
+                }
                 s.close_conn_modal(window, cx);
                 // 저장되면 펼치고, 스냅샷이 없는 스키마를 채운다
                 s.erd.expanded.insert(format!("c{}", saved.id));
@@ -789,14 +800,19 @@ impl Spike {
                 )
             })
             .child(self.conn_paths(m, k, cx))
-            .child(self.conn_steps(m, k, window, cx).mt(px(14.)));
+            .child(self.conn_steps(m, k, window, cx).mt(px(14.)))
+            .when(m.busy, |d| {
+                d.relative().child(div().absolute().inset_0().occlude())
+            });
         let mut right = vec![
             button("erd-conn-cancel", k, false, m.busy)
                 .child(t("common.cancel"))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.close_conn_modal(window, cx);
-                    cx.notify();
-                })),
+                .when(!m.busy, |b| {
+                    b.on_click(cx.listener(|this, _, window, cx| {
+                        this.close_conn_modal(window, cx);
+                        cx.notify();
+                    }))
+                }),
         ];
         let label = if m.busy {
             Some(t("diagrams.working"))
