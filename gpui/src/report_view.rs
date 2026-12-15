@@ -106,7 +106,7 @@ pub struct ReportEdit {
 #[derive(Default)]
 pub struct Panel {
     /// 디스크에서 읽은 리포트(행, 본문) — 실행이 없을 때의 정본
-    pub loaded: Option<(Row, String)>,
+    pub loaded: Option<report::StoredReport>,
     /// 읽은 키와 그때 실행이 있었나 — 키가 바뀌거나 실행이 비면 다시 읽는다
     pub loaded_for: Option<(String, bool)>,
     /// 주간 재료(요일 7개) — 키와 실행 단계가 바뀌면 다시 읽는다
@@ -273,28 +273,13 @@ impl Spike {
         }
         // 실행이 있으면 그게 정본이라 읽지 않는다. 실행이 비면(지우기, 실패 닫기, 직접 저장) 디스크로 갈아탄다
         if (key_changed || run_cleared) && !has_run {
-            p.loaded = if let Some(week) = key.strip_prefix("w:") {
-                report::get_weekly_report(&self.db, week)
-                    .ok()
-                    .flatten()
-                    .and_then(|r| {
-                        let path = r
-                            .get("file_path")
-                            .and_then(Json::as_str)
-                            .map(str::to_string);
-                        let md = report::read_weekly_report_file(&self.db, week, path.as_deref())
-                            .ok()
-                            .flatten()?;
-                        Some((r, md))
-                    })
-            } else {
-                report::get_report(&self.db, &key)
-                    .ok()
-                    .flatten()
-                    .and_then(|r| {
-                        Some((r, report::read_report_file(&self.db, &key).ok().flatten()?))
-                    })
-            };
+            match report::Period::from_key(&key).load(&self.db) {
+                Ok(saved) => p.loaded = saved,
+                Err(e) => {
+                    p.loaded = None;
+                    p.op_error = Some(e);
+                }
+            }
         }
         p.loaded_for = Some((key.clone(), has_run));
         if let Some(week) = key.strip_prefix("w:") {
@@ -365,7 +350,7 @@ impl Spike {
         let (body, row) = match (shown, loaded) {
             (Some(r), _) if r.phase == Phase::Done => (Some(r.body.clone()), r.report.clone()),
             (Some(_), _) => (None, None),
-            (None, Some((row, body))) => (Some(body.clone()), Some(row.clone())),
+            (None, Some(saved)) => (Some(saved.body.clone()), saved.row.clone()),
             (None, None) => (None, None),
         };
         let failed_prev = run.filter(|_| failed && loaded.is_some()).and_then(|r| {
@@ -438,29 +423,20 @@ impl Spike {
     fn report_remove(&mut self, cx: &mut Context<Self>) {
         let key = self.report_key();
         self.reports.panel.ask = None;
-        let res = match key.strip_prefix("w:") {
-            Some(w) => report::delete_weekly_report(&self.db, w),
-            None => report::delete_report(&self.db, &key),
-        };
-        match res {
+        match report::Period::from_key(&key).remove(&self.db) {
             Ok(()) => {
                 self.reports.runs.clear(&key);
                 self.reports.panel.loaded = None;
                 self.reports.panel.loaded_for = Some((key, false));
+                self.reports.panel.op_error = None;
             }
-            Err(e) => {
-                let remaining = match key.strip_prefix("w:") {
-                    Some(w) => report::get_weekly_report(&self.db, w),
-                    None => report::get_report(&self.db, &key),
-                };
-                if matches!(remaining, Ok(None)) {
-                    self.reports.runs.clear(&key);
-                    self.reports.panel.loaded = None;
-                    self.reports.panel.loaded_for = Some((key, false));
-                    self.reports.panel.op_error = Some(t("report.fileLeft"));
-                } else {
-                    self.reports.panel.op_error = Some(e);
-                }
+            Err(report::RemoveError::Record(e)) => self.reports.panel.op_error = Some(e),
+            Err(report::RemoveError::FileLeft(_)) => {
+                self.reports.runs.clear(&key);
+                self.reports.panel.loaded =
+                    report::Period::from_key(&key).load(&self.db).ok().flatten();
+                self.reports.panel.loaded_for = Some((key, false));
+                self.reports.panel.op_error = Some(t("report.fileLeft"));
             }
         }
         cx.notify();
@@ -530,9 +506,9 @@ impl Spike {
         let date = self.report_key();
         match report::write_report_file(&self.db, &date, &md) {
             Ok(_) => {
-                if let Ok(Some(meta)) = report::get_report(&self.db, &date) {
-                    self.reports.panel.loaded = Some((meta, md));
-                }
+                let row = self.report_shown(&date).3;
+                self.reports.panel.loaded = Some(report::StoredReport { row, body: md });
+                self.reports.panel.op_error = None;
                 self.reports.runs.clear(&date);
                 self.reports.panel.loaded_for = Some((date, false));
                 self.reports.panel.edit = None;
@@ -776,6 +752,7 @@ impl Spike {
         let weekly = key.starts_with("w:");
         let (phase, shown, body, row, failed_prev, error) = self.report_shown(&key);
         let phase_v = phase;
+        let record_failed = phase == Some(Phase::Done) && shown.is_some() && row.is_none();
         let editing = self.reports.panel.edit.is_some();
         let stream = shown.map(|r| r.stream.clone()).unwrap_or_default();
         let chips = shown.map(|r| r.chips.clone()).unwrap_or_default();
@@ -829,6 +806,10 @@ impl Spike {
         };
         if let (Some(Phase::Error), Some(e)) = (phase, error) {
             scroll = scroll.child(note(crate::form::Note::Error, e, k).mt(px(8.)));
+        }
+        if record_failed {
+            scroll = scroll
+                .child(note(crate::form::Note::Error, t("report.recordFailed"), k).mt(px(8.)));
         }
         if let Some(e) = self.reports.panel.op_error.clone() {
             scroll = scroll.child(note(crate::form::Note::Error, e, k).mt(px(8.)));

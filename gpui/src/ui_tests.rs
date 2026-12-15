@@ -4563,6 +4563,66 @@ fn report_phase(ui: &mut VisualTestContext, key: &str) -> Option<crate::report_r
 }
 
 #[gpui_kit::test]
+fn report_trash_failure_keeps_the_file_available(_cx: &mut TestAppContext) {
+    use amber_gpui::report::{Period, RemoveError};
+    let db = seeded("report-trash-failure", &[]);
+    let d = Db::open(db.to_str().unwrap(), Clock::Fixed(Default::default())).unwrap();
+    let week = Period::Weekly(DATE);
+    week.save_generated(&d, "body", "[]".into(), None, "model".into(), None)
+        .unwrap()
+        .unwrap();
+    std::fs::write(d.at(".trash"), "blocked").unwrap();
+    assert!(matches!(week.remove(&d), Err(RemoveError::FileLeft(_))));
+    let saved = week.load(&d).unwrap().unwrap();
+    assert_eq!(saved.body, "body");
+    assert!(saved.row.is_none());
+}
+
+#[gpui_kit::test]
+fn a_report_without_metadata_reopens_and_feeds_the_week(cx: &mut TestAppContext) {
+    use amber_gpui::report::{self, Period};
+    let db = seeded("report-missing-row", &[]);
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    let daily = Period::Daily(DATE);
+    let save = |body: &str| daily.save_generated(&d, body, "[]".into(), None, "model".into(), None);
+    d.conn
+        .execute_batch(
+            "CREATE TRIGGER fail_meta BEFORE INSERT ON daily_reports
+        BEGIN SELECT RAISE(ABORT, 'metadata'); END;",
+        )
+        .unwrap();
+    assert!(save("original").unwrap().is_none());
+    assert!(save("cannot replace").is_err());
+    let mut ui = open(cx, &db);
+    ui.update(|_, cx| {
+        let saved = spike().read(cx).reports.panel.loaded.as_ref().unwrap();
+        assert!(saved.row.is_none());
+        assert_eq!(saved.body, "original");
+    });
+    let week = report::load_week_sources(&d, &amber_gpui::dates::week_start_of(DATE));
+    assert_eq!(
+        week.iter()
+            .find(|day| day.date == DATE)
+            .unwrap()
+            .body
+            .as_deref(),
+        Some("original")
+    );
+    d.conn.execute_batch("DROP TRIGGER fail_meta").unwrap();
+    save("indexed").unwrap().unwrap();
+    d.conn
+        .execute_batch(
+            "CREATE TRIGGER fail_edit BEFORE UPDATE ON daily_reports
+        BEGIN SELECT RAISE(ABORT, 'metadata'); END;",
+        )
+        .unwrap();
+    assert!(save("stale").is_err());
+    let saved = daily.load(&d).unwrap().unwrap();
+    assert_eq!(saved.body, "indexed");
+    assert!(saved.row.is_some());
+}
+
+#[gpui_kit::test]
 fn generating_a_daily_report_saves_the_file_and_row_then_edits_with_cmd_s(cx: &mut TestAppContext) {
     let db = seeded("report-gen", &[("Ship the report panel", None)]);
     let dir = db.parent().unwrap().to_path_buf();
@@ -4648,7 +4708,7 @@ fn generating_a_daily_report_saves_the_file_and_row_then_edits_with_cmd_s(cx: &m
             s.reports.runs.get(DATE).is_none(),
             "저장 뒤로는 파일이 정본"
         );
-        assert_eq!(s.reports.panel.loaded.as_ref().unwrap().1, saved);
+        assert_eq!(s.reports.panel.loaded.as_ref().unwrap().body, saved);
     });
 }
 

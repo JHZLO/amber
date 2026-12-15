@@ -597,7 +597,7 @@ impl Spike {
 
     /// 다 만들었다 — 본문 파일과 메타 행을 쓰고 행을 다시 읽는다
     fn save_report(&mut self, run_key: &str, out: Outcome, mcp: &[(String, u8, String)]) -> End {
-        let res = match out {
+        let (body, sources, provider, model, duration) = match out {
             Outcome::Empty => return End::Empty,
             Outcome::Daily {
                 digests,
@@ -605,45 +605,36 @@ impl Spike {
                 provider,
                 model,
                 duration_ms,
-            } => report::write_report_file(&self.db, run_key, &markdown).and_then(|file_path| {
-                let row = report::ReportRow {
-                    date: run_key.to_string(),
-                    file_path,
-                    sources_json: sources_json(&digests, mcp),
-                    provider,
-                    model: Some(model),
-                    duration_ms: duration_ms.map(|v| v as f64),
-                };
-                report::upsert_report(&self.db, &row).map_err(|e| e.to_string())?;
-                let report = report::get_report(&self.db, run_key).map_err(|e| e.to_string())?;
-                Ok((markdown, report))
-            }),
+            } => (
+                markdown,
+                sources_json(&digests, mcp),
+                provider,
+                model,
+                duration_ms,
+            ),
             Outcome::Weekly {
                 dates,
                 markdown,
                 provider,
                 model,
                 duration_ms,
-            } => {
-                let week = run_key.trim_start_matches("w:");
-                report::write_weekly_report_file(&self.db, week, &markdown).and_then(|file_path| {
-                    let row = report::ReportRow {
-                        date: week.to_string(),
-                        file_path,
-                        sources_json: Json::from(dates).to_string(),
-                        provider,
-                        model: Some(model),
-                        duration_ms: duration_ms.map(|v| v as f64),
-                    };
-                    report::upsert_weekly_report(&self.db, &row).map_err(|e| e.to_string())?;
-                    let report =
-                        report::get_weekly_report(&self.db, week).map_err(|e| e.to_string())?;
-                    Ok((markdown, report))
-                })
-            }
+            } => (
+                markdown,
+                Json::from(dates).to_string(),
+                provider,
+                model,
+                duration_ms,
+            ),
         };
-        match res {
-            Ok((body, report)) => End::Done { body, report },
+        match report::Period::from_key(run_key).save_generated(
+            &self.db,
+            &body,
+            sources,
+            provider,
+            model,
+            duration.map(|v| v as f64),
+        ) {
+            Ok(report) => End::Done { body, report },
             Err(e) => End::Error(e),
         }
     }

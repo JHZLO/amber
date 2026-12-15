@@ -293,7 +293,7 @@ fn write_body(db: &Db, rel: String, md: &str) -> std::result::Result<String, Str
 
 fn read_body(db: &Db, rel: &str) -> std::result::Result<Option<String>, String> {
     let p = db.at(&format!("{VAULT}/{rel}"));
-    if !p.exists() {
+    if !p.try_exists().map_err(|e| e.to_string())? {
         return Ok(None);
     }
     crate::vault::read_text(&p).map(Some)
@@ -307,14 +307,8 @@ pub fn read_report_file(db: &Db, date: &str) -> std::result::Result<Option<Strin
     read_body(db, &report_path_for(date))
 }
 
-/// 행을 지우고 본문 파일은 휴지통으로(없으면 그대로)
 pub fn delete_report(db: &Db, date: &str) -> std::result::Result<(), String> {
-    db.execute(
-        "DELETE FROM daily_reports WHERE report_date = ?1",
-        &[text(date)],
-    )
-    .map_err(|e| e.to_string())?;
-    db.trash(&format!("{VAULT}/{}", report_path_for(date)))
+    Period::Daily(date).remove(db).map_err(RemoveError::detail)
 }
 
 pub fn write_weekly_report_file(
@@ -337,21 +331,144 @@ pub fn read_weekly_report_file(
     }
 }
 
-/// 행에 적힌 경로를 먼저 읽고 지운다(파일명이 키와 다를 수 있다)
 pub fn delete_weekly_report(db: &Db, week_start: &str) -> std::result::Result<(), String> {
-    let row = get_weekly_report(db, week_start).map_err(|e| e.to_string())?;
-    db.execute(
-        "DELETE FROM weekly_reports WHERE week_start = ?1",
-        &[text(week_start)],
-    )
-    .map_err(|e| e.to_string())?;
-    let rel = row
-        .as_ref()
-        .and_then(|r| r.get("file_path")?.as_str())
-        .filter(|p| !p.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| weekly_report_path_for(week_start));
-    db.trash(&format!("{VAULT}/{rel}"))
+    Period::Weekly(week_start)
+        .remove(db)
+        .map_err(RemoveError::detail)
+}
+
+pub struct StoredReport {
+    pub row: Option<Row>,
+    pub body: String,
+}
+
+pub enum RemoveError {
+    Record(String),
+    FileLeft(String),
+}
+
+impl RemoveError {
+    fn detail(self) -> String {
+        match self {
+            Self::Record(e) | Self::FileLeft(e) => e,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Period<'a> {
+    Daily(&'a str),
+    Weekly(&'a str),
+}
+
+impl<'a> Period<'a> {
+    pub fn from_key(key: &'a str) -> Self {
+        key.strip_prefix("w:")
+            .map_or(Self::Daily(key), Self::Weekly)
+    }
+
+    fn row(self, db: &Db) -> Result<Option<Row>> {
+        match self {
+            Self::Daily(date) => get_report(db, date),
+            Self::Weekly(week) => get_weekly_report(db, week),
+        }
+    }
+
+    fn file(self, row: Option<&Row>) -> String {
+        match self {
+            Self::Daily(date) => report_path_for(date),
+            // 주 시작일 규칙이 바뀌기 전에 만든 주간 파일은 행에 적힌 경로를 따른다.
+            Self::Weekly(week) => row
+                .and_then(|r| r.get("file_path")?.as_str())
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| weekly_report_path_for(week)),
+        }
+    }
+
+    pub fn load(self, db: &Db) -> std::result::Result<Option<StoredReport>, String> {
+        let row = self.row(db).map_err(|e| e.to_string())?;
+        let body = read_body(db, &self.file(row.as_ref()))?;
+        if row.is_some() && body.is_none() {
+            return Err(crate::i18n::t("report.bodyMissing"));
+        }
+        Ok(body.map(|body| StoredReport { row, body }))
+    }
+
+    pub fn save_generated(
+        self,
+        db: &Db,
+        body: &str,
+        sources_json: String,
+        provider: Option<String>,
+        model: String,
+        duration_ms: Option<f64>,
+    ) -> std::result::Result<Option<Row>, String> {
+        let previous = self.row(db).map_err(|e| e.to_string())?;
+        let path = self.file(None);
+        let original = read_body(db, &path)?;
+        let date = match self {
+            Self::Daily(d) | Self::Weekly(d) => d,
+        };
+        let row = ReportRow {
+            date: date.to_string(),
+            file_path: path.clone(),
+            sources_json,
+            provider,
+            model: Some(model),
+            duration_ms,
+        };
+        // 재생성 시에는 이전 기록과 새 본문이 뒤섞이지 않도록 행을 먼저 준비한다.
+        let tx = db.conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let result = match self {
+            Self::Daily(_) => upsert_report(db, &row),
+            Self::Weekly(_) => upsert_weekly_report(db, &row),
+        };
+        if let Err(e) = result {
+            drop(tx);
+            if previous.is_some() || original.is_some() {
+                return Err(e.to_string());
+            }
+            // 처음 만든 본문은 기록에 실패해도 주간 재료와 일간 화면에서 읽을 수 있게 남긴다.
+            write_body(db, path, body)?;
+            return Ok(None);
+        }
+        let saved = self.row(db).map_err(|e| e.to_string())?;
+        let path = write_body(db, path, body)?;
+        if let Err(e) = tx.commit() {
+            if let Some(old) = original
+                && write_body(db, path, &old).is_ok()
+            {
+                return Err(e.to_string());
+            }
+            return Ok(None);
+        }
+        Ok(saved)
+    }
+
+    pub fn remove(self, db: &Db) -> std::result::Result<(), RemoveError> {
+        let (sql, date, path) = match self {
+            Self::Daily(date) => (
+                "DELETE FROM daily_reports WHERE report_date = ?1",
+                date,
+                self.file(None),
+            ),
+            Self::Weekly(week) => {
+                let row = self
+                    .row(db)
+                    .map_err(|e| RemoveError::Record(e.to_string()))?;
+                (
+                    "DELETE FROM weekly_reports WHERE week_start = ?1",
+                    week,
+                    self.file(row.as_ref()),
+                )
+            }
+        };
+        db.execute(sql, &[text(date)])
+            .map_err(|e| RemoveError::Record(e.to_string()))?;
+        db.trash(&format!("{VAULT}/{path}"))
+            .map_err(RemoveError::FileLeft)
+    }
 }
 
 /// 주간 재료 한 날 — 일간 리포트가 없는 날은 body 가 None 이다

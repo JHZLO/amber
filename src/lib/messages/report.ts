@@ -137,6 +137,8 @@ const ko = {
   "report.regenBody": "기존 리포트를 새로 생성한 내용으로 덮어써요. 계속할까요?",
   "report.deleteTitle": "리포트 삭제",
   "report.deleteBody": "일간 리포트를 목록에서 삭제하고 파일을 휴지통으로 옮겨요.",
+  "report.recordFailed": "본문 파일은 저장했지만 생성 기록을 저장하지 못했어요.",
+  "report.bodyMissing": "리포트 기록에 해당하는 본문 파일을 찾을 수 없어요.",
   "report.fileLeft": "리포트 기록은 삭제했지만 파일을 휴지통으로 옮기지 못했어요.",
 } as const;
 
@@ -266,6 +268,8 @@ const en: Record<keyof typeof ko, string> = {
   "report.regenBody": "The existing report will be overwritten with a newly generated one. Continue?",
   "report.deleteTitle": "Delete report",
   "report.deleteBody": "Removes the daily report from the list and moves its file to the Trash.",
+  "report.recordFailed": "Saved the report file, but could not save its generation details.",
+  "report.bodyMissing": "Could not find the file for this report.",
   "report.fileLeft": "Removed the report entry, but could not move its file to the Trash.",
 } as const;
 
