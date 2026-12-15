@@ -70,6 +70,7 @@ pub struct Cmts {
     pub rebuild: Option<String>,
     /// 답을 기다리는 자리(앵커, 출현, 되돌아갈 패널) — 패널을 닫아도 그 자리는 계속 칠한다
     pub asking: Option<(String, usize, Pop)>,
+    request: Option<String>,
     pub error: Option<String>,
     /// 답을 기다리는 후속 질문 — 스레드 끝에 먼저 보인다
     pub pending_q: Option<(String, String)>,
@@ -570,15 +571,27 @@ impl Spike {
         let Some(rx) = self.ask_ai(&anchor, &instruction, None, Some(prev)) else {
             return;
         };
+        let request = comments::new_comment_id();
+        self.notes.question_paths.insert(request.clone(), rel);
         let c = &mut self.notes.cmts;
+        c.request = Some(request.clone());
         c.asking = Some((anchor, occ, pop));
         c.error = None;
         self.repaint_marks(cx);
         cx.spawn(async move |this, cx| {
             let r = crate::ai::wait(rx, cx.background_executor().clone()).await;
             let _ = this.update(cx, |s, cx| {
-                s.notes.cmts.asking = None;
+                let Some(rel) = s.notes.question_paths.remove(&request) else {
+                    return;
+                };
+                let current = s.notes.cmts.request.as_ref() == Some(&request);
+                if current {
+                    s.notes.cmts.request = None;
+                    s.notes.cmts.asking = None;
+                    s.notes.cmts.pending_q = None;
+                }
                 match r {
+                    Some(Err(_)) if !current => return,
                     Some(Ok(res)) => s.replace_answer(&rel, &id, turn, res),
                     Some(Err(e)) => s.notes.cmts.error = Some(crate::ai::err_text(&e)),
                     None => {}
@@ -654,7 +667,10 @@ impl Spike {
         let Some(rx) = self.ask_ai(&anchor, &q, history, None) else {
             return;
         };
+        let request = comments::new_comment_id();
+        self.notes.question_paths.insert(request.clone(), rel);
         let c = &mut self.notes.cmts;
+        c.request = Some(request.clone());
         c.asking = Some((anchor.clone(), occurrence, pop));
         c.error = None;
         if let Some(id) = &target {
@@ -666,9 +682,17 @@ impl Spike {
         cx.spawn(async move |this, cx| {
             let r = crate::ai::wait(rx, cx.background_executor().clone()).await;
             let _ = this.update(cx, |s, cx| {
-                s.notes.cmts.asking = None;
-                s.notes.cmts.pending_q = None;
+                let Some(rel) = s.notes.question_paths.remove(&request) else {
+                    return;
+                };
+                let current = s.notes.cmts.request.as_ref() == Some(&request);
+                if current {
+                    s.notes.cmts.request = None;
+                    s.notes.cmts.asking = None;
+                    s.notes.cmts.pending_q = None;
+                }
                 match r {
+                    Some(Err(_)) if !current => return,
                     Some(Ok(res)) => s.save_answer(&rel, anchor, occurrence, target, q, res, cx),
                     Some(Err(e)) => {
                         s.notes.cmts.error = Some(crate::ai::err_text(&e));

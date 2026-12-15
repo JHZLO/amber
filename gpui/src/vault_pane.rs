@@ -596,6 +596,16 @@ impl Spike {
                     .left_0()
                     .size_full(),
             );
+        let list = list.when(w == Which::Notes, |d| {
+            d.when_some(self.notes.move_warning.clone(), |d, warning| {
+                d.child(
+                    crate::form::note_box(crate::form::Note::Warn, k)
+                        .tag("note-move-warning")
+                        .mb(px(6.))
+                        .child(warning),
+                )
+            })
+        });
         if let Some(e) = &ui.error {
             return list.child(
                 div()

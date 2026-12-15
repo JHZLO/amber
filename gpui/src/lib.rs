@@ -432,8 +432,10 @@ fn call_files(db: &Db, op: &str, a: &Args) -> Result<Json, String> {
         "notes.writeNoteFile" => json(notes.write_file(a.s(0)?, a.s(1)?)),
         "notes.createFolder" => json(notes.create_folder(a.s(0)?, a.s(1)?)),
         "notes.createNote" => json(notes.create_file(a.s(0)?, a.s(1)?)),
-        "notes.renameEntry" => json(vault::rename_note_entry(db, a.s(0)?, a.s(1)?, flag(2))),
-        "notes.moveEntry" => json(vault::move_note_entry(db, a.s(0)?, a.s(1)?)),
+        "notes.renameEntry" => {
+            json(vault::rename_note_entry(db, a.s(0)?, a.s(1)?, flag(2)).map(|m| m.path))
+        }
+        "notes.moveEntry" => json(vault::move_note_entry(db, a.s(0)?, a.s(1)?).map(|m| m.path)),
         "notes.deleteEntry" => json(vault::delete_note_entry(db, a.s(0)?)),
         "diagrams.listDiagramTree" => json(diagrams.list_tree()),
         "diagrams.readDiagramFile" => json(diagrams.read_file(a.s(0)?)),

@@ -174,6 +174,8 @@ pub struct NotesState {
     pub ui: TreeUi,
     pub body: String,
     pub read_error: Option<String>,
+    pub move_warning: Option<String>,
+    pub question_paths: HashMap<String, String>,
     pub blocks: Vec<Block>,
     /// 절 번호 → 본문 판의 자식 번호(제목으로 시작하는 글 덩어리)
     pub sections: HashMap<String, usize>,
@@ -352,13 +354,8 @@ impl Spike {
         self.root_name(Which::Notes)
     }
 
-    pub(crate) fn open_note(&mut self, rel: &str, cx: &mut Context<Self>) {
+    pub(crate) fn set_note_folder(&mut self, rel: &str) {
         let n = &mut self.notes;
-        let same = n.selected.as_deref() == Some(rel);
-        n.selected = Some(rel.to_string());
-        crate::doc_tabs::remember(&mut n.tabs, rel.to_string());
-        n.copied = None;
-        n.crumb_copied = None;
         let dir = vault::parent_of(rel).to_string();
         n.expanded.extend(ancestors(&dir));
         n.asset_base = Some(
@@ -370,6 +367,17 @@ impl Spike {
         );
         FIGURE_BASE.with(|b| *b.borrow_mut() = n.asset_base.as_ref().map(|s| s.to_string()));
         n.active_dir = dir;
+    }
+
+    pub(crate) fn open_note(&mut self, rel: &str, cx: &mut Context<Self>) {
+        self.set_note_folder(rel);
+        self.notes.move_warning = None;
+        let n = &mut self.notes;
+        let same = n.selected.as_deref() == Some(rel);
+        n.selected = Some(rel.to_string());
+        crate::doc_tabs::remember(&mut n.tabs, rel.to_string());
+        n.copied = None;
+        n.crumb_copied = None;
         match vault::notes(&self.db).read_file(rel) {
             Ok(body) => {
                 let text = hex(Tokens::get(cx).text);
@@ -432,6 +440,9 @@ impl Spike {
         if r.is_ok() {
             // 그 아래에서 쓰던 AI 는 끊는다
             self.drop_note_ai_under(rel);
+            self.notes
+                .question_paths
+                .retain(|_, path| path != rel && !path.starts_with(&format!("{rel}/")));
         }
         let n = &mut self.notes;
         if n.selected

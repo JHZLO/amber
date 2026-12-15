@@ -530,6 +530,20 @@ impl<'a> Tree<'a> {
         Ok(rel)
     }
 
+    fn relocate(&self, rel: &str, target: &str) -> Result<()> {
+        // 남아 있는 다른 노트의 질문이나 개념을 새 본문에 연결하지 않는다.
+        if self.cfg.root == NOTES.root
+            && self.path(rel).is_file()
+            && rel.to_lowercase() != target.to_lowercase()
+            && [comments_path_for(target), concepts_path_for(target)]
+                .iter()
+                .any(|file| self.path(file).is_file())
+        {
+            return Err("notes.move.occupied".into());
+        }
+        rename(&self.path(rel), &self.path(target))
+    }
+
     /// 같은 폴더 안에서 이름 바꾸기. 새 상대경로
     pub fn rename_entry(&self, rel: &str, new_name: &str, is_dir: bool) -> Result<String> {
         let parent = parent_of(rel);
@@ -553,7 +567,7 @@ impl<'a> Tree<'a> {
         if !same_entry && self.path(&new_rel).exists() {
             return Err("common.file.dupName".into());
         }
-        rename(&self.path(rel), &self.path(&new_rel))?;
+        self.relocate(rel, &new_rel)?;
         Ok(new_rel)
     }
 
@@ -575,7 +589,7 @@ impl<'a> Tree<'a> {
         if self.path(&new_rel).exists() {
             return Err("common.folder.dupTarget".into());
         }
-        rename(&self.path(rel), &self.path(&new_rel))?;
+        self.relocate(rel, &new_rel)?;
         Ok(new_rel)
     }
 
@@ -707,45 +721,68 @@ pub fn note_dir_path(tree: &Tree, rel: &str) -> String {
     tree.full(parent_of(rel))
 }
 
-fn move_sidecars(tree: &Tree, old_rel: &str, new_rel: &str) -> Result<()> {
-    for (old, new) in [
-        (comments_path_for(old_rel), comments_path_for(new_rel)),
-        (concepts_path_for(old_rel), concepts_path_for(new_rel)),
+/// 본문 이동이 끝났으면 부속 파일이 남아도 실제 경로를 호출자에게 돌려준다.
+pub struct NoteMove {
+    pub path: String,
+    pub remaining: Vec<String>,
+    pub source_failed: bool,
+}
+
+fn finish_move(tree: &Tree, old: &str, path: String, is_dir: bool) -> NoteMove {
+    let mut result = NoteMove {
+        path,
+        remaining: Vec::new(),
+        source_failed: false,
+    };
+    let new = &result.path;
+    if old == new {
+        return result;
+    }
+    result.source_failed = repoint_concept_source(tree.db, old, new, is_dir).is_err();
+    if is_dir {
+        return result;
+    }
+    if parent_of(old) != parent_of(new)
+        && let Ok(md) = tree.read_file(new)
+    {
+        // 그림은 공유할 수 있어 원본을 남기고 가능한 것만 복사한다.
+        let _ = copy_assets_for_move(
+            tree.db,
+            &md,
+            &note_dir_path(tree, old),
+            &note_dir_path(tree, new),
+        );
+    }
+    for (from, to) in [
+        (comments_path_for(old), comments_path_for(new)),
+        (concepts_path_for(old), concepts_path_for(new)),
     ] {
-        if tree.path(&old).exists() {
-            rename(&tree.path(&old), &tree.path(&new))?;
+        let source = tree.path(&from);
+        let target = tree.path(&to);
+        if matches!(source.try_exists(), Ok(false)) {
+            continue;
+        }
+        // 대상에 남은 다른 노트의 질문이나 개념을 덮어쓰지 않는다.
+        if (from.to_lowercase() != to.to_lowercase() && target.try_exists().unwrap_or(true))
+            || rename(&source, &target).is_err()
+        {
+            result.remaining.push(from);
         }
     }
-    Ok(())
+    result
 }
 
-pub fn rename_note_entry(db: &Db, rel: &str, new_name: &str, is_dir: bool) -> Result<String> {
+pub fn rename_note_entry(db: &Db, rel: &str, new_name: &str, is_dir: bool) -> Result<NoteMove> {
     let tree = notes(db);
-    let new_rel = tree.rename_entry(rel, new_name, is_dir)?;
-    let _ = repoint_concept_source(db, rel, &new_rel, is_dir);
-    if !is_dir {
-        move_sidecars(&tree, rel, &new_rel)?;
-    }
-    Ok(new_rel)
+    let path = tree.rename_entry(rel, new_name, is_dir)?;
+    Ok(finish_move(&tree, rel, path, is_dir))
 }
 
-pub fn move_note_entry(db: &Db, rel: &str, target_dir: &str) -> Result<String> {
+pub fn move_note_entry(db: &Db, rel: &str, target_dir: &str) -> Result<NoteMove> {
     let tree = notes(db);
-    let new_rel = tree.move_entry(rel, target_dir)?;
-    let _ = repoint_concept_source(db, rel, &new_rel, !is_md(rel));
-    if is_md(rel) {
-        // 그림 복사 실패가 이동을 실패로 만들지 않는다
-        if let Ok(md) = tree.read_file(&new_rel) {
-            let _ = copy_assets_for_move(
-                db,
-                &md,
-                &note_dir_path(&tree, rel),
-                &note_dir_path(&tree, &new_rel),
-            );
-        }
-        move_sidecars(&tree, rel, &new_rel)?;
-    }
-    Ok(new_rel)
+    let is_dir = tree.path(rel).is_dir();
+    let path = tree.move_entry(rel, target_dir)?;
+    Ok(finish_move(&tree, rel, path, is_dir))
 }
 
 pub fn delete_note_entry(db: &Db, rel: &str) -> Result<()> {

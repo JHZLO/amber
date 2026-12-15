@@ -15,6 +15,9 @@ const ko = {
   "notes.row.newNoteHere": "이 폴더에 새 노트",
   "notes.row.newFolderHere": "이 폴더에 새 폴더",
   "notes.rename": "이름 변경",
+  "notes.move.occupied": "대상 위치에 같은 이름의 댓글 또는 개념 파일이 있어요. 다른 이름을 사용해 주세요.",
+  "notes.move.left": "노트는 옮겼지만 다음 파일은 원래 위치에 남았어요. {paths}",
+  "notes.move.sourceFailed": "노트는 옮겼지만 개념 카드의 출처를 갱신하지 못했어요.",
 
   // 트리 빈 상태
   "notes.tree.empty.lead": "아직 노트가 없어요.",
@@ -233,6 +236,9 @@ const en: Record<keyof typeof ko, string> = {
   "notes.row.newNoteHere": "New note in this folder",
   "notes.row.newFolderHere": "New subfolder",
   "notes.rename": "Rename",
+  "notes.move.occupied": "A comments or concepts file already uses this name. Choose another name.",
+  "notes.move.left": "Moved the note. These files stayed in their original location. {paths}",
+  "notes.move.sourceFailed": "Moved the note, but could not update the source of its concept cards.",
 
   "notes.tree.empty.lead": "No notes yet.",
   "notes.tree.empty.sub": "Sort into folders and write in Markdown.",

@@ -133,7 +133,8 @@ impl Spike {
             NameKind::Rename { path, is_dir } => {
                 // 노트는 곁딸린 것(댓글, 개념 출처)까지 함께 옮긴다
                 let renamed = match w {
-                    Which::Notes => vault::rename_note_entry(&self.db, path, &name, *is_dir),
+                    Which::Notes => vault::rename_note_entry(&self.db, path, &name, *is_dir)
+                        .map(|m| self.note_move_path(m)),
                     Which::Diagrams => tree_of(&self.db, w).rename_entry(path, &name, *is_dir),
                 };
                 renamed.map(|new| {
@@ -199,6 +200,21 @@ impl Spike {
         }
     }
 
+    pub(crate) fn note_move_path(&mut self, moved: vault::NoteMove) -> String {
+        let mut warnings = Vec::new();
+        if !moved.remaining.is_empty() {
+            warnings.push(amber_gpui::i18n::t_with(
+                "notes.move.left",
+                &[("paths", &moved.remaining.join(", "))],
+            ));
+        }
+        if moved.source_failed {
+            warnings.push(t("notes.move.sourceFailed"));
+        }
+        self.notes.move_warning = (!warnings.is_empty()).then(|| warnings.join(" "));
+        moved.path
+    }
+
     /// 이름이 바뀐(옮겨진) 것 아래의 펼침, 고른 파일, 자리를 새 경로로 옮긴다
     pub(crate) fn remap_tree_paths(&mut self, w: Which, old: &str, new: &str, is_dir: bool) {
         let ui = self.ui_mut(w);
@@ -210,8 +226,13 @@ impl Spike {
                 .collect();
             ui.active_dir = vault::remap_path(&ui.active_dir, old, new);
         }
+        let mut selected = None;
         if let Some(sel) = ui.selected.as_mut() {
-            *sel = vault::remap_path(sel, old, new);
+            let next = vault::remap_path(sel, old, new);
+            if *sel != next {
+                *sel = next.clone();
+                selected = Some(next);
+            }
         }
         for tab in ui.tabs.iter_mut() {
             *tab = vault::remap_path(tab, old, new);
@@ -219,6 +240,16 @@ impl Spike {
         // AI 실행은 경로가 키다 — 안 옮기면 결과가 고아가 된다
         if w == Which::Notes {
             self.notes.ai.remap(old, new, is_dir);
+            for path in self.notes.question_paths.values_mut() {
+                *path = vault::remap_path(path, old, new);
+            }
+            if let Some(change) = &mut self.notes.disk_change {
+                change.path = vault::remap_path(&change.path, old, new);
+            }
+            if let Some(path) = selected {
+                self.set_note_folder(&path);
+                self.notes.crumb_copied = None;
+            }
         }
     }
 

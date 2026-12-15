@@ -1463,6 +1463,48 @@ fn renaming_from_the_row_keeps_the_open_note(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_note_move_keeps_the_new_path_when_either_sidecar_is_blocked(cx: &mut TestAppContext) {
+    for (blocked, other) in [("comments", "concepts"), ("concepts", "comments")] {
+        let db = seeded(&format!("sidecar-{blocked}"), &[]);
+        vault_note(&db, "A.md", "# A");
+        vault_note(&db, "CS/x.md", "# x");
+        vault_note(&db, "A.comments.json", "[]");
+        vault_note(&db, "A.concepts.json", "[]");
+        let notes = db.parent().unwrap().join("vault/notes");
+        let file = format!("A.{blocked}.json");
+        std::fs::create_dir(notes.join("CS").join(&file)).unwrap();
+        let mut ui = open(cx, &db);
+        click(&mut ui, "app.rail.notes");
+        click(&mut ui, "tree-A.md");
+        let to = bounds(&mut ui, "tree-CS").center();
+        drag(&mut ui, "tree-A.md", to);
+        assert!(vault_has(&db, "CS/A.md") && !vault_has(&db, "A.md"));
+        assert!(vault_has(&db, &file));
+        assert!(vault_has(&db, &format!("CS/A.{other}.json")));
+        assert!(ui.debug_bounds("note-move-warning").is_some());
+        ui.update(|_, cx| {
+            let n = &spike().read(cx).notes;
+            assert_eq!(n.selected.as_deref(), Some("CS/A.md"));
+            assert!(n.tabs.iter().any(|t| t == "CS/A.md"));
+            assert!(n.asset_base.as_deref().unwrap().ends_with("/CS"));
+            assert!(n.read_error.is_none());
+            assert!(n.move_warning.as_ref().unwrap().contains(&file));
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn a_note_cannot_take_over_another_notes_comments(_cx: &mut TestAppContext) {
+    let db = seeded("orphan-comments", &[]);
+    vault_note(&db, "A.md", "# A");
+    vault_note(&db, "CS/A.comments.json", "[]");
+    let d = Db::open(db.to_str().unwrap(), Clock::System).unwrap();
+    assert!(amber_gpui::vault::move_note_entry(&d, "A.md", "CS").is_err());
+    assert!(vault_has(&db, "A.md") && !vault_has(&db, "CS/A.md"));
+    assert!(vault_has(&db, "CS/A.comments.json"));
+}
+
+#[gpui_kit::test]
 fn dragging_a_note_onto_a_folder_moves_it(cx: &mut TestAppContext) {
     let db = seeded("tree-dnd", &[]);
     vault_note(&db, "A.md", "# A\n");

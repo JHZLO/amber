@@ -111,7 +111,9 @@ impl Spike {
         let from = d.grab.path;
         // 노트는 곁딸린 것(댓글, 그림)과 함께 옮긴다
         let moved = match w {
-            Which::Notes => vault::move_note_entry(&self.db, &from, &target),
+            Which::Notes => {
+                vault::move_note_entry(&self.db, &from, &target).map(|m| self.note_move_path(m))
+            }
             Which::Diagrams => crate::vault_pane::tree_of(&self.db, w).move_entry(&from, &target),
         };
         match moved {
@@ -122,7 +124,7 @@ impl Spike {
                     .extend(vault::ancestor_paths(vault::parent_of(&new)));
             }
             Err(e) => match w {
-                Which::Notes => self.notes.read_error = Some(amber_gpui::i18n::t(&e)),
+                Which::Notes => self.notes.move_warning = Some(amber_gpui::i18n::t(&e)),
                 Which::Diagrams => self.diagrams.read_error = Some(amber_gpui::i18n::t(&e)),
             },
         }
