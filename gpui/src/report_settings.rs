@@ -5,7 +5,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
 
 use amber_gpui::i18n::{t, t_with};
 use amber_gpui::report::{self, ReportConfig};
@@ -126,7 +125,7 @@ pub struct RepSettings {
     acct_open: bool,
     acct_anchor: Rc<Cell<Bounds<Pixels>>>,
     /// 방금 복사한 명령(1.4초)
-    copied: Option<String>,
+    copied: Option<crate::copy_button::Feedback<String>>,
     /// 경로 칸의 자리 글 — 찾은 gh 경로(감지가 끝나면 바꾼다)
     ph: String,
 }
@@ -421,23 +420,12 @@ impl Spike {
     fn copy_cmd(&mut self, cmd: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(cmd.clone()));
         if let Some(r) = self.settings.rep.as_mut() {
-            r.copied = Some(cmd.clone());
-        }
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1400))
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                if let Some(r) = s.settings.rep.as_mut()
-                    && r.copied.as_deref() == Some(cmd.as_str())
-                {
+            r.copied = Some(crate::copy_button::Feedback::new(cmd, cx, |s| {
+                if let Some(r) = s.settings.rep.as_mut() {
                     r.copied = None;
                 }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
+            }));
+        }
     }
 
     /// 끄는 동안 — 커서가 다른 행 위로 가면 배열에서 자리를 바꾼다(놓으면 이미 반영돼 있다)
@@ -1021,7 +1009,7 @@ impl Spike {
     }
 
     fn cmd_row(&self, r: &RepSettings, cmd: &str, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let copied = r.copied.as_deref() == Some(cmd);
+        let copied = r.copied.as_ref().is_some_and(|c| c.key == cmd);
         let c = cmd.to_string();
         div()
             .flex()

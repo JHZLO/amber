@@ -85,7 +85,7 @@ pub struct SettingsUi {
     pub cli_seq: u64,
     pub cli_fresh: Option<String>,
     pub cli_error: Option<String>,
-    pub cli_copied: bool,
+    pub cli_copied: Option<crate::copy_button::Feedback>,
     /// 바닥 줄 — 백업 중, 결과(성공?, 글). 결과는 칸과 무관하게 판 맨 위에 남는다
     pub backing_up: bool,
     pub backup_result: Option<(bool, String)>,
@@ -121,7 +121,7 @@ impl Default for SettingsUi {
             cli_seq: 0,
             cli_fresh: None,
             cli_error: None,
-            cli_copied: false,
+            cli_copied: None,
             backing_up: false,
             backup_result: None,
             theme_anchor: Default::default(),
@@ -141,7 +141,7 @@ impl Spike {
         self.settings.rep = None;
         self.settings.ai = None;
         self.settings.backup_result = None;
-        self.settings.cli_copied = false;
+        self.settings.cli_copied = None;
         self.settings.cli_error = None;
         cx.notify();
     }

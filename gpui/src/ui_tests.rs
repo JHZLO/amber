@@ -2912,11 +2912,11 @@ fn selecting_an_er_node_shows_its_card_columns_and_focus(cx: &mut TestAppContext
         ui.read_from_clipboard().and_then(|c| c.text()).as_deref(),
         Some("USER")
     );
-    ui.update(|_, cx| assert!(spike().read(cx).diagrams.canvas.copied));
+    ui.update(|_, cx| assert!(spike().read(cx).diagrams.canvas.copied.is_some()));
     ui.executor()
         .advance_clock(std::time::Duration::from_millis(1600));
     ui.run_until_parked();
-    ui.update(|_, cx| assert!(!spike().read(cx).diagrams.canvas.copied));
+    ui.update(|_, cx| assert!(!spike().read(cx).diagrams.canvas.copied.is_some()));
     // 다른 노드를 고르면 그 노드로, 빈 곳을 누르면 풀린다
     click_node(&mut ui, "PRODUCT");
     assert_eq!(selected(&mut ui).unwrap().0, "PRODUCT");
@@ -4772,6 +4772,62 @@ fn escape_asks_before_dropping_what_was_typed(cx: &mut TestAppContext) {
     ui.simulate_keystrokes("escape");
     discard_typed(&mut ui);
     assert!(ui.update(|_, cx| spike().read(cx).notes.names.is_none()));
+}
+
+#[gpui_kit::test]
+fn quick_search_cannot_open_a_hit_from_the_previous_query(cx: &mut TestAppContext) {
+    let db = seeded("search-replace", &[]);
+    vault_note(&db, "Log.md", "# Log");
+    vault_note(&db, "Invoice.md", "# Invoice");
+    let mut ui = open_fixed(cx, &db);
+    still(&mut ui);
+    ui.simulate_keystrokes("cmd-k");
+    ui.simulate_input("Log");
+    ui.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("search-hit-0").is_some());
+    ui.simulate_keystrokes("cmd-a");
+    ui.simulate_input("Invoice");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("search-hit-0").is_none());
+    ui.simulate_keystrokes("enter");
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("search-input").is_some());
+    ui.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    ui.run_until_parked();
+    ui.simulate_keystrokes("enter");
+    ui.run_until_parked();
+    ui.update(|_, cx| {
+        assert_eq!(
+            spike().read(cx).notes.selected.as_deref(),
+            Some("Invoice.md")
+        )
+    });
+}
+
+#[gpui_kit::test]
+fn copy_feedback_expires_from_the_last_click_and_resets_on_open(cx: &mut TestAppContext) {
+    let db = seeded("copy-expiry", &[]);
+    vault_note(&db, "First.md", "# First");
+    vault_note(&db, "Second.md", "# Second");
+    let mut ui = open_fixed(cx, &db);
+    still(&mut ui);
+    click(&mut ui, "app.rail.notes");
+    click(&mut ui, "tree-First.md");
+    for active in [true, true, false] {
+        if active {
+            click(&mut ui, "note-copy");
+        }
+        ui.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        ui.run_until_parked();
+        ui.update(|_, cx| assert_eq!(spike().read(cx).notes.copied.is_some(), active));
+    }
+    click(&mut ui, "note-copy");
+    click(&mut ui, "tree-Second.md");
+    ui.update(|_, cx| assert!(spike().read(cx).notes.copied.is_none()));
 }
 
 #[gpui_kit::test]

@@ -8,7 +8,6 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use amber_gpui::dbconn::{
     DbConnection, DbSchemaPref, conn_status, conn_status_dot, enabled_schemas, env_label,
@@ -87,7 +86,7 @@ pub struct ErdState {
     /// 트리나 개요가 마지막으로 웹에 열어 달라고 한 표
     pub revealed: Option<String>,
     /// 방금 복사한 오류 글(복사 표시)
-    pub copied: Option<String>,
+    pub copied: Option<crate::copy_button::Feedback<String>>,
 }
 
 /// 트리를 찾기로 거른 모양 — 남길 경로(없으면 다), 임시로 펼칠 경로, 칠할 검색어, 지금 것
@@ -444,19 +443,9 @@ impl Spike {
     /// 오류 복사 — 복사 표시를 잠깐 띄운다
     fn erd_copy(&mut self, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-        self.erd.copied = Some(text.clone());
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1200))
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                if s.erd.copied.as_ref() == Some(&text) {
-                    s.erd.copied = None;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+        self.erd.copied = Some(crate::copy_button::Feedback::new(text, cx, |s| {
+            s.erd.copied = None
+        }));
     }
 
     /// 트리 — 연결 → 스키마(별표 먼저) → 표(감사 표는 뒤로). 찾기가 이 모양을 거른다
@@ -718,7 +707,7 @@ impl Spike {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let reduce = cx.reduce_motion();
-        let copied = self.erd.copied.as_deref() == Some(text.as_str());
+        let copied = self.erd.copied.as_ref().is_some_and(|c| c.key == text);
         let copy_key: &'static str = if fold.key == "erd-sync-fail" {
             "erd-sync-copy"
         } else {

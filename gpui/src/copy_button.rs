@@ -1,6 +1,6 @@
 // 복사 표시(Copy button) — designbookmark Copy button(.claude/DESIGN.md §8.5). 누르면 복사 아이콘이 작아지며 돌아
 // 사라지고(−40°, 0.5배) 체크가 톡 튀어나온다(420/18). 글자가 있으면 '복사' → '복사됨' 으로 위로 굴러 올라가고(260/20),
-// 글자 칸 폭이 새 글자에 맞춰 스프링으로 늘어난다(300/24). 단추와 복사 동작, 되돌아가는 시각은 부르는 쪽 것 그대로.
+// 글자 칸 폭이 새 글자에 맞춰 스프링으로 늘어난다(300/24). 클립보드에 쓸 내용은 각 화면에서 결정한다.
 //
 //   button(..).child(copy_button::label("cli-copy", copied, t("..copy"), t("..copied"), 13., k.text_2, reduce))
 //   icon_button_with(.., copy_button::icon("report-copy", copied, 13., k.text_2, reduce), ..)
@@ -9,6 +9,32 @@ use gpui_kit::*;
 
 use crate::assets::icon as svg_icon;
 use crate::motion;
+
+/// 같은 대상을 다시 복사해도 이전 타이머는 표시와 함께 버린다.
+pub(crate) struct Feedback<T = ()> {
+    pub key: T,
+    _timer: Task<()>,
+}
+
+impl<T> Feedback<T> {
+    pub fn new<V: 'static>(
+        key: T,
+        cx: &mut Context<V>,
+        clear: impl FnOnce(&mut V) + 'static,
+    ) -> Self {
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(1500))
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                clear(s);
+                cx.notify();
+            });
+        });
+        cx.notify();
+        Self { key, _timer: timer }
+    }
+}
 
 /// 아이콘만 — 복사 아이콘이 돌며 빠지고 체크가 튀어나온다
 pub fn icon(key: &str, copied: bool, size: f32, color: Hsla, reduce: bool) -> Div {

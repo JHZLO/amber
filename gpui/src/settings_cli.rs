@@ -139,7 +139,7 @@ impl Spike {
             Some(install_right),
         );
         // 2 — 연결 명령
-        let copied = self.settings.cli_copied;
+        let copied = self.settings.cli_copied.is_some();
         let step2 = step_panel::row(
             step_panel::num("2", mark(request.is_some(), has_cmd), k),
             t("settings.cli.step.connect"),
@@ -158,8 +158,10 @@ impl Spike {
                     ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string("amber connect".into()));
-                        this.settings.cli_copied = true;
-                        cx.notify();
+                        this.settings.cli_copied =
+                            Some(crate::copy_button::Feedback::new((), cx, |s| {
+                                s.settings.cli_copied = None
+                            }));
                     }))
                     .into_any_element(),
             ),

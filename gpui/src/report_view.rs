@@ -115,7 +115,7 @@ pub struct Panel {
     /// 그려 둔 본문(마크다운 덩어리) — 본문이 바뀔 때만 다시 짓는다
     pub blocks: Option<(String, Vec<Block>)>,
     pub ask: Option<Ask>,
-    pub copied: bool,
+    pub copied: Option<crate::copy_button::Feedback>,
     pub saved: bool,
     pub op_error: Option<String>,
     pub edit: Option<ReportEdit>,
@@ -300,7 +300,7 @@ impl Spike {
             p.ask = None;
             p.edit = None;
             p.op_error = None;
-            p.copied = false;
+            p.copied = None;
             p.saved = false;
         }
         // 실행이 있으면 그게 정본이라 읽지 않는다. 실행이 비면(지우기, 실패 닫기, 직접 저장) 디스크로 갈아탄다
@@ -496,18 +496,9 @@ impl Spike {
 
     fn report_copy(&mut self, body: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(body));
-        self.reports.panel.copied = true;
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1500))
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                s.reports.panel.copied = false;
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
+        self.reports.panel.copied = Some(crate::copy_button::Feedback::new((), cx, |s| {
+            s.reports.panel.copied = None
+        }));
     }
 
     pub(crate) fn report_start_edit(
@@ -952,7 +943,7 @@ impl Spike {
                 .into_any_element(),
             (Some(Phase::Done), None) => {
                 let body = body.unwrap_or_default();
-                let copied = self.reports.panel.copied;
+                let copied = self.reports.panel.copied.is_some();
                 div()
                     .flex()
                     .gap(px(2.))
@@ -1341,7 +1332,7 @@ impl Spike {
         let actions: AnyElement = match phase {
             Some(Phase::Done) => {
                 let body = body.unwrap_or_default();
-                let copied = self.reports.panel.copied;
+                let copied = self.reports.panel.copied.is_some();
                 div()
                     .flex()
                     .gap(px(2.))

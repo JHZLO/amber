@@ -195,9 +195,9 @@ pub struct NotesState {
     pub disk_change: Option<crate::note_watch::DiskChange>,
     pub dismissed_disk: Option<String>,
     pub pending_draft: Option<String>,
-    pub copied: bool,
+    pub copied: Option<crate::copy_button::Feedback>,
     /// 경로 줄을 눌러 복사한 직후(1.5초 동안 체크 표식)
-    pub crumb_copied: bool,
+    pub crumb_copied: Option<crate::copy_button::Feedback>,
     /// 기본(open 속성)에서 뒤집힌 토글 — 노트를 바꾸면 비운다
     pub toggled: HashSet<String>,
     /// 그린 뒤 잰 자리 — 덩어리마다(창 좌표), 머리(경로 줄 ~ 동작 줄) 높이
@@ -356,7 +356,8 @@ impl Spike {
         let same = n.selected.as_deref() == Some(rel);
         n.selected = Some(rel.to_string());
         crate::doc_tabs::remember(&mut n.tabs, rel.to_string());
-        n.copied = false;
+        n.copied = None;
+        n.crumb_copied = None;
         let dir = vault::parent_of(rel).to_string();
         n.expanded.extend(ancestors(&dir));
         n.asset_base = Some(
@@ -460,18 +461,9 @@ impl Spike {
         cx.write_to_clipboard(ClipboardItem::new_string(
             abs.to_string_lossy().into_owned(),
         ));
-        self.notes.crumb_copied = true;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(1500))
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                s.notes.crumb_copied = false;
-                cx.notify();
-            });
-        })
-        .detach();
+        self.notes.crumb_copied = Some(crate::copy_button::Feedback::new((), cx, |s| {
+            s.notes.crumb_copied = None
+        }));
     }
 
     /// 그 덩어리가 판 맨 위에서 18px 아래 오게(scroll-margin-top 18px)
@@ -565,7 +557,7 @@ impl Spike {
             .collect::<Vec<_>>()
             .join(" › ");
         let ok = self.notes.read_error.is_none();
-        let copied = self.notes.copied;
+        let copied = self.notes.copied.is_some();
         let editing = self.notes.edit.is_some();
         let labeled = |id: &'static str, icon_name: &'static str, label: String, enabled: bool| {
             button(id, k, false, !enabled)
@@ -617,15 +609,19 @@ impl Spike {
                                 18.,
                                 cx.reduce_motion(),
                             ))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                // 정본은 마크다운 원문 — 편집 중이면 초안
-                                let text = this
-                                    .note_draft(cx)
-                                    .unwrap_or_else(|| this.notes.body.clone());
-                                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                                this.notes.copied = true;
-                                cx.notify();
-                            }))
+                            .when(on, |b| {
+                                b.on_click(cx.listener(|this, _, _, cx| {
+                                    // 정본은 마크다운 원문 — 편집 중이면 초안
+                                    let text = this
+                                        .note_draft(cx)
+                                        .unwrap_or_else(|| this.notes.body.clone());
+                                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                    this.notes.copied =
+                                        Some(crate::copy_button::Feedback::new((), cx, |s| {
+                                            s.notes.copied = None
+                                        }));
+                                }))
+                            })
                     })
                     .child({
                         // 절 하나만 고쳐 쓰기 — 읽다가 눈에 걸린 절을 그 자리에서 손본다
@@ -665,7 +661,7 @@ impl Spike {
             .flex_shrink_0()
             // .note-crumb — 경로 줄이 곧 경로 복사 버튼이다(⌥⌘C 도 같다). 손이 닿으면 면과 끝의 복사 표식
             .child(div().flex().mb(px(4.)).child({
-                let copied = self.notes.crumb_copied;
+                let copied = self.notes.crumb_copied.is_some();
                 let (bg, hover_fg) = (k.surface_2, k.text_2);
                 div()
                     .id("note-crumb")

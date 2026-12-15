@@ -77,9 +77,9 @@ impl Spike {
                     let Some(qs) = this.search.as_mut() else {
                         return;
                     };
+                    qs.hits.clear();
+                    qs.idx = 0;
                     if q.is_empty() {
-                        qs.hits.clear();
-                        qs.idx = 0;
                         qs.searching = false;
                         qs.debounce = None;
                         cx.notify();

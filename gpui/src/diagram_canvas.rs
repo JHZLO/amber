@@ -9,7 +9,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use amber_gpui::diagram_graph::{
     Column, GLabel, Structure, extract_node_id, find_line_for_node_id, neighbors_of, read_structure,
@@ -235,8 +234,8 @@ pub struct Canvas {
     /// 컬럼 패널 — 노드를 바꿔 고르면 접힌다
     pub show_cols: bool,
     /// 이름 복사 피드백 — 1.5초 뒤 원래대로
-    pub copied: bool,
-    copy_task: Option<Task<()>>,
+    pub copied: Option<crate::copy_button::Feedback>,
+    error_copied: Option<crate::copy_button::Feedback<String>>,
     /// 누른 자리 — 4px 넘게 끌었으면 클릭이 아니다
     down: Option<Point<Pixels>>,
     pub search: Option<DgmSearch>,
@@ -266,8 +265,8 @@ impl Default for Canvas {
             boxes: Vec::new(),
             sel: None,
             show_cols: false,
-            copied: false,
-            copy_task: None,
+            copied: None,
+            error_copied: None,
             down: None,
             search: None,
             styled: false,
@@ -316,7 +315,7 @@ impl Canvas {
                 // 그릴 때마다 선택은 처음으로(지금 앱도 렌더마다 판을 새로 만든다)
                 self.sel = None;
                 self.show_cols = false;
-                self.copied = false;
+                self.copied = None;
                 self.styled = false;
                 // 찾기가 열려 있으면 새 그림에서 다시 찾는다
                 if let Some(f) = self.search.as_mut() {
@@ -368,16 +367,14 @@ impl Canvas {
         });
         // 다른 테이블의 컬럼이 펼쳐진 채로, '복사됨'이 남은 채로 두지 않는다
         self.show_cols = false;
-        self.copied = false;
-        self.copy_task = None;
+        self.copied = None;
         self.restyle();
     }
 
     pub fn deselect(&mut self) {
         let had = self.sel.take().is_some();
         self.show_cols = false;
-        self.copied = false;
-        self.copy_task = None;
+        self.copied = None;
         if had {
             self.restyle();
         }
@@ -1153,9 +1150,18 @@ impl Spike {
                         )
                         .child(
                             crate::day_card::button("dgm-error-copy", k, false, false)
-                                .child(t("diagrams.copy"))
-                                .on_click(cx.listener(move |_, _, _, cx| {
+                                .child(t(if c.error_copied.as_ref().is_some_and(|v| v.key == e) {
+                                    "notes.copied"
+                                } else {
+                                    "diagrams.copy"
+                                }))
+                                .on_click(cx.listener(move |s, _, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(e.clone()));
+                                    s.diagrams.canvas.error_copied = Some(
+                                        crate::copy_button::Feedback::new(e.clone(), cx, |s| {
+                                            s.diagrams.canvas.error_copied = None
+                                        }),
+                                    );
                                 })),
                         ),
                 )
@@ -1164,7 +1170,7 @@ impl Spike {
 
     /// 노드 정보 카드(.dgm-node-info) — 캔버스 아래 가운데. 이름(누르면 복사), 컬럼 단추, id, 라인 단추, 해제
     fn node_card(&self, s: &NodeSel, k: &Tokens, cx: &mut Context<Self>) -> Div {
-        let copied = self.diagrams.canvas.copied;
+        let copied = self.diagrams.canvas.copied.is_some();
         let text = s.text.clone();
         let name = div()
             .id("dgm-node-name")
@@ -1217,19 +1223,10 @@ impl Spike {
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                let task = cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(1500))
-                        .await;
-                    let _ = this.update(cx, |s, cx| {
-                        s.diagrams.canvas.copied = false;
-                        cx.notify();
-                    });
-                });
-                let c = &mut this.diagrams.canvas;
-                c.copied = true;
-                c.copy_task = Some(task);
-                cx.notify();
+                this.diagrams.canvas.copied =
+                    Some(crate::copy_button::Feedback::new((), cx, |s| {
+                        s.diagrams.canvas.copied = None
+                    }));
             }));
         let n = s.columns.len().to_string();
         let open = self.diagrams.canvas.show_cols;
