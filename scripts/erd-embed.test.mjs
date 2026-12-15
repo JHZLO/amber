@@ -56,6 +56,23 @@ describe("Amber가 Resin에 표 열기를 보낼 때", () => {
     }
   });
 
+  it("같은 스키마의 동기화가 끝나도 배치 중이던 표 선택을 유지한다", async () => {
+    const { w, opened, busy, adopt, amber } = board();
+    try {
+      busy(true);
+      amber.reveal("users");
+      const changed = new Promise((resolve) => w.addEventListener("hashchange", resolve, { once: true }));
+      amber.load("A2", "A");
+      await changed;
+      adopt("A2");
+      busy(false);
+      await Promise.resolve();
+      expect(opened).toEqual([["A2", "users"]]);
+    } finally {
+      w.close();
+    }
+  });
+
   it("새 스키마를 선택하거나 표 열기를 취소하면 지난 선택은 버린다", async () => {
     const { w, opened, busy, adopt, amber } = board();
     try {
@@ -68,6 +85,7 @@ describe("Amber가 Resin에 표 열기를 보낼 때", () => {
       amber.load("B", "B");
       amber.reveal("users");
       const changed = new Promise((resolve) => w.addEventListener("hashchange", resolve, { once: true }));
+      amber.cancelReveal();
       amber.load("C", "C");
       amber.reveal("users");
       adopt("B");

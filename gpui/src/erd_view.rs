@@ -74,6 +74,7 @@ pub struct ErdState {
     pub web: Option<amber_gpui::erd_web::ErdWeb>,
     /// 웹에 보낸 그림(erd_drawing_id)과 테마(어두운가)
     pub web_key: String,
+    /// 현재 web_key의 원문을 만드는 중이면 표 선택을 보류한다.
     pub generating: bool,
     pub web_dark: Option<bool>,
     /// 웹 아래의 커서 — GPUI 가 창 전체 커서를 쥐어서 웹뷰의 커서를 덮으니 웹이 알려 준 모양을 그 자리에 쓴다
@@ -318,9 +319,6 @@ impl Spike {
         }
         self.erd.web_key = drawing_id.clone();
         self.erd.generating = true;
-        if let Some(web) = self.erd.web.as_mut() {
-            web.eval("amber.cancelReveal()".into());
-        }
         cx.spawn(async move |this, cx| {
             let src = cx
                 .background_executor()

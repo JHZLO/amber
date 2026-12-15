@@ -164,7 +164,6 @@
   window.amber = {
     load: function (source, title) {
       if (title) fileTitle = fileName(title);
-      pendingTable = null;
       if (source === current) return;
       current = source;
       loading = true;
