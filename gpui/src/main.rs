@@ -934,6 +934,11 @@ impl Render for Spike {
                 if this.route_modal_key(&e.keystroke.key, window, cx) {
                     return;
                 }
+                if e.keystroke.key == "escape" && this.close_report_sources() {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
                 // 흐름도 편집기 — 이름 칸의 Esc 는 바꾸지 않고 닫기. 판의 키(Delete, ⌘Z, 도구, 확대)는
                 // 판을 눌러 포커스가 뿌리에 있을 때만(트리, 입력칸의 글자를 먹지 않는다), 모달이 없을 때
                 if this.section == Section::Diagrams

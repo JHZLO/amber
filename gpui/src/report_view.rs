@@ -9,6 +9,8 @@
 // 카드 묶음(useStackCollapse): 리포트를 굴리면 할 일 카드가 묶음 위로 밀려 올라가고 리포트가 커진다.
 // 할 일 카드가 다 올라간 뒤에 리포트 안이 구른다. 위로는 거꾸로. 묶음은 카드와 같은 둥근 틀로 자른다.
 
+mod stream;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,7 +29,7 @@ use crate::assets::icon;
 use crate::calendar::Unit;
 use crate::controls::{Tag, button, chip, danger_button, primary_button};
 use crate::notes_view::Block;
-use crate::report_run::{ChipStatus, Phase, Run, weekly_key};
+use crate::report_run::{Chip, ChipStatus, Phase, Run, weekly_key};
 use crate::theme::Tokens;
 use crate::tip::tip;
 use crate::{Spike, hex};
@@ -120,6 +122,8 @@ pub struct Panel {
     pub op_error: Option<String>,
     pub edit: Option<ReportEdit>,
     pub stack: Stack,
+    draft: stream::Draft,
+    sources_open: bool,
 }
 
 /// 카드 묶음의 자리와 스크롤
@@ -177,9 +181,24 @@ fn src_label(id: &str) -> String {
         "todos" => t("report.source.todos"),
         "github" => "GitHub".into(),
         "ai_sessions" => t("report.source.aiSessions"),
-        "slack" => "Slack".into(),
-        "notion" => "Notion".into(),
-        _ => id.to_string(),
+        _ => {
+            let name = id
+                .strip_prefix("claude.ai ")
+                .or_else(|| {
+                    id.strip_prefix("plugin:")?
+                        .split_once(':')
+                        .map(|(_, server)| server)
+                })
+                .filter(|s| !s.is_empty())
+                .unwrap_or(id);
+            match name.to_ascii_lowercase().as_str() {
+                "slack" => "Slack".into(),
+                "notion" => "Notion".into(),
+                "gmail" => "Gmail".into(),
+                "github" => "GitHub".into(),
+                _ => name.to_string(),
+            }
+        }
     }
 }
 
@@ -249,6 +268,11 @@ impl Spike {
 
     /// 그리기 전에: 디스크에서 읽기(키가 바뀌었거나 실행이 비었을 때), 주 재료, 본문 덩어리, 묶음 접힘 되돌리기
     pub(crate) fn prepare_report(&mut self, cx: &mut Context<Self>) {
+        if self.reports.panel.sources_open
+            && (self.section != crate::Section::Todo || self.shielded())
+        {
+            self.reports.panel.sources_open = false;
+        }
         if self.section != crate::Section::Todo {
             return;
         }
@@ -262,6 +286,18 @@ impl Spike {
             .loaded_for
             .as_ref()
             .is_some_and(|(k, had)| *k == key && *had && !has_run);
+        if key_changed || phase != Some(Phase::Streaming) {
+            p.draft = stream::Draft::default();
+        }
+        if let Some(run) = run.filter(|r| r.phase == Phase::Streaming && !key.starts_with("w:")) {
+            p.draft.update(&run.stream, std::time::Instant::now());
+        }
+        if key_changed
+            || p.edit.is_some()
+            || !run.is_some_and(|r| r.running() || r.phase == Phase::Done && r.report.is_some())
+        {
+            p.sources_open = false;
+        }
         if key_changed {
             // 다른 날로 가면 새로 띄운 패널이다(지금 앱은 key 로 패널을 새로 만든다) — 확인 창, 편집, 알림을 닫는다
             p.loaded = None;
@@ -316,6 +352,8 @@ impl Spike {
         }
         if st.key != stack_key {
             st.key = stack_key;
+            st.stream_len = 0;
+            st.report.set_offset(point(px(0.), px(0.)));
             st.fold = false;
             st.acc = 0.;
         }
@@ -416,6 +454,10 @@ impl Spike {
                     .runs
                     .get(&self.report_key())
                     .is_some_and(|run| matches!(run.phase, Phase::Error | Phase::Stopped)))
+    }
+
+    pub(crate) fn close_report_sources(&mut self) -> bool {
+        std::mem::take(&mut self.reports.panel.sources_open)
     }
 
     /// Esc — 묻는 창이 있으면 닫는다(초안 버리기는 '계속 편집'), 실패 알림이면 실행을 비운다
@@ -542,7 +584,11 @@ impl Spike {
 
     /// 묶음 휠 — 먹었으면 true(기본 스크롤을 막는다)
     fn stack_wheel(&mut self, e: &ScrollEvent, line: Pixels, cx: &mut Context<Self>) -> bool {
-        if e.modifiers.control || self.reports.panel.ask.is_some() || self.confirm.is_some() {
+        if e.modifiers.control
+            || self.reports.panel.sources_open
+            || self.reports.panel.ask.is_some()
+            || self.confirm.is_some()
+        {
             return false;
         }
         let d = e.delta.pixel_delta(line);
@@ -561,7 +607,7 @@ impl Spike {
         let mut inner: Vec<&ScrollHandle> = Vec::new();
         if !on_card {
             // 흐르는 글 상자는 도는 동안만 있다 — 사라진 뒤에도 그 스크롤 자리는 남아 있어 '위로 남았다'로 읽힌다
-            if self.reports.runs.any_running() {
+            if self.cal.unit == Unit::Week && self.reports.runs.running(&self.report_key()) {
                 inner.push(&st.stream);
             }
             if editing && st.split.get().contains(&pos) {
@@ -761,17 +807,18 @@ impl Spike {
     fn report_card(&mut self, k: &Tokens, cx: &mut Context<Self>) -> Div {
         let key = self.report_key();
         let weekly = key.starts_with("w:");
-        let (phase, shown, body, row, failed_prev, error) = self.report_shown(&key);
-        let phase_v = phase;
+        let (phase, shown, body, row, _, error) = self.report_shown(&key);
         let record_failed = phase == Some(Phase::Done) && shown.is_some() && row.is_none();
         let editing = self.reports.panel.edit.is_some();
-        let stream = shown.map(|r| r.stream.clone()).unwrap_or_default();
-        let chips = shown.map(|r| r.chips.clone()).unwrap_or_default();
-        let streaming = matches!(phase, Some(Phase::Collecting | Phase::Streaming));
-        // 본문이 생기면(작성 중 포함) 할 일보다 먼저 줄어든다 — 가중치를 크게 줘 리포트가 거의 전부를 떠안는다
-        let has_body = (phase == Some(Phase::Done) && body.is_some())
-            || (streaming && !stream.is_empty())
-            || editing;
+        let stream = shown
+            .filter(|r| weekly && r.running())
+            .map(|r| r.stream.clone())
+            .unwrap_or_default();
+        let stream_len = shown
+            .filter(|r| r.running() && (weekly || !self.reports.panel.draft.is_empty()))
+            .map_or(0, |r| r.stream.len());
+        let has_body = (phase == Some(Phase::Done) && body.is_some()) || stream_len > 0 || editing;
+        let chips = shown.map_or_else(Vec::new, |r| r.chips.clone());
         let stack_h = f32::from(self.reports.panel.stack.bounds.get().size.height);
         self.reports.panel.stack.has_body = has_body;
         let (report_b, report_end) = (
@@ -781,13 +828,18 @@ impl Spike {
         let head = if weekly {
             self.weekly_head(k, &key, phase, body.clone(), cx)
         } else {
-            self.daily_head(k, phase, body.clone(), cx)
+            self.daily_head(k, phase, body.clone(), &chips, row.as_ref(), cx)
         };
-        // 새 글이 오면 흐르는 상자를 맨 아래로
         let st = &mut self.reports.panel.stack;
-        if stream.len() != st.stream_len {
-            st.stream_len = stream.len();
-            st.stream.set_offset(point(px(0.), px(-1e7)));
+        if stream_len != st.stream_len {
+            // 위로 읽으러 간 동안에는 새 글이 와도 자리를 빼앗지 않는다.
+            let handle = if weekly { &st.stream } else { &st.report };
+            if stream_len == 0 {
+                handle.set_offset(point(px(0.), px(0.)));
+            } else if st.stream_len == 0 || room(handle).1 < 2. {
+                handle.scroll_to_bottom();
+            }
+            st.stream_len = stream_len;
         }
         let mut scroll = div()
             .id("report-scroll")
@@ -805,7 +857,7 @@ impl Spike {
             self.weekly_body(
                 k,
                 &key,
-                phase_v,
+                phase,
                 &stream,
                 body.clone(),
                 row.clone(),
@@ -813,7 +865,7 @@ impl Spike {
                 cx,
             )
         } else {
-            self.daily_body(k, phase_v, &chips, &stream, row.clone(), scroll, cx)
+            self.daily_body(k, phase, chips.is_empty(), row, scroll, cx)
         };
         if let (Some(Phase::Error), Some(e)) = (phase, error) {
             scroll = scroll.child(note(crate::form::Note::Error, e, k).mt(px(8.)));
@@ -870,7 +922,6 @@ impl Spike {
         } else {
             card = card.flex_shrink_0();
         }
-        let _ = failed_prev;
         card
     }
 
@@ -880,13 +931,59 @@ impl Spike {
         k: &Tokens,
         phase: Option<Phase>,
         body: Option<String>,
+        chips: &[Chip],
+        row: Option<&Row>,
         cx: &mut Context<Self>,
     ) -> Div {
         let editing = self.reports.panel.edit.as_ref();
-        let today = dates::today_str(chrono::Local::now().timestamp_millis());
-        let future = self.date > today;
-        let connected = crate::note_ai::ai_args(&self.db).is_some();
+        let active = matches!(phase, Some(Phase::Collecting | Phase::Streaming));
+        let saved = phase == Some(Phase::Done) && row.is_some() && !chips.is_empty();
+        let mut head = report_head().child(eyebrow(k, "sparkles", t("report.title")));
+        if (active || saved) && !chips.is_empty() && editing.is_none() {
+            head = head.child(self.source_button(k, chips, row, cx));
+        }
+        head = head.child(div().flex_1());
         let actions: AnyElement = match (phase, editing) {
+            (Some(Phase::Collecting | Phase::Streaming), _) => {
+                let collecting = phase == Some(Phase::Collecting);
+                let key = self.report_key();
+                let square = k.text;
+                let danger = k.danger;
+                let stop = button("report-stop", k, false, collecting)
+                    .group("report-stop")
+                    .size(px(26.))
+                    .px_0()
+                    .justify_center()
+                    .tooltip(tip(t("report.stopHint")))
+                    .child(
+                        div()
+                            .size(px(9.))
+                            .rounded(px(2.))
+                            .bg(square)
+                            .when(!collecting, |d| {
+                                d.group_hover("report-stop", move |s| s.bg(danger))
+                            }),
+                    )
+                    .when(!collecting, |d| {
+                        d.on_click(cx.listener(move |this, _, _, cx| {
+                            this.cancel_report(&key);
+                            cx.notify();
+                        }))
+                    });
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .text_size(px(12.))
+                    .text_color(k.text_2)
+                    .child(t(if collecting {
+                        "report.collectingShort"
+                    } else {
+                        "report.writing"
+                    }))
+                    .child(stop)
+                    .into_any_element()
+            }
             (Some(Phase::Done), Some(e)) => div()
                 .flex()
                 .gap(px(2.))
@@ -957,6 +1054,8 @@ impl Spike {
                     .into_any_element()
             }
             (None | Some(Phase::Empty | Phase::Error | Phase::Stopped), _) => {
+                let future = self.date > dates::today_str(chrono::Local::now().timestamp_millis());
+                let connected = crate::note_ai::ai_args(&self.db).is_some();
                 let b = primary_button("report-generate", k, future)
                     .child(icon("sparkles", 13.).text_color(k.text))
                     .child(t(if connected {
@@ -973,21 +1072,157 @@ impl Spike {
                     .into_any_element()
                 }
             }
-            _ => div().into_any_element(),
         };
-        report_head()
-            .child(eyebrow(k, "sparkles", t("report.title")))
-            .child(div().flex_1())
-            .child(actions)
+        head.when(saved && editing.is_none(), |h| {
+            h.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .text_color(k.text_2)
+                    .child(icon("check", 14.).text_color(k.success))
+                    .child(t("report.saved")),
+            )
+        })
+        .child(actions)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    fn source_button(
+        &self,
+        k: &Tokens,
+        chips: &[Chip],
+        row: Option<&Row>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        const ID: &str = "report-sources";
+        let open = self.reports.panel.sources_open;
+        let reduce = cx.reduce_motion();
+        let failed = chips.iter().any(|c| c.status == ChipStatus::Error);
+        let label = t_with(
+            if chips.len() == 1 {
+                "report.source.one"
+            } else {
+                "report.source.count"
+            },
+            &[("n", &chips.len().to_string())],
+        );
+        let trigger = div().flex_none().child(
+            button(ID, k, false, false)
+                .relative()
+                .h(px(24.))
+                .px(px(8.))
+                .gap(px(5.))
+                .text_size(px(11.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(k.text_2)
+                .child(
+                    icon(if failed { "alert-triangle" } else { "layers" }, 13.)
+                        .text_color(if failed { k.warning } else { k.text_2 }),
+                )
+                .child(label)
+                .child(crate::menu::chevron(ID, open, 12., k.text_2, reduce))
+                .child(crate::motion::measure(ID, 0))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.reports.panel.sources_open = !this.reports.panel.sources_open;
+                    cx.notify();
+                })),
+        );
+        if !open {
+            return trigger;
+        }
+        let Some(anchor) = crate::motion::bounds(ID, 0) else {
+            return trigger.children(crate::motion::frames(true));
+        };
+        use crate::task_list::{Status, Task};
+        let tasks: Vec<_> = chips
+            .iter()
+            .filter(|c| c.status != ChipStatus::Mcp)
+            .map(|c| Task {
+                id: format!("report-chip-{}", c.id),
+                label: src_label(&c.id),
+                note: (c.status == ChipStatus::Ok).then(|| c.items.to_string()),
+                status: match c.status {
+                    ChipStatus::Ok => Status::Done,
+                    ChipStatus::Error => Status::Failed,
+                    ChipStatus::Pending => Status::Running,
+                    ChipStatus::Mcp => Status::Pending,
+                },
+                tip: c.error.clone(),
+            })
+            .collect();
+        let apps: Vec<_> = chips
+            .iter()
+            .filter(|c| c.status == ChipStatus::Mcp)
+            .map(|c| src_label(&c.id))
+            .collect();
+        let popup = div()
+            .id("report-source-list")
+            .tag("report-source-list")
+            .occlude()
+            .w(px(236.))
+            .max_h(px(280.))
+            .overflow_y_scroll()
+            .p(px(14.))
+            .rounded(px(13.))
+            .bg(k.surface)
+            .shadow(k.shadow())
+            .text_size(px(12.))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(k.text_2)
+            .whitespace_normal()
+            .child(crate::task_list::list(
+                "report-tasks",
+                div()
+                    .text_size(px(11.))
+                    .child(t("report.source.activity"))
+                    .into_any_element(),
+                None,
+                &tasks,
+                k,
+                reduce,
+            ))
+            .when(!apps.is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt(px(6.))
+                        .border_t_1()
+                        .border_color(k.border)
+                        .pt(px(9.))
+                        .text_size(px(11.))
+                        .child(t("report.source.apps"))
+                        .child(
+                            div()
+                                .mt(px(5.))
+                                .text_size(px(12.))
+                                .text_color(k.text)
+                                .child(apps.join(", ")),
+                        ),
+                )
+            })
+            .when_some(row, |d, r| d.child(div().mt(px(8.)).child(stamp(k, r))))
+            .on_mouse_down_out(cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                if !anchor.contains(&e.position) {
+                    this.close_report_sources();
+                    cx.notify();
+                }
+            }));
+        trigger.child(
+            deferred(
+                anchored()
+                    .position(point(anchor.left(), anchor.bottom() + px(6.)))
+                    .snap_to_window_with_margin(px(10.))
+                    .child(popup),
+            )
+            .with_priority(1),
+        )
+    }
+
     fn daily_body(
         &self,
         k: &Tokens,
         phase: Option<Phase>,
-        chips: &[crate::report_run::Chip],
-        stream: &str,
+        show_meta: bool,
         row: Option<Row>,
         mut d: Stateful<Div>,
         cx: &mut Context<Self>,
@@ -1006,69 +1241,37 @@ impl Spike {
                 ))
             }
             Some(Phase::Collecting | Phase::Streaming) => {
-                let collecting = phase == Some(Phase::Collecting);
-                // 소스마다 한 줄 — AI task list(DESIGN §8.23). 모으는 동안 대기 칸은 도는 줄이다
-                let tasks: Vec<crate::task_list::Task> = chips
-                    .iter()
-                    .map(|c| {
-                        use crate::task_list::Status;
-                        crate::task_list::Task {
-                            id: format!("report-chip-{}", c.id),
-                            label: src_label(&c.id),
-                            note: match c.status {
-                                ChipStatus::Ok => Some(c.items.to_string()),
-                                ChipStatus::Mcp => Some("MCP".into()),
-                                _ => None,
-                            },
-                            status: match c.status {
-                                ChipStatus::Ok => Status::Done,
-                                ChipStatus::Error => Status::Failed,
-                                ChipStatus::Pending if collecting => Status::Running,
-                                ChipStatus::Pending => Status::Pending,
-                                // MCP 는 AI 가 도구로 읽는다 — 언제 끝나는지 몰라 도는 줄로 그리지 않는다(움직임은 흐르는 글 하나)
-                                ChipStatus::Mcp => Status::Pending,
-                            },
-                            tip: c.error.clone(),
-                        }
-                    })
-                    .collect();
-                // 머리 글자는 멈춰 둔다 — 움직이는 건 도는 줄의 밑줄 하나(§8.23). 중단은 멈출 대상과 같은 줄(§4)
-                let title = div()
-                    .text_color(k.text_2)
-                    .child(t(if collecting {
+                let draft = &self.reports.panel.draft;
+                if draft.is_empty() {
+                    let label = t(if phase == Some(Phase::Collecting) {
                         "report.collecting"
                     } else {
-                        "report.summarizing"
-                    }))
-                    .into_any_element();
-                let key = self.report_key();
-                let stop = stop_button(k, collecting)
-                    .tooltip(tip(t("report.stopHint")))
-                    .when(!collecting, |b| {
-                        b.on_click(cx.listener(move |this, _, _, cx| {
-                            this.cancel_report(&key);
-                            cx.notify();
-                        }))
-                    })
-                    .into_any_element();
-                d = d.child(div().mb(px(12.)).child(crate::task_list::list(
-                    "report-tasks",
-                    title,
-                    Some(stop),
-                    &tasks,
-                    k,
-                    reduce,
-                )));
-                d = if collecting {
-                    d
-                } else if !stream.is_empty() {
-                    d.child(self.stream_box(k, stream, reduce))
+                        "report.preparing"
+                    });
+                    d = d.child(
+                        div()
+                            .tag("report-thinking")
+                            .text_size(px(13.5))
+                            .line_height(relative(1.7))
+                            .child(crate::text_loading::text(
+                                if phase == Some(Phase::Collecting) {
+                                    "report-collecting"
+                                } else {
+                                    "report-thinking"
+                                },
+                                &label,
+                                k.text_2,
+                                reduce,
+                            )),
+                    );
                 } else {
-                    d.child(thinking(k, t("report.summarizing"), reduce))
-                };
+                    d = d.child(draft.view(k, reduce));
+                }
             }
             Some(Phase::Done) => {
-                d = d.child(self.daily_meta(k, row));
+                if show_meta {
+                    d = d.child(self.daily_meta(k, row));
+                }
                 d = if let Some(edit) = self.reports.panel.edit.as_ref() {
                     d.child(self.report_edit_split(k, edit, cx))
                         .child(hint(k, t("report.editHint")))
@@ -1127,9 +1330,9 @@ impl Spike {
         if let Some((_, blocks)) = self.reports.panel.blocks.as_ref() {
             for (i, b) in blocks.iter().enumerate() {
                 d = d.child(match b {
-                    Block::Text(state) => crate::markdown::view(state, on_link.clone(), k, None)
-                        .text_size(px(13.5))
-                        .into_any_element(),
+                    Block::Text(state) => {
+                        crate::markdown::report(state, on_link.clone(), k).into_any_element()
+                    }
                     other => self.note_block(other, 2_000_000 + i as u64, &on_link, k, cx),
                 });
             }
@@ -1187,15 +1390,11 @@ impl Spike {
                     .px(px(18.))
                     .flex()
                     .flex_col()
-                    .children(edit.preview.iter().enumerate().map(|(i, b)| {
-                        match b {
-                            Block::Text(state) => {
-                                crate::markdown::view(state, on_link.clone(), k, None)
-                                    .text_size(px(13.5))
-                                    .into_any_element()
-                            }
-                            other => self.note_block(other, 3_000_000 + i as u64, &on_link, k, cx),
+                    .children(edit.preview.iter().enumerate().map(|(i, b)| match b {
+                        Block::Text(state) => {
+                            crate::markdown::report(state, on_link.clone(), k).into_any_element()
                         }
+                        other => self.note_block(other, 3_000_000 + i as u64, &on_link, k, cx),
                     })),
             )
     }
@@ -1739,7 +1938,15 @@ fn busy_dot(k: &Tokens, reduce: bool) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::{CARD_MIN, FoldInput, FoldStep, clamp_split, fold_wheel};
+    use super::{CARD_MIN, FoldInput, FoldStep, clamp_split, fold_wheel, src_label};
+
+    #[test]
+    fn report_sources_keep_names_readable() {
+        assert_eq!(src_label("plugin:slack:slack"), "Slack");
+        assert_eq!(src_label("plugin:Notion:notion"), "Notion");
+        assert_eq!(src_label("claude.ai Gmail"), "Gmail");
+        assert_eq!(src_label("custom-server"), "custom-server");
+    }
 
     // useStackSplit.test.ts 의 갈래 그대로
     #[test]

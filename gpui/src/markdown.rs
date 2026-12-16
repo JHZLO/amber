@@ -211,6 +211,31 @@ pub fn view(
     )
 }
 
+/// 완성본과 편집 미리보기에도 작성 중의 작은 제목 크기를 유지한다.
+pub fn report(state: &Entity<TextViewState>, on_link: OnLink, k: &Tokens) -> TextView {
+    let ink = k.text;
+    let style = note_style(k).with_heading(move |level| {
+        let heading = StyleRefinement::default()
+            .line_height(relative(1.48))
+            .font_weight(FontWeight::BOLD)
+            .text_color(ink);
+        if level == 1 {
+            heading
+                .text_size(px(14.5))
+                .mt(px(12.))
+                .border_l(px(3.))
+                .border_color(ink)
+                .pl(px(9.))
+        } else {
+            heading.text_size(px(13.5)).mt(px(4.))
+        }
+    });
+    view(state, on_link, k, None)
+        .style(style)
+        .text_size(px(13.5))
+        .line_height(relative(1.76))
+}
+
 /// outer = 이 보기의 상태 — 있으면 코드 창과 알림 상자가 찾기 조각으로 자기를 적는다
 fn configure(
     view: TextView,

@@ -1667,7 +1667,9 @@ fn reports(s: &mut Shots) {
                         },
                         chip("github", ChipStatus::Pending),
                         chip("ai_sessions", ChipStatus::Pending),
-                        chip("plugin:Slack:slack", ChipStatus::Mcp),
+                        chip("plugin:slack:slack", ChipStatus::Mcp),
+                        chip("plugin:Notion:notion", ChipStatus::Mcp),
+                        chip("claude.ai Gmail", ChipStatus::Mcp),
                     ],
                 )
                 .unwrap();
@@ -1704,7 +1706,7 @@ fn reports(s: &mut Shots) {
                         items: 0,
                         error: Some("세션 폴더 없음".into()),
                     }],
-                    stream: "## 오늘 한 일\n\n- 리포트 패널을 옮기는 중\n- 칩과 흐르는 글".into(),
+                    stream: "Slack 확인 중# 오늘 요약\n\n예약과 연결된 **테이블 12개**를 한눈에 볼 수 있도록 관계도를 정리했다. AI가 글을 쓰는 중에 노트를 옮겨도 **새 폴더에서 작성이 이어진다.**\n\n# 완료한 것\n\n## ERD — 관련 테이블을 한쪽에 나란히 배치해 긴 이름도 겹치지 않도록 했다.\n## AI 노트 — 원래 폴더에 같은 이름의 노트를 다시 만들어도 두 글이 섞이지 않게 했다.".into(),
                     streaming: true,
                     changed: true,
                 },
@@ -1715,6 +1717,17 @@ fn reports(s: &mut Shots) {
         .unwrap();
     s.settle();
     s.shot("report-3-streaming");
+    let sources = s
+        .window
+        .update(&mut s.cx, |_, _, _| {
+            crate::motion::bounds("report-sources", 0).unwrap().center()
+        })
+        .unwrap();
+    let window = s.any();
+    s.cx.simulate_mouse_down(window, sources, MouseButton::Left, Modifiers::none());
+    s.cx.simulate_mouse_up(window, sources, MouseButton::Left, Modifiers::none());
+    s.settle();
+    s.shot("report-3b-sources");
     s.window
         .update(&mut s.cx, |sp, _, cx| {
             sp.reports.runs.finish(&prev, 1, End::Empty);
