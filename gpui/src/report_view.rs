@@ -202,6 +202,26 @@ fn src_label(id: &str) -> String {
     }
 }
 
+fn source_task(c: &Chip, collecting: bool) -> crate::task_list::Task {
+    use crate::task_list::Status;
+    crate::task_list::Task {
+        id: format!("report-chip-{}", c.id),
+        label: src_label(&c.id),
+        note: match c.status {
+            ChipStatus::Ok => Some(c.items.to_string()),
+            ChipStatus::Mcp => Some("MCP".into()),
+            _ => None,
+        },
+        status: match c.status {
+            ChipStatus::Ok => Status::Done,
+            ChipStatus::Error => Status::Failed,
+            ChipStatus::Pending if collecting => Status::Running,
+            ChipStatus::Pending | ChipStatus::Mcp => Status::Pending,
+        },
+        tip: c.error.clone(),
+    }
+}
+
 /// "14:05" — 24시간
 fn hhmm(ms: i64) -> String {
     use chrono::TimeZone;
@@ -292,10 +312,7 @@ impl Spike {
         if let Some(run) = run.filter(|r| r.phase == Phase::Streaming && !key.starts_with("w:")) {
             p.draft.update(&run.stream, std::time::Instant::now());
         }
-        if key_changed
-            || p.edit.is_some()
-            || !run.is_some_and(|r| r.running() || r.phase == Phase::Done && r.report.is_some())
-        {
+        if key_changed || p.draft.is_empty() {
             p.sources_open = false;
         }
         if key_changed {
@@ -814,8 +831,10 @@ impl Spike {
             .filter(|r| weekly && r.running())
             .map(|r| r.stream.clone())
             .unwrap_or_default();
+        // 생성 단계에 들어가도 도구를 쓰는 동안에는 아직 보여 줄 본문이 없다.
+        let writing = !self.reports.panel.draft.is_empty();
         let stream_len = shown
-            .filter(|r| r.running() && (weekly || !self.reports.panel.draft.is_empty()))
+            .filter(|r| r.running() && (weekly || writing))
             .map_or(0, |r| r.stream.len());
         let has_body = (phase == Some(Phase::Done) && body.is_some()) || stream_len > 0 || editing;
         let chips = shown.map_or_else(Vec::new, |r| r.chips.clone());
@@ -825,11 +844,6 @@ impl Spike {
             self.reports.panel.stack.report_b.clone(),
             self.reports.panel.stack.report_end.clone(),
         );
-        let head = if weekly {
-            self.weekly_head(k, &key, phase, body.clone(), cx)
-        } else {
-            self.daily_head(k, phase, body.clone(), &chips, row.as_ref(), cx)
-        };
         let st = &mut self.reports.panel.stack;
         if stream_len != st.stream_len {
             // 위로 읽으러 간 동안에는 새 글이 와도 자리를 빼앗지 않는다.
@@ -841,7 +855,7 @@ impl Spike {
             }
             st.stream_len = stream_len;
         }
-        let mut scroll = div()
+        let scroll = div()
             .id("report-scroll")
             .tag("report-scroll")
             .flex()
@@ -853,19 +867,21 @@ impl Spike {
             .pt(px(12.))
             .px(px(16.))
             .pb(px(16.));
-        scroll = if weekly {
-            self.weekly_body(
-                k,
-                &key,
-                phase,
-                &stream,
-                body.clone(),
-                row.clone(),
-                scroll,
-                cx,
+        let (head, mut scroll) = if weekly {
+            (
+                self.weekly_head(k, &key, phase, body.clone(), cx),
+                self.weekly_body(k, &key, phase, &stream, body, row, scroll, cx),
+            )
+        } else if writing {
+            (
+                self.writing_head(k, &chips, cx),
+                scroll.child(self.reports.panel.draft.view(k, cx.reduce_motion())),
             )
         } else {
-            self.daily_body(k, phase, chips.is_empty(), row, scroll, cx)
+            (
+                self.daily_head(k, phase, body, cx),
+                self.daily_body(k, phase, &chips, row, scroll, cx),
+            )
         };
         if let (Some(Phase::Error), Some(e)) = (phase, error) {
             scroll = scroll.child(note(crate::form::Note::Error, e, k).mt(px(8.)));
@@ -931,59 +947,11 @@ impl Spike {
         k: &Tokens,
         phase: Option<Phase>,
         body: Option<String>,
-        chips: &[Chip],
-        row: Option<&Row>,
         cx: &mut Context<Self>,
     ) -> Div {
         let editing = self.reports.panel.edit.as_ref();
-        let active = matches!(phase, Some(Phase::Collecting | Phase::Streaming));
-        let saved = phase == Some(Phase::Done) && row.is_some() && !chips.is_empty();
-        let mut head = report_head().child(eyebrow(k, "sparkles", t("report.title")));
-        if (active || saved) && !chips.is_empty() && editing.is_none() {
-            head = head.child(self.source_button(k, chips, row, cx));
-        }
-        head = head.child(div().flex_1());
         let actions: AnyElement = match (phase, editing) {
-            (Some(Phase::Collecting | Phase::Streaming), _) => {
-                let collecting = phase == Some(Phase::Collecting);
-                let key = self.report_key();
-                let square = k.text;
-                let danger = k.danger;
-                let stop = button("report-stop", k, false, collecting)
-                    .group("report-stop")
-                    .size(px(26.))
-                    .px_0()
-                    .justify_center()
-                    .tooltip(tip(t("report.stopHint")))
-                    .child(
-                        div()
-                            .size(px(9.))
-                            .rounded(px(2.))
-                            .bg(square)
-                            .when(!collecting, |d| {
-                                d.group_hover("report-stop", move |s| s.bg(danger))
-                            }),
-                    )
-                    .when(!collecting, |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| {
-                            this.cancel_report(&key);
-                            cx.notify();
-                        }))
-                    });
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .text_size(px(12.))
-                    .text_color(k.text_2)
-                    .child(t(if collecting {
-                        "report.collectingShort"
-                    } else {
-                        "report.writing"
-                    }))
-                    .child(stop)
-                    .into_any_element()
-            }
+            (Some(Phase::Collecting | Phase::Streaming), _) => div().into_any_element(),
             (Some(Phase::Done), Some(e)) => div()
                 .flex()
                 .gap(px(2.))
@@ -1073,28 +1041,51 @@ impl Spike {
                 }
             }
         };
-        head.when(saved && editing.is_none(), |h| {
-            h.child(
+        report_head()
+            .child(eyebrow(k, "sparkles", t("report.title")))
+            .child(div().flex_1())
+            .child(actions)
+    }
+
+    fn writing_head(&self, k: &Tokens, chips: &[Chip], cx: &mut Context<Self>) -> Div {
+        let key = self.report_key();
+        let danger = k.danger;
+        let stop = button("report-stop", k, false, false)
+            .group("report-stop")
+            .size(px(26.))
+            .px_0()
+            .justify_center()
+            .tooltip(tip(t("report.stopHint")))
+            .child(
+                div()
+                    .size(px(9.))
+                    .rounded(px(2.))
+                    .bg(k.text)
+                    .group_hover("report-stop", move |s| s.bg(danger)),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.cancel_report(&key);
+                cx.notify();
+            }));
+        report_head()
+            .child(eyebrow(k, "sparkles", t("report.title")))
+            .when(!chips.is_empty(), |h| {
+                h.child(self.source_button(k, chips, cx))
+            })
+            .child(div().flex_1())
+            .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(px(10.))
                     .text_size(px(12.))
                     .text_color(k.text_2)
-                    .child(icon("check", 14.).text_color(k.success))
-                    .child(t("report.saved")),
+                    .child(t("report.writing"))
+                    .child(stop),
             )
-        })
-        .child(actions)
     }
 
-    fn source_button(
-        &self,
-        k: &Tokens,
-        chips: &[Chip],
-        row: Option<&Row>,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn source_button(&self, k: &Tokens, chips: &[Chip], cx: &mut Context<Self>) -> Div {
         const ID: &str = "report-sources";
         let open = self.reports.panel.sources_open;
         let reduce = cx.reduce_motion();
@@ -1134,22 +1125,10 @@ impl Spike {
         let Some(anchor) = crate::motion::bounds(ID, 0) else {
             return trigger.children(crate::motion::frames(true));
         };
-        use crate::task_list::{Status, Task};
         let tasks: Vec<_> = chips
             .iter()
             .filter(|c| c.status != ChipStatus::Mcp)
-            .map(|c| Task {
-                id: format!("report-chip-{}", c.id),
-                label: src_label(&c.id),
-                note: (c.status == ChipStatus::Ok).then(|| c.items.to_string()),
-                status: match c.status {
-                    ChipStatus::Ok => Status::Done,
-                    ChipStatus::Error => Status::Failed,
-                    ChipStatus::Pending => Status::Running,
-                    ChipStatus::Mcp => Status::Pending,
-                },
-                tip: c.error.clone(),
-            })
+            .map(|c| source_task(c, false))
             .collect();
         let apps: Vec<_> = chips
             .iter()
@@ -1200,7 +1179,6 @@ impl Spike {
                         ),
                 )
             })
-            .when_some(row, |d, r| d.child(div().mt(px(8.)).child(stamp(k, r))))
             .on_mouse_down_out(cx.listener(move |this, e: &MouseDownEvent, _, cx| {
                 if !anchor.contains(&e.position) {
                     this.close_report_sources();
@@ -1222,7 +1200,7 @@ impl Spike {
         &self,
         k: &Tokens,
         phase: Option<Phase>,
-        show_meta: bool,
+        chips: &[Chip],
         row: Option<Row>,
         mut d: Stateful<Div>,
         cx: &mut Context<Self>,
@@ -1241,37 +1219,40 @@ impl Spike {
                 ))
             }
             Some(Phase::Collecting | Phase::Streaming) => {
-                let draft = &self.reports.panel.draft;
-                if draft.is_empty() {
-                    let label = t(if phase == Some(Phase::Collecting) {
+                let collecting = phase == Some(Phase::Collecting);
+                let tasks: Vec<_> = chips.iter().map(|c| source_task(c, collecting)).collect();
+                let title = div()
+                    .text_color(k.text_2)
+                    .child(t(if collecting {
                         "report.collecting"
                     } else {
-                        "report.preparing"
-                    });
-                    d = d.child(
-                        div()
-                            .tag("report-thinking")
-                            .text_size(px(13.5))
-                            .line_height(relative(1.7))
-                            .child(crate::text_loading::text(
-                                if phase == Some(Phase::Collecting) {
-                                    "report-collecting"
-                                } else {
-                                    "report-thinking"
-                                },
-                                &label,
-                                k.text_2,
-                                reduce,
-                            )),
-                    );
-                } else {
-                    d = d.child(draft.view(k, reduce));
+                        "report.summarizing"
+                    }))
+                    .into_any_element();
+                let key = self.report_key();
+                let stop = stop_button(k, collecting)
+                    .tooltip(tip(t("report.stopHint")))
+                    .when(!collecting, |b| {
+                        b.on_click(cx.listener(move |this, _, _, cx| {
+                            this.cancel_report(&key);
+                            cx.notify();
+                        }))
+                    })
+                    .into_any_element();
+                d = d.child(div().mb(px(12.)).child(crate::task_list::list(
+                    "report-tasks",
+                    title,
+                    Some(stop),
+                    &tasks,
+                    k,
+                    reduce,
+                )));
+                if !collecting {
+                    d = d.child(thinking(k, t("report.summarizing"), reduce));
                 }
             }
             Some(Phase::Done) => {
-                if show_meta {
-                    d = d.child(self.daily_meta(k, row));
-                }
+                d = d.child(self.daily_meta(k, row));
                 d = if let Some(edit) = self.reports.panel.edit.as_ref() {
                     d.child(self.report_edit_split(k, edit, cx))
                         .child(hint(k, t("report.editHint")))
@@ -1295,6 +1276,7 @@ impl Spike {
             .unwrap_or_default();
         let id = |s: &Json| s["id"].as_str().unwrap_or_default().to_string();
         let mut meta = div()
+            .tag("report-meta")
             .flex()
             .flex_wrap()
             .items_center()
@@ -1330,9 +1312,9 @@ impl Spike {
         if let Some((_, blocks)) = self.reports.panel.blocks.as_ref() {
             for (i, b) in blocks.iter().enumerate() {
                 d = d.child(match b {
-                    Block::Text(state) => {
-                        crate::markdown::report(state, on_link.clone(), k).into_any_element()
-                    }
+                    Block::Text(state) => crate::markdown::view(state, on_link.clone(), k, None)
+                        .text_size(px(13.5))
+                        .into_any_element(),
                     other => self.note_block(other, 2_000_000 + i as u64, &on_link, k, cx),
                 });
             }
@@ -1390,11 +1372,15 @@ impl Spike {
                     .px(px(18.))
                     .flex()
                     .flex_col()
-                    .children(edit.preview.iter().enumerate().map(|(i, b)| match b {
-                        Block::Text(state) => {
-                            crate::markdown::report(state, on_link.clone(), k).into_any_element()
+                    .children(edit.preview.iter().enumerate().map(|(i, b)| {
+                        match b {
+                            Block::Text(state) => {
+                                crate::markdown::view(state, on_link.clone(), k, None)
+                                    .text_size(px(13.5))
+                                    .into_any_element()
+                            }
+                            other => self.note_block(other, 3_000_000 + i as u64, &on_link, k, cx),
                         }
-                        other => self.note_block(other, 3_000_000 + i as u64, &on_link, k, cx),
                     })),
             )
     }

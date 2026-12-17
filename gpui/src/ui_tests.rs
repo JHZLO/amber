@@ -4792,9 +4792,89 @@ fn generating_a_daily_report_saves_the_file_and_row_then_edits_with_cmd_s(cx: &m
     });
 }
 
+fn pump_daily_report(ui: &mut VisualTestContext, seq: u64, stream: &str) {
+    use crate::report_run::Live;
+    ui.update(|_, cx| {
+        spike().update(cx, |s, cx| {
+            let live = Live {
+                stream: stream.into(),
+                streaming: true,
+                changed: true,
+                ..Live::default()
+            };
+            assert!(s.reports.runs.pump(DATE, seq, &live, "k"));
+            cx.notify();
+        })
+    });
+    ui.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_daily_report_uses_the_compact_view_only_while_text_is_visible(cx: &mut TestAppContext) {
+    use crate::report_run::{Chip, ChipStatus, End, Phase};
+    let db = seeded("report-loading", &[]);
+    let mut ui = open(cx, &db);
+    still(&mut ui);
+    ui.update(|_, cx| theme::apply(Some("light"), WindowAppearance::Light, cx));
+    let seq = ui.update(|_, cx| {
+        spike().update(cx, |s, cx| {
+            let todos = Chip {
+                id: "todos".into(),
+                status: ChipStatus::Ok,
+                items: 1,
+                error: None,
+            };
+            let seq = s
+                .reports
+                .runs
+                .begin(DATE, Phase::Collecting, vec![todos])
+                .unwrap();
+            cx.notify();
+            seq
+        })
+    });
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("report-chip-todos").is_some());
+    assert!(ui.debug_bounds("report-thinking").is_none());
+    assert!(ui.debug_bounds("report-sources").is_none());
+    click(&mut ui, "report-stop");
+    assert_eq!(report_phase(&mut ui, DATE), Some(Phase::Collecting));
+
+    for text in ["", "Slack 확인 중", "Slack 확인 중# "] {
+        pump_daily_report(&mut ui, seq, text);
+        assert!(ui.debug_bounds("report-chip-todos").is_some());
+        assert!(ui.debug_bounds("report-thinking").is_some());
+        assert!(ui.debug_bounds("report-sources").is_none());
+        assert!(ui.debug_bounds("report-stream").is_none());
+    }
+    pump_daily_report(&mut ui, seq, "Slack 확인 중# 오");
+    assert!(ui.debug_bounds("report-thinking").is_none());
+    assert!(ui.debug_bounds("report-chip-todos").is_none());
+    assert!(ui.debug_bounds("report-stream").is_some());
+    click(&mut ui, "report-sources");
+    assert!(ui.debug_bounds("report-source-list").is_some());
+    ui.update(|_, cx| {
+        spike().update(cx, |s, cx| {
+            let done = End::Done {
+                body: "# 오늘 요약\n완료".into(),
+                report: Some(Default::default()),
+            };
+            assert!(s.reports.runs.finish(DATE, seq, done));
+            cx.notify();
+        })
+    });
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("report-source-list").is_none());
+    assert!(ui.debug_bounds("report-sources").is_none());
+    assert!(ui.debug_bounds("report-stream").is_none());
+    assert!(ui.debug_bounds("report-stop").is_none());
+    assert!(ui.debug_bounds("report-body").is_some());
+    assert!(ui.debug_bounds("report-meta").is_some());
+}
+
 #[gpui_kit::test]
 fn a_streaming_report_follows_new_lines_only_at_the_bottom(cx: &mut TestAppContext) {
-    use crate::report_run::{Live, Phase};
+    use crate::report_run::Phase;
     let db = seeded("report-scroll", &[]);
     let mut ui = open(cx, &db);
     let seq = ui.update(|_, cx| {
@@ -4805,32 +4885,14 @@ fn a_streaming_report_follows_new_lines_only_at_the_bottom(cx: &mut TestAppConte
                 .unwrap()
         })
     });
-    let pump = |ui: &mut VisualTestContext, stream: &str| {
-        ui.update(|_, cx| {
-            spike().update(cx, |s, cx| {
-                let live = Live {
-                    stream: stream.to_string(),
-                    changed: true,
-                    streaming: true,
-                    ..Live::default()
-                };
-                assert!(s.reports.runs.pump(DATE, seq, &live, "k"));
-                cx.notify();
-            })
-        });
-        ui.run_until_parked();
-    };
-    pump(&mut ui, "Slack 확인 중");
-    assert!(ui.debug_bounds("report-thinking").is_some());
-    assert!(ui.debug_bounds("report-stream").is_none());
     let mut body = format!("Slack 확인 중# 오늘 요약\n{}", "한 줄\n".repeat(80));
-    pump(&mut ui, &body);
+    pump_daily_report(&mut ui, seq, &body);
     let scroll = ui.update(|_, cx| spike().read(cx).reports.panel.stack.report.clone());
     assert!(scroll.max_offset().y > px(100.));
     assert!((scroll.offset().y + scroll.max_offset().y).abs() < px(2.));
     scroll.set_offset(point(px(0.), px(-80.)));
     body.push_str("다음 줄\n");
-    pump(&mut ui, &body);
+    pump_daily_report(&mut ui, seq, &body);
     assert_eq!(scroll.offset().y, px(-80.));
 }
 
