@@ -9,8 +9,6 @@
 // 카드 묶음(useStackCollapse): 리포트를 굴리면 할 일 카드가 묶음 위로 밀려 올라가고 리포트가 커진다.
 // 할 일 카드가 다 올라간 뒤에 리포트 안이 구른다. 위로는 거꾸로. 묶음은 카드와 같은 둥근 틀로 자른다.
 
-mod stream;
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -30,6 +28,7 @@ use crate::calendar::Unit;
 use crate::controls::{Tag, button, chip, danger_button, primary_button};
 use crate::notes_view::Block;
 use crate::report_run::{Chip, ChipStatus, Phase, Run, weekly_key};
+use crate::stream_markdown::Draft;
 use crate::theme::Tokens;
 use crate::tip::tip;
 use crate::{Spike, hex};
@@ -122,7 +121,7 @@ pub struct Panel {
     pub op_error: Option<String>,
     pub edit: Option<ReportEdit>,
     pub stack: Stack,
-    draft: stream::Draft,
+    draft: Draft,
     sources_open: bool,
 }
 
@@ -307,10 +306,11 @@ impl Spike {
             .as_ref()
             .is_some_and(|(k, had)| *k == key && *had && !has_run);
         if key_changed || phase != Some(Phase::Streaming) {
-            p.draft = stream::Draft::default();
+            p.draft = Draft::default();
         }
         if let Some(run) = run.filter(|r| r.phase == Phase::Streaming && !key.starts_with("w:")) {
-            p.draft.update(&run.stream, std::time::Instant::now());
+            p.draft
+                .update_report(&run.stream, std::time::Instant::now());
         }
         if key_changed || p.draft.is_empty() {
             p.sources_open = false;
@@ -875,7 +875,13 @@ impl Spike {
         } else if writing {
             (
                 self.writing_head(k, &chips, cx),
-                scroll.child(self.reports.panel.draft.view(k, cx.reduce_motion())),
+                scroll.child(
+                    self.reports
+                        .panel
+                        .draft
+                        .view(k, cx.reduce_motion())
+                        .tag("report-stream"),
+                ),
             )
         } else {
             (

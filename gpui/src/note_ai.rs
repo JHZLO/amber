@@ -271,7 +271,19 @@ impl Runs {
         let Some(r) = self.active(seq) else {
             return false;
         };
-        r.stream = live.draft.clone().unwrap_or_else(|| live.stream.clone());
+        // 첫 파일을 읽기 전에 도착한 CLI의 완료 신호를 노트 본문으로 띄우지 않는다.
+        if let Some(draft) = &live.draft {
+            r.stream.clone_from(draft);
+        } else if r.kind == Kind::Compose
+            && !r.continuing
+            && live.stream.trim().strip_prefix("DONE").is_some_and(|n| {
+                n.is_empty() || n.starts_with(' ') && n.trim().parse::<usize>().is_ok()
+            })
+        {
+            r.stream.clear();
+        } else {
+            r.stream.clone_from(&live.stream);
+        }
         if let Some((a, at)) = &live.activity {
             let fresh = r.activity.as_ref() != Some(a) || r.activity_at != *at;
             if fresh && !PHASE_TOOLS.contains(&a.0.as_str()) {

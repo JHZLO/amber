@@ -780,12 +780,11 @@ fn note_ai(s: &mut Shots) {
         instruction: "x".into(),
     };
     let now = chrono::Local::now().timestamp_millis();
-    s.window
+    let seq = s
+        .window
         .update(&mut s.cx, |sp, _, cx| {
             let seq = sp.notes.ai.begin_compose(&start, "k", now - 8_000).unwrap();
             let live = Live {
-                stream: "## 1. Why\n\nThe harness records every step of the TypeScript engine"
-                    .into(),
                 activity: Some((
                     (
                         "Read".into(),
@@ -798,13 +797,29 @@ fn note_ai(s: &mut Shots) {
             };
             sp.notes.ai.pump(seq, &live);
             cx.notify();
+            seq
         })
         .unwrap();
     s.cx.run_until_parked();
     s.shot("ai-loading");
-    // 막대 스윕이 시계로 도는지 — 같은 상태를 조금 뒤에 다시 찍어 막대 자리를 견준다
     s.wait(300);
     s.shot("ai-loading-later");
+    s.window
+        .update(&mut s.cx, |sp, _, cx| {
+            let live = Live {
+                draft: Some("두 엔진이 같은 입력을 어떻게 처리하는지 확인한다.\n\n# 1. 기록과 재생\n\nTypeScript에서 **반환값과 DB 변경**을 기록하고, Rust에서 같은 순서로 재생한다.\n\n## 1-1. 확인할 항목\n\n- 단계별 반환값\n- 실행이 끝난 뒤의 데이터".into()),
+                changed: true,
+                ..Default::default()
+            };
+            sp.notes.ai.pump(seq, &live);
+            cx.notify();
+        })
+        .unwrap();
+    s.cx.run_until_parked();
+    s.wait(120);
+    s.shot("ai-stream-start");
+    s.wait(400);
+    s.shot("ai-stream");
     let result = body.replacen(
         "## 2. Steps",
         "## 2. Rust engine\n\nSet `AMBER_PARITY_ENGINE` to the built binary.\n\n## 3. Steps",

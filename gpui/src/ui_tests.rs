@@ -2232,6 +2232,113 @@ fn the_eye_on_a_saved_prompt_shows_it_and_toggles_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn note_writing_switches_from_steps_to_text_then_review(cx: &mut TestAppContext) {
+    use crate::note_ai::{Live, Outcome, StartCompose};
+    let db = seeded("ai-stream", &[]);
+    vault_note(&db, "C.md", "");
+    connect_fake(&db, std::path::Path::new("/usr/bin/false"));
+    let mut ui = open(cx, &db);
+    click(&mut ui, "app.rail.notes");
+    click(&mut ui, "tree-C.md");
+    click(&mut ui, "note-ai");
+    assert!(ui.debug_bounds("ai-run").is_some());
+    let seq = ui.update(|_, cx| {
+        spike().update(cx, |s, _| {
+            let start = StartCompose {
+                path: "C.md".into(),
+                title: "C".into(),
+                markdown: String::new(),
+                typed: "write".into(),
+                chosen: vec![],
+                ref_dirs: vec![],
+                instruction: "write".into(),
+            };
+            s.notes.ai.begin_compose(&start, "k", 0).unwrap()
+        })
+    });
+    let pump = |ui: &mut VisualTestContext, draft: Option<&str>| {
+        ui.update(|_, cx| {
+            spike().update(cx, |s, cx| {
+                let live = Live {
+                    activity: Some((("writing".into(), None), 1)),
+                    stream: "DONE 1".into(),
+                    draft: draft.map(str::to_owned),
+                    changed: true,
+                    ..Live::default()
+                };
+                assert!(s.notes.ai.pump(seq, &live));
+                cx.notify();
+            })
+        });
+        ui.run_until_parked();
+    };
+    pump(&mut ui, None);
+    assert!(ui.debug_bounds("ai-modal-steps").is_some());
+    assert!(ui.debug_bounds("ai-stream").is_none());
+    pump(&mut ui, Some("서문"));
+    assert!(ui.debug_bounds("ai-modal-steps").is_none());
+    assert!(ui.debug_bounds("ai-stream").is_some());
+    assert!(ui.debug_bounds("report-stream").is_none());
+    let mut body = format!("서문\n# 제목\n{}", "새 문장\n".repeat(60));
+    pump(&mut ui, Some(&body));
+    let scroll = ui.update(|_, cx| {
+        let m = spike();
+        m.read(cx)
+            .notes
+            .ai_modal
+            .as_ref()
+            .unwrap()
+            .stream_scroll
+            .clone()
+    });
+    assert!(scroll.max_offset().y > px(100.));
+    assert!((scroll.max_offset().y + scroll.offset().y).abs() < px(2.));
+    scroll.set_offset(point(px(0.), px(-80.)));
+    body.push_str("추가한 줄");
+    pump(&mut ui, Some(&body));
+    assert_eq!(scroll.offset().y, px(-80.));
+    click(&mut ui, "ai-keep");
+    still(&mut ui);
+    ui.update(|_, cx| theme::apply(Some("light"), WindowAppearance::Light, cx));
+    click(&mut ui, "ai-bg-open");
+    assert!(ui.debug_bounds("ai-stream").is_some());
+    assert!(ui.debug_bounds("ai-stop").is_some());
+    ui.update(|_, cx| {
+        spike().update(cx, |s, cx| {
+            let done = Outcome::Compose {
+                markdown: body,
+                truncated: true,
+                continued: false,
+                model: "test".into(),
+            };
+            assert!(s.notes.ai.finish_ok(seq, done, 2));
+            cx.notify();
+        })
+    });
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("ai-stream").is_none());
+    assert!(ui.debug_bounds("ai-preview").is_some());
+    assert!(ui.debug_bounds("ai-continue").is_some());
+    ui.update(|_, cx| {
+        spike().update(cx, |s, cx| {
+            let (seq, _, _) = s.notes.ai.begin_continue("C.md", "next", 3).unwrap();
+            let live = Live {
+                stream: "이어서 쓴 문장".into(),
+                changed: true,
+                ..Live::default()
+            };
+            assert!(s.notes.ai.pump(seq, &live));
+            cx.notify();
+        })
+    });
+    ui.run_until_parked();
+    assert!(ui.debug_bounds("ai-stream").is_some());
+    click(&mut ui, "ai-stop");
+    assert!(ui.debug_bounds("ai-preview").is_some());
+    assert_eq!(read_note(&db, "C.md"), "");
+}
+
+#[gpui_kit::test]
 fn writing_a_note_with_ai_reviews_the_diff_then_applies_a_draft(cx: &mut TestAppContext) {
     let db = seeded("ai-compose", &[]);
     vault_note(&db, "C.md", "# C\n\nold body\n");

@@ -6,7 +6,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use amber_gpui::i18n::{t, t_with};
 use amber_gpui::line_diff::{Row, diff_rows};
@@ -21,6 +21,7 @@ use crate::assets::icon;
 use crate::controls::{Tag, button, primary_button};
 use crate::form::{Note, field_label, hint, note_box};
 use crate::note_ai::{Kind, Phase, Run, StartCompose};
+use crate::stream_markdown::Draft;
 use crate::theme::{TabularNums, Tokens};
 
 const PRESETS: [&str; 5] = [
@@ -67,8 +68,8 @@ pub struct AiModal {
     pub source: Option<Entity<TextareaState>>,
     /// 마지막으로 본 완료 시각 — 결과가 새로 오면 변경점(기존 노트)이나 미리보기로 돌린다
     seen_finish: Option<i64>,
-    stream_scroll: ScrollHandle,
-    stream_len: usize,
+    pub(super) stream_scroll: ScrollHandle,
+    draft: Draft,
     diff: Option<(u64, Rc<(Vec<Row>, usize, usize)>)>,
 }
 
@@ -481,7 +482,7 @@ impl Spike {
             source: None,
             seen_finish: cur.and_then(|r| r.finished_at),
             stream_scroll: ScrollHandle::new(),
-            stream_len: 0,
+            draft: Draft::default(),
             diff: None,
         });
         cx.notify();
@@ -663,15 +664,33 @@ impl Spike {
 
     /// 작성 모달
     pub(crate) fn ai_modal_view(&mut self, k: &Tokens, cx: &mut Context<Self>) -> Option<Div> {
-        let path = self.notes.ai_modal.as_ref()?.path.clone();
-        let run = self.notes.ai.get(&path).cloned();
-        let current = self.ai_current_body(cx);
+        let m = self.notes.ai_modal.as_ref()?;
+        let path = m.path.clone();
+        let run = self.notes.ai.get(&path);
+        #[derive(PartialEq)]
+        enum Step {
+            Prompt,
+            Loading,
+            Preview,
+        }
+        let step = match run {
+            None => Step::Prompt,
+            Some(_) if m.revise => Step::Prompt,
+            Some(r) if r.phase == Phase::Running => Step::Loading,
+            Some(r) if r.phase == Phase::Done || r.result.is_some() => Step::Preview,
+            _ => Step::Prompt,
+        };
+        let current = if step == Step::Preview {
+            self.ai_current_body(cx)
+        } else {
+            String::new()
+        };
         let has_existing = !current.trim().is_empty();
-        let connected = self.ai_connected();
         let reduce = cx.reduce_motion();
         let m = self.notes.ai_modal.as_mut()?;
         // 결과가 새로 왔다 — 기존 노트면 변경점부터, 새로 쓴 것이면 미리보기
-        if let Some(r) = run.as_ref().filter(|r| r.phase == Phase::Done)
+        if step == Step::Preview
+            && let Some(r) = run.filter(|r| r.phase == Phase::Done)
             && m.seen_finish != r.finished_at
         {
             m.seen_finish = r.finished_at;
@@ -681,44 +700,25 @@ impl Spike {
                 AiView::Preview
             };
         }
-        #[derive(PartialEq)]
-        enum Step {
-            Prompt,
-            Loading,
-            Preview,
-        }
-        let step = match &run {
-            None => Step::Prompt,
-            Some(_) if m.revise => Step::Prompt,
-            Some(r) if r.phase == Phase::Running => Step::Loading,
-            Some(r) if r.phase == Phase::Done || r.result.is_some() => Step::Preview,
-            _ => Step::Prompt,
-        };
         let error = run
-            .as_ref()
             .filter(|r| !m.revise && r.phase == Phase::Error)
             .and_then(|r| r.error.clone());
-        let span_busy = run
-            .as_ref()
-            .is_some_and(|r| r.kind == Kind::Span && r.phase == Phase::Running);
-        let result = run
-            .as_ref()
-            .and_then(|r| r.result.clone())
-            .unwrap_or_default();
-        let base_changed = run
-            .as_ref()
-            .is_some_and(|r| r.result.is_some() && r.base.trim() != current.trim());
-        // 실시간 글이 늘면 맨 아래로
-        let stream = run.as_ref().map(|r| r.stream.clone()).unwrap_or_default();
-        if step == Step::Loading && stream.len() != m.stream_len {
-            m.stream_len = stream.len();
-            m.stream_scroll.scroll_to_bottom();
+        let span_busy = run.is_some_and(|r| r.kind == Kind::Span && r.phase == Phase::Running);
+        let result = run.and_then(|r| r.result.as_deref()).unwrap_or_default();
+        if let Some(r) = run.filter(|r| step == Step::Loading && r.kind == Kind::Compose) {
+            let scroll = &m.stream_scroll;
+            let follow = m.draft.is_empty() || scroll.max_offset().y + scroll.offset().y < px(2.);
+            if m.draft.update_note(&r.stream, Instant::now()) && follow {
+                scroll.scroll_to_bottom();
+            }
+        } else {
+            m.draft = Draft::default();
         }
         // 변경점은 비싸다 — 두 글이 그대로면 다시 계산하지 않는다
         let diff = if step == Step::Preview && m.view == AiView::Diff {
-            let h = hash2(&current, &result);
+            let h = hash2(&current, result);
             if m.diff.as_ref().is_none_or(|(x, _)| *x != h) {
-                m.diff = Some((h, Rc::new(diff_rows(&current, &result))));
+                m.diff = Some((h, Rc::new(diff_rows(&current, result))));
             }
             m.diff.as_ref().map(|(_, d)| d.clone())
         } else {
@@ -727,8 +727,7 @@ impl Spike {
         let (view, revise, confirm_discard) = (m.view, m.revise, m.confirm_discard);
         let peek = self.ai_prompt_peek(k, cx);
         let m = self.notes.ai_modal.as_ref()?;
-        let (instruction, _, n_extra) = self.ai_instruction(m, cx);
-        let too_short = instruction.encode_utf16().count() < 2;
+        let mut n_extra = 0;
 
         let mut left: Vec<Stateful<Div>> = Vec::new();
         let mut right: Vec<Stateful<Div>> = Vec::new();
@@ -738,7 +737,11 @@ impl Spike {
         });
         match step {
             Step::Prompt => {
-                if revise && run.as_ref().is_some_and(|r| r.result.is_some()) {
+                let connected = self.ai_connected();
+                let (instruction, _, count) = self.ai_instruction(m, cx);
+                n_extra = count;
+                let too_short = instruction.encode_utf16().count() < 2;
+                if revise && run.is_some_and(|r| r.result.is_some()) {
                     left.push(
                         button("ai-back-result", k, false, false)
                             .child(icon("chevron-left", 14.).text_color(k.text_2))
@@ -839,56 +842,61 @@ impl Spike {
         match step {
             Step::Prompt => body = body.children(self.ai_prompt_fields(m, n_extra, k, cx)),
             Step::Loading => {
-                let r = run.as_ref()?;
-                body = body.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(10.))
-                        .child(crate::agent_steps::agent_steps(
-                            "ai-modal-steps",
-                            &compose_steps(r, !stream.is_empty()),
-                            Some(r.started_at),
-                            k,
-                            reduce,
-                        ))
-                        .when(!stream.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .id("ai-stream")
-                                    .tag("ai-stream")
-                                    .max_h(px(420.))
-                                    .overflow_y_scroll()
-                                    .track_scroll(&m.stream_scroll)
-                                    .px(px(16.))
-                                    .py(px(14.))
-                                    .rounded(px(6.))
-                                    .border_1()
-                                    .border_color(k.border)
-                                    .bg(k.surface_2)
-                                    .font_family(crate::markdown::MONO)
-                                    .text_size(px(12.5))
-                                    .line_height(relative(1.65))
-                                    .text_color(k.text)
-                                    .child(crate::stream_text::text(
-                                        "ai-stream",
-                                        &stream,
-                                        k.text,
-                                        cx.reduce_motion(),
-                                    )),
-                            )
-                        })
+                let r = run?;
+                let mut progress = div().flex().flex_col().gap(px(10.));
+                if m.draft.is_empty() {
+                    progress = progress.child(crate::agent_steps::agent_steps(
+                        "ai-modal-steps",
+                        &compose_steps(r, false),
+                        Some(r.started_at),
+                        k,
+                        reduce,
+                    ));
+                } else {
+                    let secs = ((now_ms() - r.started_at).max(0) / 1000) as u64;
+                    progress = progress
                         .child(
                             div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
                                 .text_size(px(12.))
-                                .text_color(k.text_3)
-                                .child(t("notes.ai.bg.hint")),
-                        ),
+                                .text_color(k.text_2)
+                                .child(t(if r.continuing {
+                                    "notes.ai.continuing"
+                                } else {
+                                    "common.ai.step.write"
+                                }))
+                                .child(
+                                    div()
+                                        .tabular_nums()
+                                        .text_color(k.text_3)
+                                        .child(crate::agent_steps::duration(secs)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id("ai-stream")
+                                .tag("ai-stream")
+                                .h(px(340.))
+                                .overflow_y_scroll()
+                                .track_scroll(&m.stream_scroll)
+                                .child(m.draft.view(k, reduce)),
+                        );
+                }
+                body = body.child(
+                    progress.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(k.text_3)
+                            .child(t("notes.ai.bg.hint")),
+                    ),
                 );
             }
             Step::Preview => {
-                let r = run.as_ref()?;
+                let r = run?;
                 if r.truncated {
+                    let connected = self.ai_connected();
                     let p = path.clone();
                     body = body.child(
                         note_box(Note::Warn, k)
@@ -914,15 +922,14 @@ impl Spike {
                             .child(t("notes.ai.continued")),
                     );
                 }
-                if base_changed {
+                if r.result.is_some() && r.base.trim() != current.trim() {
                     body = body.child(
                         note_box(Note::Warn, k)
                             .mb(px(12.))
                             .child(t("notes.ai.baseChanged")),
                     );
                 }
-                body =
-                    body.child(self.ai_result_field(m, view, has_existing, &result, diff, k, cx));
+                body = body.child(self.ai_result_field(m, view, has_existing, result, diff, k, cx));
             }
         }
 

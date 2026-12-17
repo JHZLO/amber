@@ -296,7 +296,7 @@ pub fn heading_of(md: &str) -> Option<(u8, String)> {
 }
 
 /// 코드 펜스 줄이면 (문자, 길이, 정보 문자열) — mdSections.ts 의 FENCE
-fn fence(line: &str) -> Option<(char, usize, &str)> {
+pub(crate) fn fence(line: &str) -> Option<(char, usize, &str)> {
     let t = line.trim_start();
     let c = t.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let n = t.len() - t.trim_start_matches(c).len();

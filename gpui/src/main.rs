@@ -73,6 +73,7 @@ mod shell;
 mod shots;
 mod spinner;
 mod step_panel;
+mod stream_markdown;
 mod stream_text;
 mod switch;
 mod tab_pill;
